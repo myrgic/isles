@@ -3,7 +3,7 @@
 // Whatever comes in is somebody else's word: every number is held to a range, every name is looked up in our own lists, text is cut short and only ever put in as text.
 // For a script: TOGETHER.open() (the link), .visit(link), .end(). isles.js calls start, tick, scene, said; what this needs of it comes in start. Author: Cog.
 "use strict";const TOGETHER=(()=>{
-const V=2,APP="myrgic.com/isles/"+V,HOMEPAGE="https://myrgic.com/isles/",MOST=3,PATIENCE=45000,EVERY=.1,AWAY=4,DEAD=9000,TAU=Math.PI*2;
+const V=3,APP="myrgic.com/isles/"+V,HOMEPAGE="https://myrgic.com/isles/",MOST=3,PATIENCE=45000,EVERY=.1,AWAY=4,DEAD=9000,TAU=Math.PI*2;
 // who introduces friends to each other: [] is eight of the public relays Trystero knows; the wss:// addresses of Nostr relays put here are used in their place, and nothing else has to change
 const RELAYS=[];
 let H=null,A=null,role="",myId=0,links=new Map(),people=new Map(),herd=new Map(),hour="",sendT=0,putT=0,putWas="",roomWas="",typed=false,clock=0,hearing=false,trouble="",room=null,door="",going=null,asked="",leaving=Promise.resolve();
@@ -11,6 +11,7 @@ const $=i=>document.getElementById(i),on=()=>role!=="",visiting=()=>role==="visi
 
 // ---- what comes in is checked
 const num=(v,lo,hi)=>typeof v==="number"&&v>=lo&&v<=hi?v:null,FAR=600;
+const whole=(v,lo,hi)=>Number.isInteger(v)?num(v,lo,hi):null;
 const text=(v,n)=>typeof v==="string"?v.replace(/[\p{Cc}\p{Cf}]/gu," ").replace(/\s+/g," ").trim().slice(0,n):"";
 const known=(L,k)=>typeof k==="string"&&Object.prototype.hasOwnProperty.call(L,k);
 // somebody's place: [x, z, y, yaw, amp, run, up, act]
@@ -21,23 +22,34 @@ const PHASES=["cast","wait","bite","reel","show"],lineOut=L=>L?[L.phase,r2(L.at[
 const lineIn=(b,q)=>{if(!Array.isArray(q)||!PHASES.includes(q[0])){b.fishing=null;return}const x=num(q[1],-FAR,FAR),z=num(q[2],-FAR,FAR),f=H.words.fish.find(f=>f.id===q[3])||null;if(x===null||z===null||(q[0]==="reel"||q[0]==="show")&&!f){b.fishing=null;return}
   const L=b.fishing||(b.fishing={b,phase:"",t:0,at:[x,z],live:{}});if(L.phase!==q[0]){L.phase=q[0];L.t=0}L.at=[x,z];L.f=f;L.cm=num(q[4],0,500)||20};
 
-// ---- the way from one browser to another. A door is a room of Trystero's, named by the code in the link. Whoever comes in knocks ("knock"), the host answers ("in", or "full"), and all else goes through a Link
-const CODE=/^[a-z2-9]{16}$/,newCode=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(v=>"abcdefghijkmnpqrstuvwxyz23456789"[v&31]).join("");
-const linkTo=c=>(/^https?:$/.test(location.protocol)?location.origin+location.pathname:HOMEPAGE)+"#visit="+c,codeIn=t=>{const m=/(?:^|#visit=)([a-z2-9]{16})$/.exec(String(t).trim());if(!m)throw new Error("That isn't a link to somebody's isles. It ends in #visit= and sixteen letters.");return m[1]};
+// ---- the way from one browser to another. A door is a room of Trystero's, named by the code in the link. Everybody in it is connected to everybody, and anybody with the link can be in it, so whoever says they are the host has to show it:
+// the code is the fingerprint of a key that only the host's browser holds. Whoever comes in knocks with a random number; the host answers ("in", or "full") and signs that number together with the certificates of both ends of the connection, so an answer can't be made up, kept, or passed on by somebody in between. The guest checks it and says "here", and all else goes through a Link, over that one connection
+const CODE=/^[a-km-np-z2-9]{24}$/,LETTERS="abcdefghijkmnpqrstuvwxyz23456789",EC={name:"ECDSA",namedCurve:"P-256"},SIGN={name:"ECDSA",hash:"SHA-256"},hex=b=>[...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,"0")).join(""),unhex=t=>Uint8Array.from(t.match(/../g),h=>parseInt(h,16)),isHex=(t,n)=>typeof t==="string"&&t.length===2*n&&/^[0-9a-f]+$/.test(t);
+const codeOf=async pub=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",pub))].slice(0,24).map(v=>LETTERS[v&31]).join(""),words=(...a)=>new TextEncoder().encode(["isles",V,...a].join("|"));
+const linkTo=c=>(/^https?:$/.test(location.protocol)?location.origin+location.pathname:HOMEPAGE)+"#visit="+c,codeIn=t=>{const m=/(?:^|#visit=)([a-z2-9]+)$/.exec(String(t).trim());if(!m||!CODE.test(m[1]))throw new Error(m&&/#visit=[a-z2-9]{16}$/.test(t)?"That link is from before the isles were made safer. Ask your friend for their new one.":"That isn't a link to somebody's isles. Copy all of it.");return m[1]};
+// the connection to somebody and the certificates at its ends, ours and theirs. More than one at an end, and it can't be told which one holds: then none
+const ends=peer=>{const i=room&&room.r.getPeers()[peer],c=i&&i.direct&&i.connection;if(!c)return null;const f=d=>{const L=new Set([...(d&&d.sdp||"").matchAll(/^a=fingerprint:(.+?)\s*$/gmi)].map(m=>m[1].toUpperCase()));return L.size===1?[...L][0]:""},ours=f(c.localDescription),theirs=f(c.remoteDescription);return ours&&theirs?{c,ours,theirs}:null};
 class Link{
-  constructor(peer,visit){this.peer=peer;this.visit=visit;this.id=0;this.open=this.over=false;this.busy=new Set();this.heard=performance.now();this.last=Promise.resolve()}
+  constructor(peer,visit,c){this.peer=peer;this.visit=visit;this.c=c;this.id=0;this.open=this.over=false;this.busy=new Set();this.heard=performance.now();this.last=Promise.resolve()}
+  // (still the connection that was checked, and not another that took its name)
+  same(){const i=room&&room.r.getPeers()[this.peer];return!!i&&i.connection===this.c}
   // fast: places, of which only the newest is worth anything, so none waits behind an older one of its kind; the rest arrives, and in order
-  send(m,fast){if(this.over||!room)return;const r=room;if(fast){const k=m.t+m.i;if(this.busy.has(k))return;this.busy.add(k);r.way.send(m,{target:this.peer}).catch(()=>{}).finally(()=>{this.busy.delete(k)});return}this.last=this.last.then(()=>r.way.send(m,{target:this.peer})).catch(()=>{})}
-  begin(){this.open=true;this.timer=setInterval(()=>{if(performance.now()-this.heard>DEAD)this.close();else this.send({t:"still"})},2000);opened(this)}
+  send(m,fast){if(this.over||!room||!this.same())return;const r=room;if(fast){const k=m.t+m.i;if(this.busy.has(k))return;this.busy.add(k);r.way.send(m,{target:this.peer}).catch(()=>{}).finally(()=>{this.busy.delete(k)});return}this.last=this.last.then(()=>this.same()&&r.way.send(m,{target:this.peer})).catch(()=>{})}
+  begin(){this.open=true;this.timer=setInterval(()=>{if(performance.now()-this.heard>DEAD||!this.same())this.close();else this.send({t:"still"})},2000);opened(this)}
   close(){if(this.over)return;this.over=true;clearInterval(this.timer);const was=this.open;this.open=false;closed(this,was)}
 }
 const byPeer=p=>[...links.values()].find(l=>l.peer===p);
-const enter=code=>{const r=TRYSTERO.joinRoom({appId:APP,identity:"none",maxReceiveBytes:65536,relayConfig:{...(RELAYS.length?{urls:RELAYS}:{redundancy:8}),warnOnRelayFailure:false}},code),way=r.makeAction("isles");room={r,way,code};const mine=()=>room&&room.r===r;
-  way.onMessage((m,{peerId})=>{if(!mine()||!m||typeof m!=="object"||Array.isArray(m))return;const l=byPeer(peerId);if(l){l.heard=performance.now();if(!l.over&&m.t!=="knock")try{heard(l,m)}catch(e){console.warn("isles together: a message was dropped",e)}return}
-    if(m.t==="knock"&&door&&!visiting()){if(m.v!==V||links.size>=MOST){way.send({t:"full",v:V},{target:peerId}).catch(()=>{});return}const g=new Link(peerId,false);g.last=way.send({t:"in",v:V},{target:peerId}).catch(()=>{});g.begin()}
-    else if(going&&m.t==="in"){clearTimeout(going);going=null;new Link(peerId,true).begin()}
-    else if(going&&m.t==="full"){leave();sorry(m.v===V?"There are three guests already. Try again when somebody has gone home.":"One of you has an older copy of this page. Load it again, both of you.")}});
-  r.onPeerJoin(({peerId})=>{if(mine()&&going)way.send({t:"knock",v:V},{target:peerId}).catch(()=>{})},{replay:true});r.onPeerLeave(({peerId})=>{const l=mine()&&byPeer(peerId);if(l)l.close()});
+const enter=(code,own)=>{const r=TRYSTERO.joinRoom({appId:APP,identity:"none",maxReceiveBytes:65536,relayConfig:{...(RELAYS.length?{urls:RELAYS}:{redundancy:8}),warnOnRelayFailure:false}},code),way=r.makeAction("isles"),knocked=new Map(),due=new Map();room={r,way,code};const mine=()=>room&&room.r===r,tell=(m,peer)=>way.send(m,{target:peer}).catch(()=>{});
+  // the host: somebody knocks. A seat is kept for them for a while, until they say they are here
+  const answer=async(peer,n)=>{const e=ends(peer);if(!e||due.has(peer))return;const t=links.size+due.size>=MOST?"full":"in";if(t==="in"){due.set(peer,e.c);setTimeout(()=>{if(due.get(peer)===e.c)due.delete(peer)},15000)}
+    const s=await crypto.subtle.sign(SIGN,own.key,words(t,code,n,e.ours,e.theirs));if(mine())tell({t,k:own.pub,s:hex(s)},peer)};
+  // the guest: is it the host who says so?
+  const check=async(peer,m)=>{const n=knocked.get(peer),e=ends(peer);if(!n||!e||!isHex(m.k,65)||!isHex(m.s,64)||await codeOf(unhex(m.k))!==code)return;const key=await crypto.subtle.importKey("raw",unhex(m.k),EC,false,["verify"]);if(!await crypto.subtle.verify(SIGN,key,unhex(m.s),words(m.t,code,n,e.theirs,e.ours))||!mine()||!going)return;
+    if(m.t==="full"){leave();sorry("There are three guests already. Try again when somebody has gone home.");return}clearTimeout(going);going=null;const l=new Link(peer,true,e.c);l.last=tell({t:"here"},peer);l.begin()};
+  way.onMessage((m,{peerId})=>{if(!mine()||!m||typeof m!=="object"||Array.isArray(m))return;const l=byPeer(peerId);if(l){if(!l.same())return;l.heard=performance.now();if(!l.over)try{heard(l,m)}catch(e){console.warn("isles together: a message was dropped",e)}return}
+    if(own){if(m.t==="knock"&&isHex(m.n,16))answer(peerId,m.n).catch(()=>{});else if(m.t==="here"&&due.has(peerId)){const c=due.get(peerId),e=ends(peerId);due.delete(peerId);if(e&&e.c===c)new Link(peerId,false,c).begin()}}
+    else if(going&&(m.t==="in"||m.t==="full"))check(peerId,m).catch(()=>{})});
+  r.onPeerJoin(({peerId})=>{if(!mine()||!going)return;const n=hex(crypto.getRandomValues(new Uint8Array(16)));knocked.set(peerId,n);tell({t:"knock",n},peerId)},{replay:true});r.onPeerLeave(({peerId})=>{knocked.delete(peerId);due.delete(peerId);const l=mine()&&byPeer(peerId);if(l)l.close()});
   r.onError(e=>{if(!mine())return;if(e.code==="peer-connect-failed"&&!links.size){trouble="Found each other, but your routers won't let the two of you connect. A phone's hotspot on one side often helps.";redraw()}else if(e.code==="relay-failed"&&!links.size){trouble="The public servers that introduce you can't be reached just now. Try again in a moment.";redraw()}})};
 // (a last word is given a moment to get away)
 const leave=()=>{if(going)clearTimeout(going);going=null;door="";const r=room;room=null;if(r)leaving=new Promise(ok=>setTimeout(ok,200)).then(()=>r.r.leave()).catch(()=>{});redraw()},sorry=t=>{trouble=t;redraw()};
@@ -64,8 +76,8 @@ const heard=(l,m)=>{
     else if(m.t==="hello"){const b=A.st.herd.find(b=>b.id===m.h),p=people.get(i);if(b&&p&&p.b&&Math.hypot(b.x-p.b.x,b.z-p.b.z)<60)H.greet(b,p.b)}
     else if(m.t==="bye")l.close()}
   else if(visiting()){
-    if(m.t==="welcome"){myId=num(m.id,1,MOST)||1;const n=text(m.n,16)||"A friend";person(0,n);if(Array.isArray(m.with))for(const q of m.with.slice(0,MOST))if(Array.isArray(q)&&num(q[0],1,MOST)!==null&&q[0]!==myId)person(q[0],text(q[1],16));H.toast("Everything here is theirs, and you're welcome to all of it.","On "+n+"'s isles");redraw()}
-    else if(m.t==="hi"&&num(m.i,0,MOST)!==null&&m.i!==myId){person(m.i,text(m.n,16)||"A friend");news()}
+    if(m.t==="welcome"){myId=whole(m.id,1,MOST)||1;const n=text(m.n,16)||"A friend";person(0,n);if(Array.isArray(m.with))for(const q of m.with.slice(0,MOST))if(Array.isArray(q)&&whole(q[0],1,MOST)!==null&&q[0]!==myId)person(q[0],text(q[1],16));H.toast("Everything here is theirs, and you're welcome to all of it.","On "+n+"'s isles");redraw()}
+    else if(m.t==="hi"&&whole(m.i,0,MOST)!==null&&m.i!==myId){person(m.i,text(m.n,16)||"A friend");news()}
     else if(m.t==="p")hears(m);
     else if(m.t==="h")lives(m);
     else if(m.t==="rooms"||m.t==="irc")ROOMS.told(m);
@@ -76,11 +88,11 @@ const heard=(l,m)=>{
 const speaks=(b,x,bang)=>{if(!b)return;hearing=true;try{H.say(b,x,undefined,bang)}finally{hearing=false}};
 const said=(b,x,bang)=>{if(!on()||hearing)return;const m={t:"say",x,b:bang?1:0};if(typed)m.c=1;if(b===A.st.me)m.i=myId;else if(visiting())return;else if(b===H.g.mate){m.i=0;m.m=1}else m.h=b.id;all(m)};
 // where a friend is: {q: place, n: who they walk as, o: whose boat they are in (-1: none), s: their boat, l: their line}
-const hears=m=>{const p=people.get(m.i),q=placeIn(m.q);if(!p||!q||m.i===myId||!known(H.words.names,m.n))return;p.at=clock;if(!p.b||p.b.name!==m.n){const b=A.being(m.n,q.x,q.z);if(!b)return;if(p.b)H.hush(p.b);b.live={};b.y=q.y;b.yaw=q.w;p.b=b;news()}p.q=q;p.on=num(m.o,-1,MOST)===null?-1:m.o;lineIn(p.b,m.l);WYRM.seen(p,m.d);
+const hears=m=>{const p=people.get(m.i),q=placeIn(m.q);if(!p||!q||m.i===myId||!known(H.words.names,m.n))return;p.at=clock;if(!p.b||p.b.name!==m.n){const b=A.being(m.n,q.x,q.z);if(!b)return;if(p.b)H.hush(p.b);b.live={};b.y=q.y;b.yaw=q.w;p.b=b;news()}p.q=q;p.on=whole(m.o,-1,MOST)===null?-1:m.o;lineIn(p.b,m.l);WYRM.seen(p,m.d);
   if(Array.isArray(m.s)){const s=[num(m.s[0],-FAR,FAR),num(m.s[1],-FAR,FAR),num(m.s[2],-1e4,1e4),num(m.s[3],-3,3),num(m.s[4],-99,99)];if(!s.includes(null)){const first=!p.ship.to;p.ship.to=s;const k=known(H.ships,m.s[6])?m.s[6]:"rowboat";if(k!==p.ship.kind){p.ship.kind=k;p.ship.live={}}if(first)[p.ship.x,p.ship.z,p.ship.yaw]=s}
     const n=m.s[5];if(!known(H.words.names,n)){if(p.mate){H.hush(p.mate);p.mate=null}}else if(!p.mate||p.mate.name!==n){H.hush(p.mate);p.mate=A.being(n,q.x,q.z);p.mate.live={}}}};
 // the host's friends and visitors, for those who are visiting
-const lives=m=>{hour=["day","eve","dusk","night"].includes(m.d)?m.d:"";if(!Array.isArray(m.L))return;const seen=new Set();for(const e of m.L.slice(0,24)){if(!Array.isArray(e)||num(e[0],0,1e9)===null)continue;const q=placeIn(e[3]),guest=e[2]?H.words.guests.find(g=>g.id===e[1]):null;if(!q||!(guest||known(H.words.names,e[1])))continue;let b=herd.get(e[0]);if(b&&b.name!==e[1]){H.drop(b);b=null}if(!b){b=A.being(e[1],q.x,q.z);if(!b)continue;b.live={};b.y=q.y;b.yaw=q.w;if(guest){b.guest=guest;b.r=Math.min(b.r,4)}else b.r=1.8;herd.set(e[0],b);A.st.herd.push(b)}
+const lives=m=>{hour=["day","eve","dusk","night"].includes(m.d)?m.d:"";if(!Array.isArray(m.L))return;const seen=new Set();for(const e of m.L.slice(0,24)){if(!Array.isArray(e)||whole(e[0],0,1e9)===null)continue;const q=placeIn(e[3]),guest=e[2]?H.words.guests.find(g=>g.id===e[1]):null;if(!q||!(guest||known(H.words.names,e[1])))continue;let b=herd.get(e[0]);if(b&&b.name!==e[1]){H.drop(b);b=null}if(!b){b=A.being(e[1],q.x,q.z);if(!b)continue;b.live={};b.y=q.y;b.yaw=q.w;if(guest){b.guest=guest;b.r=Math.min(b.r,4)}else b.r=1.8;herd.set(e[0],b);A.st.herd.push(b)}
     b.q=q;b.isle=H.isles.at(q.x,q.z,1.8)||H.isles.L[0];lineIn(b,e[4]);seen.add(e[0])}for(const [i,b] of herd)if(!seen.has(i)){H.drop(b);herd.delete(i)}};
 
 // ---- a moment. Whoever is somewhere else is moved smoothly to where they were last heard to be, and his feet go as far as he does
@@ -105,16 +117,18 @@ const seat=()=>{if(!on())return null;const m=A.st.me;for(const p of people.value
 const berth=(id,on)=>{const L=[...people.values()].filter(p=>p.on===on&&p.id!==on).map(p=>p.id);if(H.g.riding===on)L.push(myId);return Math.max(0,Math.min(H.ships[(boat(on)||H.boat).kind].seats.length-1,L.filter(i=>i<id).length))};
 const aboard=i=>[...people.values()].some(p=>p.id!==i&&p.on===i);
 
-// ---- asking them over, and going. One's own code is kept, so that the link stays the same from one evening to the next
-const DOOR="isles.link",able=()=>typeof RTCPeerConnection==="function"&&typeof TRYSTERO==="object"&&!!(globalThis.crypto&&crypto.subtle);
-const mine=fresh=>{let c="";try{c=localStorage.getItem(DOOR)||""}catch(e){}if(fresh||!CODE.test(c)){c=newCode();try{localStorage.setItem(DOOR,c)}catch(e){}}return c};
-const open=async fresh=>{if(visiting()||going)throw new Error("You're out visiting.");if(door&&!fresh)return linkTo(door);trouble="";const c=mine(fresh);if(room){if(links.size)throw new Error("Say goodnight to everybody first.");leave()}door=c;redraw();await leaving;if(door===c&&!room)enter(c);return linkTo(c)};
-const visit=async link=>{const c=codeIn(link);if(on())throw new Error("You're already with somebody.");if(c===mine())throw new Error("That is your own link. Send it to a friend.");leave();trouble="";asked=c;const t=going=setTimeout(()=>sorry("Nobody has answered yet. Is their door open, and the page in front? This goes on knocking."),PATIENCE);redraw();await leaving;if(going===t&&!room)enter(c)};
+// ---- asking them over, and going. One's own key is kept in this browser, so that the link stays the same from one evening to the next
+const DOOR="isles.key",able=()=>typeof RTCPeerConnection==="function"&&typeof TRYSTERO==="object"&&!!(globalThis.crypto&&crypto.subtle);
+let ownKey=null;const mine=async fresh=>{if(ownKey&&!fresh)return ownKey;let J=null,key=null;if(!fresh)try{J=JSON.parse(localStorage.getItem(DOOR));key=await crypto.subtle.importKey("jwk",J,EC,true,["sign"])}catch(e){key=null}
+  if(!key){key=(await crypto.subtle.generateKey(EC,true,["sign","verify"])).privateKey;J=await crypto.subtle.exportKey("jwk",key);try{localStorage.setItem(DOOR,JSON.stringify(J))}catch(e){}}
+  const pub=await crypto.subtle.exportKey("raw",await crypto.subtle.importKey("jwk",{kty:J.kty,crv:J.crv,x:J.x,y:J.y},EC,true,["verify"]));return ownKey={key,pub:hex(pub),code:await codeOf(pub)}};
+const open=async fresh=>{const out=()=>{if(visiting()||going)throw new Error("You're out visiting.");if(fresh&&links.size)throw new Error("Say goodnight to everybody first.")};out();if(door&&!fresh)return linkTo(door);const o=await mine(fresh);out();if(door===o.code)return linkTo(door);trouble="";if(room)leave();door=o.code;redraw();await leaving;if(door===o.code&&!room)enter(door,o);return linkTo(o.code)};
+const visit=async link=>{const c=codeIn(link),own=(await mine()).code;if(on())throw new Error("You're already with somebody.");if(c===own)throw new Error("That is your own link. Send it to a friend.");leave();trouble="";asked=c;const t=going=setTimeout(()=>sorry("Nobody has answered yet. Is their door open, and the page in front? This goes on knocking."),PATIENCE);redraw();await leaving;if(going===t&&!room)enter(c)};
 const redraw=()=>{if(H&&$("book").open&&$("page").dataset.tab==="together")H.show("together");const t=$("talk");const o=links.size||ROOMS.line;if(t)t.hidden=!o;if(!o)$("chat").hidden=true};
 // (who is here changed: shown, but never over what somebody is typing or pasting)
 const news=()=>{if(!/^(myname|codeIn)$/.test((document.activeElement||{}).id||""))redraw()};
 // a page opened by somebody's link asks first, for from then on their browsers know of each other
-const called=()=>{let c;try{c=codeIn(location.hash)}catch(e){return}try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}if(on())return;asked=c;H.show("together")};
+const called=()=>{if(!/^#visit=/.test(location.hash))return;let c="";try{c=codeIn(location.hash)}catch(e){trouble=e.message}try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}if(on())return;asked=c;H.show("together")};
 
 // ---- its page in the book
 const page=p=>{const el=H.el,b=(t,f)=>{const e=el("button","",t);e.onclick=f;return e},fail=e=>{trouble=String(e&&e.message||e);redraw()},err=()=>{if(!trouble)return[];const e=el("p","oops",trouble);e.setAttribute("role","alert");return[e]};
@@ -122,10 +136,10 @@ const page=p=>{const el=H.el,b=(t,f)=>{const e=el("button","",t);e.onclick=f;ret
   const n=el("input","");n.id="myname";n.maxLength=16;n.value=who;n.placeholder=H.cap(H.name(A.st.me.name));n.autocomplete="nickname";n.onchange=()=>named(n.value);const nl=el("label","","Your name");nl.htmlFor="myname";const name=el("div","set",nl,n);
   const field=(id,label)=>{const t=el("input","code"),l=el("label","",label);t.id=l.htmlFor=id;t.spellcheck=false;t.autocomplete="off";return[l,t]};
   const share=()=>{const [l,t]=field("codeOut","Your link. Whoever opens it lands on your isles, for as long as your door is open.");t.readOnly=true;t.value=linkTo(door);t.onfocus=()=>t.select();const c=b("Copy the link",async()=>{try{await navigator.clipboard.writeText(t.value)}catch(e){t.focus();t.select();document.execCommand("copy")}c.textContent="Copied"});return[l,t,el("div","row",c,...(!links.size?[b("Shut the door",()=>{trouble="";leave()}),b("Make a new link",()=>open(true).catch(fail))]:[]))]};
-  const known=el("p","dim","Your browsers connect directly, so those who are over can see each other's network address, and public servers introduce you. Only do this with people you know.");
+  const known=el("p","dim","Your browsers connect directly. Whoever opens the link, even if there is no room for them, can see the network address of everybody who is there, and theirs can be seen too. Public servers introduce you. Only do this with people you know.");
   if(going){p.append(...err(),el("p","",trouble?"":"Knocking at their door… It can take a few seconds."),name,el("div","row",b("Never mind",()=>{asked="";trouble="";leave()})));return}
   if(links.size){p.append(...err(),el("p","",visiting()?"You're visiting. What you catch and who you meet goes in your own journal.":"They're on your isles. Keep this page in front: when it's out of sight, everybody here stands still."),el("div","",el("div","pair",myName(),el("span","dim","you")),...[...people.values()].map(o=>el("div","pair",o.who,el("span","dim",o.b?H.cap(H.name(o.b.name)):"on the way")))),name,...(!visiting()&&links.size<MOST?share():[]),el("div","row",b(visiting()?"Go home":"Say goodnight to everybody",end)),el("p","keys dim","T says something to everybody."));return}
-  if(door){p.append(...err(),el("p","","Your door is open. Send your link to up to three friends, and keep this page in front."),...share(),name);return}
+  if(door){p.append(...err(),el("p","","Your door is open. Send your link to up to three friends, and keep this page in front."),...share(),name,known);return}
   if(asked){p.append(...err(),el("p","","A friend has asked you over to their isles. What do they call you?"),name,el("div","row",b("Go over",()=>visit(asked).catch(fail)),b("Stay here",()=>{asked="";trouble="";redraw()})),known);return}
   const [cl,ci]=field("codeIn","A friend's link");p.append(el("p","","Have friends over, up to three at once, or go and see theirs. You walk, fish and talk on the same isles, and there is a seat in the boat."),...err(),name,el("div","row",b("Have a friend over",()=>open().catch(fail))),cl,ci,el("div","row",b("Visit them",()=>{trouble="";visit(ci.value).catch(fail)})),known)};
 // saying something

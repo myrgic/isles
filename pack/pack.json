@@ -76,8 +76,8 @@
   {
    "path": "scripts/together.js",
    "mediaType": "text/javascript",
-   "bytes": 23016,
-   "sha256": "4589d84db3c104fb26a97de463b2fef00d487abc11ddb0030c04eb671cd9ab47",
+   "bytes": 26513,
+   "sha256": "de6aeb1662b68bc53b78948790f8156f5fc6b8ba3fe03cb6f2265063b059ba2c",
    "annotations": {
     "order": 3
    }
