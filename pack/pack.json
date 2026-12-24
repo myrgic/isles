@@ -1,0 +1,93 @@
+{
+ "apiVersion": "pack.oracle-modeller/v0",
+ "kind": "Pack",
+ "name": "isles",
+ "version": "0.1.0",
+ "type": "game",
+ "engine": ">=0.1.0 <0.2.0",
+ "description": "The Isles: five islands in one sea",
+ "files": [
+  {
+   "path": "models/animals.json",
+   "mediaType": "application/json",
+   "bytes": 2035904,
+   "sha256": "713800c9bfe2c7ec7816678d58edb9829373c1cba9e993a6e69bf45d661890ca",
+   "annotations": {}
+  },
+  {
+   "path": "models/buildings.json",
+   "mediaType": "application/json",
+   "bytes": 886940,
+   "sha256": "90a9ba80d680f17e4c2b18107af82e6cf21e109653c4bb6ee0f85b705533e7b3",
+   "annotations": {}
+  },
+  {
+   "path": "models/trees.json",
+   "mediaType": "application/json",
+   "bytes": 2936878,
+   "sha256": "43dcb05d0abe8baf37419e5e54761173eb65c04237fad3b2e809cf500b42b061",
+   "annotations": {}
+  },
+  {
+   "path": "scripts/cards.js",
+   "mediaType": "text/javascript",
+   "bytes": 11980,
+   "sha256": "e4f5fc4aaa8cfef3fb042bfa6505a24f2f489e7f1694a294b3915ed5e8f1a0f0",
+   "annotations": {
+    "order": 1
+   }
+  },
+  {
+   "path": "scripts/dragon.js",
+   "mediaType": "text/javascript",
+   "bytes": 7073,
+   "sha256": "9bcb8cbc27c65132492ce273958dfa45480c3ebb7e09921403a6998b231b32d5",
+   "annotations": {
+    "order": 4
+   }
+  },
+  {
+   "path": "scripts/isles.js",
+   "mediaType": "text/javascript",
+   "bytes": 54545,
+   "sha256": "b2e7a9a74f10cad8a2e13c0ea8ba6999cb46c6b8be42155d2b7ec76aac00a153",
+   "annotations": {
+    "order": 5
+   }
+  },
+  {
+   "path": "scripts/land.js",
+   "mediaType": "text/javascript",
+   "bytes": 8754,
+   "sha256": "75f140324f012a7781274572eb336a402f5593ac92b67709d69f7f270a86b409",
+   "annotations": {
+    "order": 0
+   }
+  },
+  {
+   "path": "scripts/rooms.js",
+   "mediaType": "text/javascript",
+   "bytes": 17112,
+   "sha256": "fa2f864a43cb002a6bf45957d8ab23eada7ae748b92cccfc0e3550df6a311f8d",
+   "annotations": {
+    "order": 2
+   }
+  },
+  {
+   "path": "scripts/together.js",
+   "mediaType": "text/javascript",
+   "bytes": 23016,
+   "sha256": "4589d84db3c104fb26a97de463b2fef00d487abc11ddb0030c04eb671cd9ab47",
+   "annotations": {
+    "order": 3
+   }
+  },
+  {
+   "path": "text/words.json",
+   "mediaType": "application/json",
+   "bytes": 12280,
+   "sha256": "890749d1974329522359225188d5e6a07a2b5eb860f67a7f192a4e13f561f9b5",
+   "annotations": {}
+  }
+ ]
+}
