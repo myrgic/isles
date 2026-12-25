@@ -2,91 +2,104 @@
  "apiVersion": "pack.oracle-modeller/v0",
  "kind": "Pack",
  "name": "isles",
- "version": "0.1.0",
+ "version": "0.3.0",
  "type": "game",
- "engine": ">=0.1.0 <0.2.0",
- "description": "The Isles: five islands in one sea",
+ "engine": ">=0.2.0 <0.3.0",
+ "description": "The Isles: six islands in one sea",
+ "annotations": {
+  "loading": "Rowing over…",
+  "failed": "The isles didn't load"
+ },
  "files": [
   {
    "path": "models/animals.json",
    "mediaType": "application/json",
-   "bytes": 2035904,
-   "sha256": "713800c9bfe2c7ec7816678d58edb9829373c1cba9e993a6e69bf45d661890ca",
+   "bytes": 2112996,
+   "sha256": "f04816377400c2c31d7f837936bcd65d42b088b9b46a7d6d30dc935374716f64",
    "annotations": {}
   },
   {
    "path": "models/buildings.json",
    "mediaType": "application/json",
-   "bytes": 886940,
-   "sha256": "90a9ba80d680f17e4c2b18107af82e6cf21e109653c4bb6ee0f85b705533e7b3",
+   "bytes": 78755,
+   "sha256": "1333062231ee2552eb5988d1b85eac843d3bc393e728a3ee92112afbc2d49e9e",
    "annotations": {}
   },
   {
    "path": "models/trees.json",
    "mediaType": "application/json",
-   "bytes": 2936878,
-   "sha256": "43dcb05d0abe8baf37419e5e54761173eb65c04237fad3b2e809cf500b42b061",
+   "bytes": 148750,
+   "sha256": "3c4b0e8bd7676ac59c040090236d2e4db9930467ea59e2ed1a1578fe7a90d4fc",
    "annotations": {}
   },
   {
    "path": "scripts/cards.js",
    "mediaType": "text/javascript",
-   "bytes": 11980,
-   "sha256": "e4f5fc4aaa8cfef3fb042bfa6505a24f2f489e7f1694a294b3915ed5e8f1a0f0",
-   "annotations": {
-    "order": 1
-   }
-  },
-  {
-   "path": "scripts/dragon.js",
-   "mediaType": "text/javascript",
-   "bytes": 7073,
-   "sha256": "9bcb8cbc27c65132492ce273958dfa45480c3ebb7e09921403a6998b231b32d5",
-   "annotations": {
-    "order": 4
-   }
-  },
-  {
-   "path": "scripts/isles.js",
-   "mediaType": "text/javascript",
-   "bytes": 54545,
-   "sha256": "b2e7a9a74f10cad8a2e13c0ea8ba6999cb46c6b8be42155d2b7ec76aac00a153",
+   "bytes": 17575,
+   "sha256": "d4fad2f82c0708f696b66f6843d4b3a5af79547dbeec98f2ba0cd9f455fd84e3",
    "annotations": {
     "order": 5
    }
   },
   {
+   "path": "scripts/deck.js",
+   "mediaType": "text/javascript",
+   "bytes": 9275,
+   "sha256": "b6f42b30c42d4a1e71c21897d981c0e8a1adbc1bb3fcb6fc61ad545816bedad5",
+   "annotations": {
+    "order": 9
+   }
+  },
+  {
+   "path": "scripts/dragon.js",
+   "mediaType": "text/javascript",
+   "bytes": 10338,
+   "sha256": "8d9e8297364d77936ee8edb0e9186a9071855dad918a205fc80d29ea73c417d5",
+   "annotations": {
+    "order": 8
+   }
+  },
+  {
+   "path": "scripts/isles.js",
+   "mediaType": "text/javascript",
+   "bytes": 92688,
+   "sha256": "dfa4a3e5d70fa6f8f8f0f80a6bb1e0e32fa014d521e340db62b823742f01f02b",
+   "annotations": {
+    "order": 10
+   }
+  },
+  {
    "path": "scripts/land.js",
    "mediaType": "text/javascript",
-   "bytes": 8754,
-   "sha256": "75f140324f012a7781274572eb336a402f5593ac92b67709d69f7f270a86b409",
+   "bytes": 28375,
+   "sha256": "fa7dd1264b4ffdb26ee53465a1923335cfd7ff81ab99861d507455537f9fc843",
    "annotations": {
-    "order": 0
+    "order": 4
    }
   },
   {
    "path": "scripts/rooms.js",
    "mediaType": "text/javascript",
-   "bytes": 17112,
-   "sha256": "fa2f864a43cb002a6bf45957d8ab23eada7ae748b92cccfc0e3550df6a311f8d",
+   "bytes": 25329,
+   "sha256": "c61928a7b36f2fac2335914dc4836c1c093582b7c2c5291d77c1be1684742a20",
    "annotations": {
-    "order": 2
+    "order": 6
    }
   },
   {
    "path": "scripts/together.js",
    "mediaType": "text/javascript",
-   "bytes": 26513,
-   "sha256": "de6aeb1662b68bc53b78948790f8156f5fc6b8ba3fe03cb6f2265063b059ba2c",
+   "bytes": 38110,
+   "sha256": "b468b3ab00021987715b859780eb47d4b6188d90cab151a6e15bde773425dac7",
    "annotations": {
-    "order": 3
+    "order": 7
    }
   },
   {
    "path": "text/words.json",
    "mediaType": "application/json",
-   "bytes": 12280,
-   "sha256": "890749d1974329522359225188d5e6a07a2b5eb860f67a7f192a4e13f561f9b5",
+   "bytes": 13044,
+   "sha256": "e0356b0d7dd3c4146460c8590bd9383d9800e9c97a3ba5c19587e49c512ca5f2",
    "annotations": {}
   }
  ]
