@@ -133,6 +133,7 @@ const INDOORS = (() => {
     { wall: 0xe8dfee, low: 0x6a5a8a, floor: 0xa07a5a, rug: 0x7a5ab0, rug2: 0xf0e0ff, bed: 0x4a3a50, quilt: 0xa080d8 },
     { wall: 0xf4ecd4, low: 0x3e7a98, floor: 0xb89060, rug: 0xe0a83a, rug2: 0xfff4d0, bed: 0x7a5a34, quilt: 0x4a98c0 },
   ];
+  const HUNG = 0.7;
   const build = (M, I) => {
     const H = b3.hex,
       mix = b3.mix;
@@ -190,7 +191,8 @@ const INDOORS = (() => {
           a = (a0 + a1) / 2,
           b = (b0 + b1) / 2,
           side = Math.abs(a1 - a0) < 0.01,
-          put = (o, t, up, high, col) =>
+          // (the house has windows of its own, and their glass comes through a wall that is level with it: so ours reach a little further in)
+          put = (from, thick, up, high, col, o = from - 0.175, t = thick + 0.35) =>
             side
               ? box(a + Math.sign(a) * o, b, up, t, high, l, col)
               : box(a, b + Math.sign(b) * o, up, l, high, t, col);
@@ -210,12 +212,28 @@ const INDOORS = (() => {
       box(0, 0.6, 0, iw * 0.95, 0.12, id * 0.85, H(L.rug));
       box(0, 0.6, 0.06, iw * 0.95 - 1.2, 0.12, id * 0.85 - 1.2, H(L.rug2));
       box(0, 0.6, 0.12, iw * 0.95 - 2, 0.12, id * 0.85 - 2, H(L.rug));
+      // what hangs on a wall (-1 the left, 1 the right, 0 the back, 2 the front) stays within HUNG of it, and what stands before it stays out of that: so all of it goes where the wall is cut down, and nothing else is cut
+      const on = (s, q, deep, up, t, high, wide, col) =>
+          s === 1 || s === -1
+            ? box(s * (iw - deep), q, up, t, high, wide, col)
+            : box(q, s ? id - deep : deep - id, up, wide, high, t, col),
+        pane = (s, q, up, high, wide) => {
+          on(s, q, 0.17, up, 0.3, high, wide, H(0x6a4528));
+          for (const k of [-1, 1])
+            on(s, q + (k * (wide - 0.6)) / 4, 0.27, up + 0.5, 0.3, high - 1, (wide - 1.4) / 2, H(0x58b4ff));
+        };
       for (const s of [-1, 1]) {
-        box(s * (iw - 0.02), 0, E * 0.42, 0.3, E * 0.36, 5.4, H(0x6a4528));
-        for (const q of [-1.2, 1.2]) box(s * (iw - 0.14), q, E * 0.42 + 0.5, 0.3, E * 0.36 - 1, 2.0, H(0x8fc4dc), 0);
+        pane(s, 0, E * 0.42, E * 0.36, 5.4);
         // (curtains, drawn back)
-        for (const q of [-3, 3]) box(s * (iw - 0.35), q, E * 0.36, 0.5, E * 0.46, 1.1, H(L.quilt));
+        for (const q of [-3, 3]) on(s, q, 0.35, E * 0.36, 0.5, E * 0.46, 1.1, H(L.quilt));
+        // (at the back, where the house has them outside; in the shop a board for the tools hangs before one)
+        const q = s * h.size * (h.W > 70 ? 16.7 : 13.9),
+          wide = h.size * (h.W > 70 ? 15.8 : 14.8);
+        if (s > 0 && h.key === "shop") on(0, q, 0.17, E * 0.42, 0.3, E * 0.4, wide, H(0x9a7448));
+        else pane(0, q, E * 0.42, E * 0.36, wide);
       }
+      // (and the one beside the door)
+      pane(2, h.size * (h.W > 70 ? -16 : 8), E * 0.42, E * 0.36, h.size * 14);
       const bed = (a, b, col, turn = 0) => {
         const d = 11.5,
           w = 6.4,
@@ -374,7 +392,7 @@ const INDOORS = (() => {
             sag = Math.abs(Math.sin(u * Math.PI * 4)) * 1.1;
           ball(
             (u * 2 - 1) * (iw - 0.6),
-            -id + 0.5,
+            -id + 0.35,
             E * 0.93 - sag,
             0.34,
             0.4,
@@ -385,7 +403,7 @@ const INDOORS = (() => {
         for (let k = 0; k < 14; k++) {
           const a = (k / 14) * TAU;
           ball(
-            -iw + 0.5,
+            -iw + 0.05,
             id * 0.62 + Math.cos(a) * 1.7,
             E * 0.66 + Math.sin(a) * 1.7,
             0.62,
@@ -399,8 +417,8 @@ const INDOORS = (() => {
         B = 0x4fa8e8,
         W = 0xf0f4f8;
       if (h.key === "home") {
-        bed(-iw + 4, -id + 6.6, H(L.quilt));
-        thing(-iw + 7.5, -id + 6, 6.5, "Lie down", "bed", { seat: h.at(-iw + 4, -id + 6.9), turn: h.yaw + Math.PI });
+        bed(-iw + 4.2, -id + 7.1, H(L.quilt));
+        thing(-iw + 7.5, -id + 6, 6.5, "Lie down", "bed", { seat: h.at(-iw + 4.2, -id + 7.4), turn: h.yaw + Math.PI });
         // the swirl, in a frame
         picture(-1.5, 6.6, 5.4, E * 0.44, [
           [N, B, B, B, N, N],
@@ -409,28 +427,28 @@ const INDOORS = (() => {
           [B, N, B, B, B, N],
           [N, B, N, N, N, B],
         ]);
-        stove(6, -id + 2.6);
-        shelf(iw - 1.3, -id + 5.2, -Math.PI / 2, 7);
+        stove(6, -id + 2.8);
+        shelf(iw - 1.7, -id + 5.2, -Math.PI / 2, 7);
         table(1.5, 1);
         cushion(-3.4, 1.4, H(0x2f6fb4));
         cushion(6.4, 1.8, H(0xe8e8f0));
         plant(iw - 2, id - 2.4, 1.1);
         // hooks by the door, with a hoodie on one
-        box(-iw + 0.6, id - 3.4, E * 0.6, 0.4, 0.4, 4.5, H(0x4a3020));
-        box(-iw + 1.1, id - 3.6, E * 0.25, 0.9, E * 0.36, 2.6, H(0xe8e8ee));
-        box(-iw + 1.3, id - 3.6, E * 0.25 + 1, 0.8, E * 0.36 - 1.6, 0.5, H(0x15171c));
-        lantern(-iw + 8.6, -id + 1.6, 6.2);
-        box(-iw + 8.6, -id + 1.6, 0, 2.2, 5, 2.2, H(0x7a5030));
-        solid(-iw + 8.6, -id + 1.6, 1.3);
+        box(-iw + 0.3, id - 3.4, E * 0.6, 0.4, 0.4, 4.5, H(0x4a3020));
+        box(-iw + 0.2, id - 3.6, E * 0.25, 0.9, E * 0.36, 2.6, H(0xe8e8ee));
+        box(-iw + 0.29, id - 3.6, E * 0.25 + 1, 0.8, E * 0.36 - 1.6, 0.5, H(0x15171c));
+        lantern(-iw + 9, -id + 1.9, 6.2);
+        box(-iw + 9, -id + 1.9, 0, 2.2, 5, 2.2, H(0x7a5030));
+        solid(-iw + 9, -id + 1.9, 1.3);
       } else if (h.key === "cottage") {
-        bed(-iw + 4, -id + 6.6, H(0xe08a3a));
-        bed(-iw + 11.6, -id + 6.6, H(0x7a4ac0));
-        thing(-iw + 7.8, -id + 12, 7, "Lie down", "bed", { seat: h.at(-iw + 4, -id + 6.9), turn: h.yaw + Math.PI });
-        stove(iw - 4, -id + 2.6);
+        bed(-iw + 4.2, -id + 7.1, H(0xe08a3a));
+        bed(-iw + 11.8, -id + 7.1, H(0x7a4ac0));
+        thing(-iw + 7.8, -id + 12, 7, "Lie down", "bed", { seat: h.at(-iw + 4.2, -id + 7.4), turn: h.yaw + Math.PI });
+        stove(iw - 4, -id + 2.8);
         // a dresser, with plates
-        box(iw - 10.5, -id + 1.6, 0, 6.4, 4.4, 2.6, H(0x9a6a40), 0, 0, 0, H(0xc89a64));
+        box(iw - 10.5, -id + 2.1, 0, 6.4, 4.4, 2.6, H(0x9a6a40), 0, 0, 0, H(0xc89a64));
         for (let k = 0; k < 4; k++) {
-          const [x, z] = h.at(iw - 12.9 + k * 1.6, -id + 1.4);
+          const [x, z] = h.at(iw - 12.9 + k * 1.6, -id + 1.9);
           lathe(
             x,
             z,
@@ -448,7 +466,7 @@ const INDOORS = (() => {
         cushion(iw - 13.8, 2.4, H(0xc8503c));
         cushion(iw - 8.6, 7.3, H(0xf0c04a));
         cushion(iw - 3, 2.2, H(0x5a9a5a));
-        shelf(-iw + 1.3, id - 4.6, Math.PI / 2, 6);
+        shelf(-iw + 1.7, id - 4.6, Math.PI / 2, 6);
         plant(-iw + 9, id - 2, 1);
         picture(-iw + 15.8, 3.8, 4.4, E * 0.46, [
           [0x8fd0f0, 0x8fd0f0, 0xffe08a],
@@ -456,16 +474,16 @@ const INDOORS = (() => {
           [0x2f8ac0, 0x7a4a2a, 0x2f8ac0],
           [0x2f8ac0, 0x2f8ac0, 0x2f8ac0],
         ]);
-        lantern(iw - 10.5, -id + 1.5, 7.2);
-        box(iw - 10.5, -id + 1.5, 4.8, 0.5, 1.9, 0.5, H(0x4a3020));
+        lantern(iw - 10.5, -id + 2, 7.2);
+        box(iw - 10.5, -id + 2, 4.8, 0.5, 1.9, 0.5, H(0x4a3020));
       } else if (h.key === "own") {
-        bed(-iw + 3.8, -id + 6.5, H(L.quilt));
-        thing(-iw + 7.4, -id + 6, 6.5, "Lie down", "bed", { seat: h.at(-iw + 3.8, -id + 6.8), turn: h.yaw + Math.PI });
-        lantern(-iw + 8.3, -id + 1.5, 6.2);
-        box(-iw + 8.3, -id + 1.5, 0, 2.2, 5, 2.2, H(0x7a5030));
-        solid(-iw + 8.3, -id + 1.5, 1.3);
-        stove(iw - 6.6, -id + 2.6);
-        shelf(iw - 1.3, 0.4, -Math.PI / 2, 6);
+        bed(-iw + 4.2, -id + 7.1, H(L.quilt));
+        thing(-iw + 7.4, -id + 6, 6.5, "Lie down", "bed", { seat: h.at(-iw + 4.2, -id + 7.4), turn: h.yaw + Math.PI });
+        lantern(-iw + 9, -id + 1.9, 6.2);
+        box(-iw + 9, -id + 1.9, 0, 2.2, 5, 2.2, H(0x7a5030));
+        solid(-iw + 9, -id + 1.9, 1.3);
+        stove(iw - 6.6, -id + 2.8);
+        shelf(iw - 1.7, 0.4, -Math.PI / 2, 6);
         table(1.6, 2.2, 3);
         cushion(-3, 2.8, H(L.rug));
         cushion(4.6, 6, H(L.rug2));
@@ -484,7 +502,7 @@ const INDOORS = (() => {
         ]);
       } else {
         // the bench along the back, and what is on it
-        box(2.5, -id + 2.2, 0, 14, 4.6, 3.8, H(0x7a5a34), 0, 0, 0, H(0xb88a54));
+        box(2.5, -id + 2.7, 0, 14, 4.6, 3.8, H(0x7a5a34), 0, 0, 0, H(0xb88a54));
         for (const a of [-3, 0.5, 4, 7.5]) solid(a, -id + 2.2, 2.4);
         const GEAR = (a, b, up, r, col) => {
           for (let q = 0; q < 8; q++)
@@ -500,9 +518,9 @@ const INDOORS = (() => {
               mix(col, [1, 1, 1], 0.12),
             );
         };
-        GEAR(-3.4, -id + 0.7, E * 0.7, 1.7, H(0xc89038));
-        GEAR(-0.2, -id + 0.7, E * 0.62, 1.1, H(0x9a9aa6));
-        GEAR(2.6, -id + 0.7, E * 0.74, 1.4, H(0xb86a3a));
+        GEAR(-3.4, -id + 0.3, E * 0.7, 1.7, H(0xc89038));
+        GEAR(-0.2, -id + 0.3, E * 0.62, 1.1, H(0x9a9aa6));
+        GEAR(2.6, -id + 0.3, E * 0.74, 1.4, H(0xb86a3a));
         // tools, each on its nail
         for (let k = 0; k < 5; k++) {
           box(5 + k * 1.5, -id + 0.5, E * 0.56, 0.4, 2.4 + (k % 2) * 0.6, 0.3, H(0x8a5a34));
@@ -523,9 +541,9 @@ const INDOORS = (() => {
         lantern(-iw + 2.6, -id + 2, 6.4, [1.3, 0.95, 0.5], 1);
         box(-iw + 2.6, -id + 2, 0, 2.2, 5.2, 2.2, H(0x5a5a64));
         solid(-iw + 2.6, -id + 2, 1.3);
-        bed(-iw + 6.6, 3.6, H(L.quilt), Math.PI / 2);
-        thing(-iw + 7, 0, 5.4, "Lie down", "bed", { seat: h.at(-iw + 6.9, 3.6), turn: h.yaw - Math.PI / 2 });
-        stove(iw - 3, -1.8);
+        bed(-iw + 7, 3.6, H(L.quilt), Math.PI / 2);
+        thing(-iw + 7, 0, 5.4, "Lie down", "bed", { seat: h.at(-iw + 7.3, 3.6), turn: h.yaw - Math.PI / 2 });
+        stove(iw - 3.3, -1.8);
         cushion(2.4, 0.6, H(0xe8a83a));
         // a coil that hums
         const [cx, cz] = h.at(iw - 2.6, 5.6);
@@ -757,7 +775,7 @@ const INDOORS = (() => {
     out.n = n;
     s.cut = {
       c: [h.cx, h.cz, Math.cos(h.yaw), Math.sin(h.yaw)],
-      a: [h.iw - 0.12, h.id - 0.12, h.ow, h.od],
+      a: [h.iw - HUNG, h.id - HUNG, h.ow, h.od],
       b: [h.y, h.E, k, h.da],
       d: h.dw,
     };

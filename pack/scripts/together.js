@@ -983,7 +983,7 @@ const TOGETHER = (() => {
     try {
       history.replaceState(null, "", location.pathname + location.search);
     } catch (e) {}
-    if (on()) return;
+    if (on()) return c && H.toast("You're already with somebody.");
     asked = c;
     if (!H.settling()) H.show("together");
   };

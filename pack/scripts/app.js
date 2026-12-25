@@ -14,12 +14,13 @@ const APP = (() => {
     // (only the site has this: a file by itself can't be put among the apps)
     site = () => !framed && !!document.querySelector("link[rel=manifest]");
   let H = null,
-    offer = null, // what the browser hands over when the page may be installed
+    offer = self.OFFER || null, // what the browser hands over when the page may be installed: mostly before this is here (writeApp in area/pack.js)
     fresh = null; // a newer version that waits
   addEventListener("beforeinstallprompt", e => {
     e.preventDefault();
     offer = e;
   });
+  addEventListener("appinstalled", () => (offer = null));
   const buzz = ms => H && H.S.buzz !== 0 && navigator.vibrate && navigator.vibrate(ms);
 
   // ---- back: what lies on top goes first, then the seat one is in, and only a second time soon after it leaves the page
@@ -149,7 +150,10 @@ const APP = (() => {
 
   // ---- on the site: it is kept on the phone, to be there without a net as well (sw.js, area/pack.js). A new version is fetched beside the old one, and takes its place when it is told to
   const keeps = () => {
-    if (!site() || !navigator.serviceWorker || (navigator.connection && navigator.connection.saveData)) return;
+    if (!site() || !navigator.serviceWorker || (!alone && navigator.connection && navigator.connection.saveData))
+      return;
+    // (an app's saves are not to be cleared away when the device runs short of room)
+    if (alone && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     setTimeout(async () => {
       try {
         const r = await navigator.serviceWorker.register("sw.js");
@@ -183,6 +187,22 @@ const APP = (() => {
     }, 6000);
   };
 
+  // ---- a link to a friend's isles opens in the app if it is there, and in the window that is open already (launch_handler, area/pack.js). together.js hears of it as of any other. What the page itself was opened with comes here as well, and is seen to by then
+  const launched = () => {
+    if (!site() || !self.launchQueue) return;
+    let first = true;
+    launchQueue.setConsumer(l => {
+      const own = first && performance.getEntriesByType("navigation")[0];
+      first = false;
+      if (!l.targetURL || (own && own.name === l.targetURL)) return;
+      const { hash } = new URL(l.targetURL);
+      if (!/^#visit=/.test(hash)) return;
+      // (set by hand, for a change of location.hash would look like the back button to a phone)
+      history.replaceState(history.state, "", hash);
+      dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+  };
+
   const root = document.documentElement,
     can = root.requestFullscreen || root.webkitRequestFullscreen,
     full = () => document.fullscreenElement || document.webkitFullscreenElement;
@@ -196,6 +216,7 @@ const APP = (() => {
       book();
       awake();
       keeps();
+      launched();
       // (a phone would make a word blue or the page larger, where somebody only presses hard)
       if (touch) {
         document.addEventListener(
@@ -224,15 +245,20 @@ const APP = (() => {
     rows: (el, pick, keep) => {
       const L = [];
       if (offer) {
-        const b = el("button", "go", "Install the Isles");
+        const word = el("span", "", "As an app"),
+          b = el("button", "go", "Install the Isles");
         b.onclick = async () => {
           const o = offer;
           offer = null;
-          o.prompt();
-          await o.userChoice.catch(() => {});
+          // (none any more: installed by the browser's own button, while this one stood there)
+          if (o) {
+            o.prompt();
+            await o.userChoice.catch(() => {});
+          }
+          word.remove();
           b.remove();
         };
-        L.push([el("span", "", "As an app"), b]);
+        L.push([word, b]);
       } else if (site() && touch && !alone && /iPhone|iPad|Macintosh/.test(navigator.userAgent))
         L.push([el("span", "", "As an app"), el("span", "dim", "In Safari: Share, then “Add to Home Screen”.")]);
       if (can && !alone) {

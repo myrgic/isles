@@ -2,7 +2,7 @@
  "apiVersion": "pack.oracle-modeller/v0",
  "kind": "Pack",
  "name": "isles",
- "version": "0.7.0",
+ "version": "0.7.1",
  "type": "game",
  "engine": ">=0.2.0 <0.3.0",
  "description": "The Isles: six islands in one sea",
@@ -12,7 +12,7 @@
  },
  "build": {
   "release": true,
-  "commit": "d6265ca"
+  "commit": "b1c186f"
  },
  "files": [
   {
@@ -65,6 +65,13 @@
    "annotations": {}
   },
   {
+   "path": "news/2026-12-25-app/app.webp",
+   "mediaType": "image/webp",
+   "bytes": 104486,
+   "sha256": "8dfd418517a8081c1c1a52b85eefef35b101e6e78be4df956a6ff5079fac4087",
+   "annotations": {}
+  },
+  {
    "path": "news/2026-12-25-ball/ball.webp",
    "mediaType": "image/webp",
    "bytes": 104730,
@@ -104,13 +111,6 @@
    "mediaType": "image/webp",
    "bytes": 49800,
    "sha256": "39ff45438bb9f350be87a9c028f6d0a43d618eeb667d3b62176023bbb6350628",
-   "annotations": {}
-  },
-  {
-   "path": "news/2026-12-25-closeups/closeups.webp",
-   "mediaType": "image/webp",
-   "bytes": 62216,
-   "sha256": "4b2e95aceadc1e012709e1013bd0e9c9d1f4edb824301af1aa1585280e5b1dc5",
    "annotations": {}
   },
   {
@@ -160,13 +160,6 @@
    "mediaType": "image/webp",
    "bytes": 27306,
    "sha256": "5a9f03f2002a929bd338df8aeba622c2af6ce75475d201c9ae3540ad54b31491",
-   "annotations": {}
-  },
-  {
-   "path": "news/2026-12-25-pages/pages.webp",
-   "mediaType": "image/webp",
-   "bytes": 35832,
-   "sha256": "f94e3e69c5f8e259825f7f8d2eb3a462a00a4fb9bcdcbc167a4e65fa5ce7b1d9",
    "annotations": {}
   },
   {
@@ -286,8 +279,8 @@
   {
    "path": "scripts/app.js",
    "mediaType": "text/javascript",
-   "bytes": 9906,
-   "sha256": "c9df01605f4e43f286d67909dfb7ffb0656222916cbb9bbc704652fc3eba3de9",
+   "bytes": 11305,
+   "sha256": "a2584aec61900f2bbb6d0fa146c789d01996f4ea28dd3ee4cb5a0fdfafa4e0eb",
    "annotations": {
     "order": 16
    }
@@ -331,8 +324,8 @@
   {
    "path": "scripts/bugs.js",
    "mediaType": "text/javascript",
-   "bytes": 75895,
-   "sha256": "09053bcb9a9033fbbe2640b384a7fadb3068d4efb026068c50ca73852f8e5fdc",
+   "bytes": 76135,
+   "sha256": "db03fa49cce5b159d0f846ddc13c622d49520c47779f0cbda559887db9f7e466",
    "annotations": {
     "order": 38
    }
@@ -403,8 +396,8 @@
   {
    "path": "scripts/indoors.js",
    "mediaType": "text/javascript",
-   "bytes": 29558,
-   "sha256": "7ab067d138d3010170b13ed112b6672c593e3e2956b123945bf46543438c799c",
+   "bytes": 30790,
+   "sha256": "592f187919cb20a039ade3f54745172daeb10b392c48124901240f1624e3f4f6",
    "annotations": {
     "order": 13
    }
@@ -556,8 +549,8 @@
   {
    "path": "scripts/together.js",
    "mediaType": "text/javascript",
-   "bytes": 41747,
-   "sha256": "ea47bf888293b0413bbc957bd72f4819b34b62fe82d16aace74ef385108e6fa6",
+   "bytes": 41793,
+   "sha256": "86db6e2d4499bddc975415a555974e61b5674ba4edd31b6496da839bb3fb4c9e",
    "annotations": {
     "order": 22
    }
@@ -635,8 +628,8 @@
   {
    "path": "text/news.json",
    "mediaType": "application/json",
-   "bytes": 19962,
-   "sha256": "a2ea5aed56dde61654e407d7f445199fcb29a81e673c1bea4d7d34b8e524e668",
+   "bytes": 20751,
+   "sha256": "8edd28d34f37e1608cf7f70ec7d234441b87756893e8a6120729a342cefb5d17",
    "annotations": {}
   },
   {

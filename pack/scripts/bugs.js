@@ -1120,7 +1120,12 @@ const BUGS = (() => {
             yield* tell(nm(foe.mon) + ", the " + D[foe.mon.k].title + ". " + D[foe.mon.k].say, 1.4);
             usual();
           }
-        } else todo = ["go"];
+        } else if (
+          !B.wild ||
+          // (the way back has the thumb and the key, so pressing twice changes nothing)
+          (yield* ask("Are you sure?", [{ t: "Yes, tiptoe off" }], "Keep fighting", { first: 1 })) === 0
+        )
+          todo = ["go"];
       }
       // (somebody on another page chooses as well, and neither sees what before both have)
       let fdo = null;

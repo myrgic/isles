@@ -1,5 +1,4 @@
 {
- "id": "./",
  "name": "The Isles",
  "short_name": "The Isles",
  "description": "The Isles: six islands in one sea",
@@ -10,6 +9,9 @@
   "fullscreen",
   "standalone"
  ],
+ "launch_handler": {
+  "client_mode": "focus-existing"
+ },
  "orientation": "any",
  "background_color": "#0b7391",
  "theme_color": "#0b7391",
