@@ -14,8 +14,8 @@
   {
    "path": "models/animals.json",
    "mediaType": "application/json",
-   "bytes": 2112996,
-   "sha256": "f04816377400c2c31d7f837936bcd65d42b088b9b46a7d6d30dc935374716f64",
+   "bytes": 2147967,
+   "sha256": "d9b928883088dab78de3f2bcc5c64f2779eb78c567a686b833b8bc02a6af272b",
    "annotations": {}
   },
   {
@@ -35,8 +35,8 @@
   {
    "path": "scripts/cards.js",
    "mediaType": "text/javascript",
-   "bytes": 17575,
-   "sha256": "d4fad2f82c0708f696b66f6843d4b3a5af79547dbeec98f2ba0cd9f455fd84e3",
+   "bytes": 17671,
+   "sha256": "efb73e9a128d9a8222b9f8e759164d055a1ca0674a5fd2f628c1918128e58013",
    "annotations": {
     "order": 5
    }
@@ -44,8 +44,8 @@
   {
    "path": "scripts/deck.js",
    "mediaType": "text/javascript",
-   "bytes": 9275,
-   "sha256": "b6f42b30c42d4a1e71c21897d981c0e8a1adbc1bb3fcb6fc61ad545816bedad5",
+   "bytes": 11122,
+   "sha256": "ad2fc266f3cea47d281aa57aff47fdda2137a55f4eca2c262afe4e4b5c9b5f75",
    "annotations": {
     "order": 9
    }
@@ -53,8 +53,8 @@
   {
    "path": "scripts/dragon.js",
    "mediaType": "text/javascript",
-   "bytes": 10338,
-   "sha256": "8d9e8297364d77936ee8edb0e9186a9071855dad918a205fc80d29ea73c417d5",
+   "bytes": 13669,
+   "sha256": "ee4d23301597182110edef67ea06418dbe7f37b745064885140196faabc2d6fd",
    "annotations": {
     "order": 8
    }
@@ -62,17 +62,17 @@
   {
    "path": "scripts/isles.js",
    "mediaType": "text/javascript",
-   "bytes": 92688,
-   "sha256": "dfa4a3e5d70fa6f8f8f0f80a6bb1e0e32fa014d521e340db62b823742f01f02b",
+   "bytes": 104344,
+   "sha256": "14d54348d0ecb9eb0c011e7a85c0492662a073aba39e07b1ee51677dc30418a9",
    "annotations": {
-    "order": 10
+    "order": 15
    }
   },
   {
    "path": "scripts/land.js",
    "mediaType": "text/javascript",
-   "bytes": 28375,
-   "sha256": "fa7dd1264b4ffdb26ee53465a1923335cfd7ff81ab99861d507455537f9fc843",
+   "bytes": 49245,
+   "sha256": "3b014a79e3977ac8957b3f212b32c2c3045367a60a61d7a2e0733f5f5248edef",
    "annotations": {
     "order": 4
    }
@@ -87,19 +87,64 @@
    }
   },
   {
+   "path": "scripts/shells.js",
+   "mediaType": "text/javascript",
+   "bytes": 3949,
+   "sha256": "08340cca1ae71f353eca08341d54083f1e3740357afb0ed9ee416f00d2ea46a7",
+   "annotations": {
+    "order": 13
+   }
+  },
+  {
+   "path": "scripts/sound.js",
+   "mediaType": "text/javascript",
+   "bytes": 13381,
+   "sha256": "235822c2a8ae81fd179761f4c0b3b42a26bba47f93c677fd6e01afecc09a3868",
+   "annotations": {
+    "order": 14
+   }
+  },
+  {
    "path": "scripts/together.js",
    "mediaType": "text/javascript",
-   "bytes": 38110,
-   "sha256": "b468b3ab00021987715b859780eb47d4b6188d90cab151a6e15bde773425dac7",
+   "bytes": 38144,
+   "sha256": "0720fb2a5d09772f51cd0fb17f3943e0b3817ce7c82738d99f52b2e536d6c1b7",
    "annotations": {
     "order": 7
    }
   },
   {
+   "path": "scripts/tour.js",
+   "mediaType": "text/javascript",
+   "bytes": 6741,
+   "sha256": "8096f91d2fcafc9e5f4315e3c71fc5c7659ab82753538817e7ecfa4dba7ec905",
+   "annotations": {
+    "order": 11
+   }
+  },
+  {
+   "path": "scripts/weather.js",
+   "mediaType": "text/javascript",
+   "bytes": 4663,
+   "sha256": "808e7f4db0f532e095ac6c0216a8d2c0d4193d4c2e6210077ca651190cb22670",
+   "annotations": {
+    "order": 12
+   }
+  },
+  {
+   "path": "scripts/wild.js",
+   "mediaType": "text/javascript",
+   "bytes": 13939,
+   "sha256": "b62a4dd2ec1879b83ffed40d47075ece8da5716895f9724b10715832b2d0809f",
+   "annotations": {
+    "order": 10
+   }
+  },
+  {
    "path": "text/words.json",
    "mediaType": "application/json",
-   "bytes": 13044,
-   "sha256": "e0356b0d7dd3c4146460c8590bd9383d9800e9c97a3ba5c19587e49c512ca5f2",
+   "bytes": 15827,
+   "sha256": "91254a8dc52da040be45f00af352e85e4e19a5552c89c2da3a49f84d174a3ad0",
    "annotations": {}
   }
  ]

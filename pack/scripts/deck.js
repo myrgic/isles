@@ -110,7 +110,7 @@ const DECK = (() => {
     at = null;
     near = "";
     closer(1 / 0.58);
-    for (const o of H.g.crew) o.spot = null;
+    for (const o of H.g.crew) if (o.berth === 2) o.spot = null;
     const m = A.st.me;
     m.act = "";
     m.actK = 0;
@@ -124,6 +124,59 @@ const DECK = (() => {
     at.climb = { t: 0, up, from: [at.x, at.z, at.y] };
     for (const o of H.g.crew) if (o.berth === 2) o.spot = up ? [P.mast[0] - 5, P.mast[1] - 5, LOW, 0.6] : null;
   };
+  // one of the crew stretches their legs. b.spot is where they are, b.roam where they are off to. True: they are walking
+  const wander = (b, o, seat, dt, talking) => {
+    const P = PLAN[o.kind];
+    if (!P || !seat || b.berth === 2 || seat[4] > 40) {
+      if (b.roam) b.roam = null;
+      if (!P) b.spot = null;
+      return false;
+    }
+    if (!b.roam || b.roam.o !== o) {
+      b.roam = { o, t: rnd(26, 6), to: null };
+      b.spot = [seat[0], seat[1], seat[4], seat[2]];
+    }
+    const r = b.roam,
+      s = b.spot;
+    if (talking) return false;
+    if (!r.to) {
+      if ((r.t -= dt) > 0) return false;
+      r.t = rnd(38, 12);
+      // straight there, over boards all the way
+      for (let k = 0; k < 14 && !r.to; k++) {
+        const a = rnd(TAU),
+          d = rnd(17, 5);
+        let y = s[2],
+          ok = true;
+        for (let q = 0.7; q <= d && ok; q += 0.7) {
+          const f = P.free(s[0] + Math.sin(a) * q, s[1] + Math.cos(a) * q, y);
+          if (f === null) ok = false;
+          else y = f;
+        }
+        const x = s[0] + Math.sin(a) * d,
+          z = s[1] + Math.cos(a) * d;
+        if (ok && !H.g.crew.some(c => c !== b && c.spot && Math.hypot(c.spot[0] - x, c.spot[1] - z) < 5)) r.to = [x, z];
+      }
+      return false;
+    }
+    const dx = r.to[0] - s[0],
+      dz = r.to[1] - s[1],
+      l = Math.hypot(dx, dz),
+      reach = b.K.go * b.k,
+      v = reach * b.K.rate * 0.72 * dt,
+      f = P.free(s[0] + (dx / l) * v, s[1] + (dz / l) * v, s[2]);
+    if (l < 0.6 || f === null) {
+      r.to = null;
+      return false;
+    }
+    s[0] += (dx / l) * v;
+    s[1] += (dz / l) * v;
+    s[2] = f;
+    s[3] += A.turn(Math.atan2(dx, dz) - s[3]) * (1 - Math.exp(-dt * 7));
+    b.ph += (v / reach) * TAU;
+    return true;
+  };
+  const rnd = (a, b = 0) => b + Math.random() * (a - b);
   const set = (b, o, L, line) => {
     H.place(b, L.x, L.z, L.yaw - o.yaw, o, L.y);
     if (line) b.yaw = b.want = L.yaw;
@@ -193,7 +246,7 @@ const DECK = (() => {
     if (!c && !H.g.line) at.yaw += A.turn(m.want - at.yaw) * (1 - Math.exp(-dt * (on ? 15 : 0)));
     if (on && !at.nest) {
       const reach = (m.K.go + (m.K.far - m.K.go) * m.run) * m.k,
-        v = reach * m.K.rate * (1 + 0.35 * m.run) * l * 0.86,
+        v = reach * m.K.rate * (1 + 0.35 * m.run) * l * 1.15,
         a = Math.atan2(dx, dz) - o.yaw,
         s = v * dt;
       for (const k of [0, 0.35, -0.35, 0.75, -0.75, 1.15, -1.15]) {
@@ -247,6 +300,7 @@ const DECK = (() => {
     cast,
     leave,
     climb,
+    wander,
     PLAN,
     get at() {
       return at;

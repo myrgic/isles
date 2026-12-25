@@ -407,7 +407,7 @@ const TOGETHER = (() => {
     if (!was || links.get(l.id) !== l) return;
     links.delete(l.id);
     if (visiting()) {
-      home("The connection went. You're on your own isles again.");
+      home("The connection went, and you're on your own isles again. To go back over, press Visit.");
       return;
     }
     gone(l.id);

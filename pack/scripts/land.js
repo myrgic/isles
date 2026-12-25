@@ -17,6 +17,23 @@ const B3_ISLES = (() => {
     [4.2, 0.46, 1.0, 0.5],
     [5.45, 0.6, 1.4, -0.35],
   ];
+  // a place on an island, from its middle: [toward the water, across]
+  const placeOn = (i, [u, v]) => [i.x + i.dx * u + i.dz * v, i.z + i.dz * u - i.dx * v];
+  // what stands on them
+  const WRECK = [-22, 17],
+    SHADE = [10, -17],
+    CAMP = [24, -20],
+    ARCH = [-8, 0],
+    // and on Hearth Isle, plainly by x and z
+    POLES = [
+      [-19, -11],
+      [15, -14],
+      [23, 7],
+      [8, 26],
+      [-22, 17],
+    ],
+    GARDEN = [-39, -2],
+    LINE = [-42, 13, -27, 24];
   const L = [
     {
       id: "hearth",
@@ -191,7 +208,7 @@ const B3_ISLES = (() => {
           if (j === -3) quad(...c);
         }
       for (const i of L) {
-        const sand = H(i.sand),
+        const sand = mul(H(i.sand), i.id === "ember" ? 1.05 : t.stars ? 1.1 : 1.42),
           land = H(i.land),
           path = mix(sand, H(0xc9a870), 0.5),
           f = (x, z) => on(i, x, z),
@@ -264,6 +281,23 @@ const B3_ISLES = (() => {
             kind: 1,
           });
         }
+        // a pole, a log, a splinter: from a to b, so thick at each end
+        const beam = (a, b, r0, r1, col, kind = 0, seg = 7, turn = 0) => {
+          const d = b3.norm(b3.sub(b, a)),
+            u = b3.norm(b3.cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])),
+            v = b3.cross(u, d),
+            p = (c, r, k) => {
+              const w = turn + (k / seg) * TAU;
+              return [0, 1, 2].map(j => c[j] + (u[j] * Math.cos(w) + v[j] * Math.sin(w)) * r);
+            };
+          for (let k = 0; k < seg; k++) {
+            const w = turn + ((k + 0.5) / seg) * TAU,
+              n = [0, 1, 2].map(j => u[j] * Math.cos(w) + v[j] * Math.sin(w));
+            M.quad(p(a, r0, k), p(a, r0, k + 1), p(b, r1, k + 1), p(b, r1, k), col, kind, 0, n);
+            M.tri(b, p(b, r1, k), p(b, r1, k + 1), mul(col, 1.08), kind, 0, d);
+            M.tri(a, p(a, r0, k + 1), p(a, r0, k), mul(col, 1.08), kind, 0, b3.mul(d, -1));
+          }
+        };
         const free = (x, z, q) => {
             const u = (x - i.x) * i.dx + (z - i.z) * i.dz,
               v = Math.abs((x - i.x) * i.dz - (z - i.z) * i.dx);
@@ -314,12 +348,18 @@ const B3_ISLES = (() => {
           9,
         );
         if (i.id === "hearth") {
+          const busy = (x, z) =>
+            POLES.some(p => Math.hypot(p[0] - x, p[1] - z) < 5) ||
+            (Math.abs(x - GARDEN[0]) < 14 && Math.abs(z - GARDEN[1]) < 14) ||
+            (x > -56 && x < -16 && z > 6 && z < 46);
+          for (const [x, z] of POLES) trunk(x, z, 0.7);
           strew(
             9,
             0.62,
             0.76,
             (x, z, y) => {
-              K.leafy(M, x, z, 0.8 + r() * 0.35, mix(H(0x4fa348), H(0x7cc454), r()), { y });
+              if (busy(x, z)) return;
+              K.leafy(M, x, z, 0.8 + r() * 0.35, mix(H(0x4fa348), H(0x7cc454), r()), { y, leaves: 120 });
               trunk(x, z, 1.2);
             },
             14,
@@ -328,7 +368,9 @@ const B3_ISLES = (() => {
             12,
             0.5,
             0.78,
-            (x, z, y) => K.bush(M, x, z, 0.6 + r() * 0.4, H(0x5aad4c), { y, dots: r() < 0.5 ? H(0xff8aa8) : null }),
+            (x, z, y) =>
+              busy(x, z) ||
+              K.bush(M, x, z, 0.6 + r() * 0.4, H(0x5aad4c), { y, leaves: 34, dots: r() < 0.5 ? H(0xff8aa8) : null }),
             12,
           );
           strew(
@@ -347,6 +389,135 @@ const B3_ISLES = (() => {
             (x, z, y) => K.flower(M, x, z, [H(0xfff4f8), H(0xff9ab8), H(0xffe070), H(0xb8a0ff)][(r() * 4) | 0], y),
             4,
           );
+          // a string of lamps from pole to pole about the green
+          {
+            const lit = t.stars || t.day === 0.35,
+              hues = [
+                [1.5, 1.1, 0.5],
+                [1.5, 0.6, 0.45],
+                [0.6, 1.3, 1.2],
+                [1.4, 0.75, 1.15],
+              ].map(c => (lit ? c : c.map(v => v * 0.72))),
+              N = POLES.map(([x, z]) => [x, f(x, z), z]);
+            N.forEach(([x, y, z], n) => {
+              M.lathe(
+                x,
+                z,
+                [
+                  [0.6, y - 0.5],
+                  [0.42, y + 8],
+                  [0.34, y + 16],
+                ],
+                7,
+                H(0x7a5638),
+              );
+              M.ball(x, y + 16.2, z, 0.5, 0.5, 0.5, H(0xd8a23c), { seg: 6, rows: 4, kind: 5 });
+              const [u, v, w] = N[(n + 1) % N.length],
+                at = q => [x + (u - x) * q, y + 15.6 + (v - y) * q - Math.sin(q * Math.PI) * 3.4, z + (w - z) * q],
+                L = Math.round(Math.hypot(u - x, w - z) / 3.1);
+              for (let k = 0; k < L; k++) {
+                beam(at(k / L), at((k + 1) / L), 0.09, 0.09, H(0x3a3230), 0, 3);
+                const p = at((k + 0.5) / L);
+                M.ball(p[0], p[1] - 0.75, p[2], 0.52, 0.66, 0.52, hues[(n + k) % 4], { seg: 6, rows: 4, kind: 1 });
+              }
+            });
+          }
+          // a bed of vegetables behind a low fence
+          {
+            const [gx, gz] = GARDEN,
+              at = (a, b) => [gx + a, gz + b];
+            for (let k = 0; k < 3; k++) {
+              const [x, z] = at(-5 + k * 5, 0),
+                y = f(x, z);
+              M.box(x, y - 0.5, z, 3.2, 1.1, 13, H(0x6e4a34));
+              for (let j = 0; j < 5; j++) {
+                const v = z - 5.2 + j * 2.6;
+                if (k === 0) {
+                  for (let q = 0; q < 6; q++)
+                    M.ball(
+                      x + Math.cos(q * 1.05) * 0.6,
+                      y + 1.0,
+                      v + Math.sin(q * 1.05) * 0.6,
+                      0.62,
+                      0.55,
+                      0.62,
+                      mul(H(0x8ad05a), 0.8 + (q % 3) * 0.14),
+                      { seg: 6, rows: 4, flat: true },
+                    );
+                } else if (k === 1) {
+                  M.ball(
+                    x,
+                    y + 0.95,
+                    v,
+                    0.95,
+                    0.72,
+                    0.95,
+                    (h, a) => mul(H(0xf08a34), 0.78 + 0.3 * Math.abs(Math.sin(a * 18.8))),
+                    { seg: 12, rows: 5 },
+                  );
+                  beam([x, y + 1.5, v], [x + 0.2, y + 2.1, v], 0.16, 0.1, H(0x5a8a3c), 0, 5);
+                } else {
+                  M.tuft(x, v, 2.3, 7, H(0x4fa040), { y: y + 0.5, tip: H(0xa8dc60), spread: 0.5 });
+                  M.ball(x, y + 0.72, v, 0.4, 0.4, 0.4, H(0xf0703c), { seg: 6, rows: 4 });
+                }
+              }
+            }
+            for (const q of [-1, 1])
+              for (let k = 0; k <= 5; k++) {
+                const [x, z] = at(-9.5 + k * 3.8, q * 9),
+                  y = f(x, z);
+                beam([x, y - 0.4, z], [x, y + 2.7, z], 0.3, 0.26, H(0xd8c0a0), 0, 5);
+                if (k < 5)
+                  for (const h of [1.1, 2.1])
+                    beam([x, y + h, z], [x + 3.8, f(x + 3.8, z) + h, z], 0.17, 0.17, H(0xe8d4b4), 0, 5);
+              }
+          }
+          // washing on a line
+          {
+            const [ax, az, bx, bz] = LINE,
+              ya = f(ax, az),
+              yb = f(bx, bz),
+              d = Math.hypot(bx - ax, bz - az),
+              n = [(bz - az) / d, 0, -(bx - ax) / d];
+            for (const [x, y, z] of [
+              [ax, ya, az],
+              [bx, yb, bz],
+            ])
+              beam([x, y - 0.5, z], [x, y + 10.5, z], 0.42, 0.36, H(0x8a6242), 0, 6);
+            const at = q => [
+              ax + (bx - ax) * q,
+              ya + (yb - ya) * q + 10 - Math.sin(q * Math.PI) * 1.1,
+              az + (bz - az) * q,
+            ];
+            for (let k = 0; k < 8; k++) beam(at(k / 8), at((k + 1) / 8), 0.08, 0.08, H(0xf0e8d8), 0, 3);
+            [
+              [0.1, 0.27, 5.2, H(0x5a3ea0), H(0x7c5ccc)],
+              [0.33, 0.45, 3.4, H(0xf4a04c), H(0xffd08a)],
+              [0.51, 0.6, 2.6, H(0xf6f0e4), H(0xf07a8c)],
+              [0.66, 0.9, 5.8, H(0x3c9c98), H(0xf6f0e4)],
+            ].forEach(([q0, q1, h, c, e], j) => {
+              for (let k = 0; k < 5; k++) {
+                const A = at(q0),
+                  B = at(q1),
+                  y0 = 0.05 + (h * k) / 5,
+                  y1 = 0.05 + (h * (k + 1)) / 5,
+                  P = (p, y) => [p[0], p[1] - y, p[2]],
+                  w = [(k / 5) * 1.5, (k / 5) * 1.5, ((k + 1) / 5) * 1.5, ((k + 1) / 5) * 1.5],
+                  col = k === 3 || (j === 3 && k % 2) ? e : c;
+                M.quad(P(A, y0), P(B, y0), P(B, y1), P(A, y1), col, 8, w, n);
+                M.quad(
+                  P(A, y1),
+                  P(B, y1),
+                  P(B, y0),
+                  P(A, y0),
+                  mul(col, 0.8),
+                  8,
+                  [w[2], w[2], w[0], w[0]],
+                  b3.mul(n, -1),
+                );
+              }
+            });
+          }
           // the fire, and a ring of stones and logs about it
           const y = f(0, 0);
           for (let k = 0; k < 11; k++) {
@@ -376,11 +547,187 @@ const B3_ISLES = (() => {
           K.flame(M, -0.6, y + 0.5, -0.5, 1.3);
           M.stands.push([0, 0, 3.4]);
         } else if (i.id === "palm") {
+          // a ship that came too close, long ago: ribs in the sand, some of her planking, a mast that fell, and what she carried
+          const [wx, wz] = placeOn(i, WRECK),
+            [sx, sz] = placeOn(i, SHADE),
+            clear = (x, z) => Math.hypot(x - wx, z - wz) > 17 && Math.hypot(x - sx, z - sz) > 9,
+            old = H(0xa08468),
+            yaw = Math.atan2(i.dx, i.dz) + 0.9,
+            ca = Math.cos(yaw),
+            sa = Math.sin(yaw),
+            // along her keel, up, to a side; she leans
+            W = (a, h, b) => {
+              const lean = 0.34,
+                u = b * Math.cos(lean) - h * Math.sin(lean),
+                v = h * Math.cos(lean) + b * Math.sin(lean),
+                x = wx + sa * a + ca * u,
+                z = wz + ca * a - sa * u;
+              return [x, f(wx, wz) - 0.9 + v - a * 0.04, z];
+            },
+            rib = (a, q, top) => {
+              const w = 6.4 * Math.sin(Math.PI * Math.min(1, 0.12 + (a + 14) / 30)) ** 0.7,
+                L = [];
+              for (let k = 0; k <= top; k++) {
+                const t = (k / 6) * 1.5;
+                L.push(W(a, 9.5 * (1 - Math.cos(t)) * 0.92, q * w * Math.sin(t)));
+              }
+              return L;
+            };
+          beam(W(-15, 0, 0), W(14, 0, 0), 0.75, 0.6, mul(old, 0.7));
+          beam(W(14, 0, 0), W(18.5, 9, 0), 0.7, 0.45, mul(old, 0.75));
+          for (let k = 0; k < 9; k++) {
+            const a = -13 + k * 3.1;
+            for (const q of [1, -1]) {
+              const L = rib(a, q, q > 0 ? 6 - ((k * 5) % 3) : 5 - ((k * 7) % 3));
+              for (let j = 0; j + 1 < L.length; j++)
+                beam(L[j], L[j + 1], 0.5 - j * 0.03, 0.47 - j * 0.03, mul(old, 0.72 + ((k * 3 + j) % 4) * 0.07));
+            }
+          }
+          // (what is left of her skin, plank by plank)
+          for (let k = 0; k < 8; k++)
+            for (const q of [1, -1])
+              for (let j = 0; j < 4; j++) {
+                if ((k * 7 + j * 5 + (q > 0 ? 3 : 0)) % 5 < 2) continue;
+                const A = rib(-13 + k * 3.1, q, 6),
+                  B = rib(-13 + (k + 1) * 3.1, q, 6),
+                  c = mul(old, 0.86 + ((k * 3 + j * 5) % 5) * 0.07);
+                M.quad(A[j], B[j], B[j + 1], A[j + 1], c, 0);
+                M.quad(A[j + 1], B[j + 1], B[j], A[j], mul(c, 0.7), 0);
+              }
+          beam(W(-4, 2, 3), W(-9, 5, 25), 0.8, 0.5, mul(old, 0.8));
+          {
+            const a = W(-7, 4.6, 13),
+              b = W(-8.4, 5, 22);
+            for (const [k, c] of [
+              [0, H(0xe8dcc4)],
+              [1, H(0xd8c8ac)],
+            ])
+              M.quad(
+                [a[0], a[1] + 0.3, a[2]],
+                [b[0], b[1] + 0.3, b[2]],
+                [b[0] + 3, f(b[0] + 3, b[2]) + 0.2, b[2] + 4],
+                [a[0] + 4, f(a[0] + 4, a[2]) + 0.2, a[2] + 4.5],
+                c,
+                8,
+                k ? 0 : 0.3,
+                [0, k ? -1 : 1, 0],
+              );
+          }
+          big.push([wx, wz, 5.5], [wx + sa * 8, wz + ca * 8, 4], [wx - sa * 8, wz - ca * 8, 4]);
+          // the chest
+          {
+            const x = wx - ca * 11.5 + sa * 5, // (CHEST, below, says the same)
+              z = wz + sa * 11.5 + ca * 5,
+              y = f(x, z),
+              t1 = yaw + 1.2,
+              n = [Math.sin(t1), Math.cos(t1)],
+              gold = [1.25, 0.95, 0.35];
+            M.box(x, y - 0.4, z, 4.4, 2.7, 2.9, H(0x8a5434), 0, 0, t1);
+            for (const q of [-1.5, 1.5])
+              M.box(x + n[1] * q, y - 0.38, z - n[0] * q, 0.5, 2.75, 3.05, H(0xd8a23c), 5, 0, t1);
+            beam(
+              [x - n[1] * 2.2 - n[0] * 1.5, y + 3.7, z + n[0] * 2.2 - n[1] * 1.5],
+              [x + n[1] * 2.2 - n[0] * 1.5, y + 3.7, z - n[0] * 2.2 - n[1] * 1.5],
+              1.3,
+              1.3,
+              H(0x9a6040),
+              0,
+              10,
+            );
+            for (let k = 0; k < 20; k++) {
+              const a = k * 2.4,
+                d = k < 12 ? 0.3 + (k % 4) * 0.4 : 3 + (k % 5) * 0.55;
+              M.ball(
+                x + Math.cos(a) * d * 1.2,
+                k < 12 ? y + 2.3 + (k % 3) * 0.2 : y + 0.1,
+                z + Math.sin(a) * d * 0.8,
+                0.42,
+                k < 12 ? 0.34 : 0.14,
+                0.42,
+                gold,
+                { seg: 7, rows: 4, kind: 5 },
+              );
+            }
+            M.ball(x + n[0] * 0.3, y + 2.75, z + n[1] * 0.3, 0.5, 0.5, 0.5, [0.9, 0.25, 0.4], {
+              seg: 6,
+              rows: 4,
+              kind: 5,
+              flat: true,
+            });
+          }
+          // somewhere to lie about: a parasol, two towels, a ball
+          {
+            const y = f(sx, sz);
+            M.lathe(
+              sx,
+              sz,
+              [
+                [0.22, y - 0.5],
+                [0.18, y + 10.4],
+              ],
+              7,
+              H(0xf4ead8),
+              { lean: [0.06, 0.03] },
+            );
+            const X = sx + 0.6,
+              Z = sz + 0.3,
+              red = H(0xf0705c),
+              cream = H(0xfff4e0);
+            M.lathe(
+              X,
+              Z,
+              [
+                [6.2, y + 7.6],
+                [4.4, y + 9.0],
+                [2.2, y + 10.1],
+                [0.1, y + 10.6],
+              ],
+              16,
+              (k, a) => (Math.floor(a * 8) % 2 ? red : cream),
+              { lean: [0.06, 0.03], cap: false, kind: 0 },
+            );
+            M.lathe(
+              X,
+              Z,
+              [
+                [0.1, y + 10.3],
+                [2.2, y + 9.8],
+                [4.4, y + 8.7],
+                [6.15, y + 7.55],
+              ],
+              16,
+              (k, a) => mul(Math.floor(a * 8) % 2 ? red : cream, 0.62),
+              { cap: false },
+            );
+            for (const [u, v, w, c1, c2] of [
+              [2.4, 2.6, 0.5, H(0x5cc8d8), cream],
+              [-3.4, 1.4, 0.75, H(0xffc85c), H(0xf08a5c)],
+            ])
+              for (let k = 0; k < 6; k++) {
+                const q = [Math.sin(w), Math.cos(w)],
+                  at = (a, b) => {
+                    const x = sx + u + q[0] * a + q[1] * b,
+                      z = sz + v + q[1] * a - q[0] * b;
+                    return [x, f(x, z) + 0.14, z];
+                  };
+                M.quad(
+                  at(k * 1.25 - 3.7, 1.7),
+                  at(k * 1.25 - 2.45, 1.7),
+                  at(k * 1.25 - 2.45, -1.7),
+                  at(k * 1.25 - 3.7, -1.7),
+                  k % 2 ? c1 : c2,
+                  0,
+                  0,
+                  [0, 1, 0],
+                );
+              }
+          }
           strew(
             15,
             0.25,
             0.8,
             (x, z, y) => {
+              if (!clear(x, z)) return;
               K.palm(M, x, z, 0.95 + r() * 0.5, { y });
               trunk(x, z, 0.95);
             },
@@ -389,12 +736,84 @@ const B3_ISLES = (() => {
           strew(50, 0.3, 0.8, (x, z, y) => M.tuft(x, z, 2 + r() * 1.6, 5, H(0x8fae5a), { y, tip: H(0xd9dc8a) }));
           strew(10, 0.3, 0.7, (x, z, y) => M.ball(x, y + 0.6, z, 0.75, 0.75, 0.8, H(0x8a6440), { seg: 7, rows: 5 }));
         } else if (i.id === "pine") {
+          // a camp among the pines: a tent, a small fire, something to sit on, wood for the night
+          const [cx, cz] = placeOn(i, CAMP),
+            face = Math.atan2(cx - i.x, cz - i.z) + 2.4,
+            C = (a, b) => [cx + Math.sin(face) * a + Math.cos(face) * b, cz + Math.cos(face) * a - Math.sin(face) * b],
+            on2 = (a, b, h) => {
+              const [x, z] = C(a, b);
+              return [x, f(x, z) + h, z];
+            };
+          {
+            const cloth = H(0xf0a04c),
+              dark = H(0xc8743c),
+              g = (a, b, h) => on2(a - 11, b, h),
+              L = 9,
+              w = 5.2,
+              h = 8.2;
+            for (const q of [1, -1])
+              for (let k = 0; k < 6; k++) {
+                const a0 = -L / 2 + (L * k) / 6,
+                  a1 = -L / 2 + (L * (k + 1)) / 6,
+                  sag = a => h - 0.5 * Math.sin(((a + L / 2) / L) * Math.PI),
+                  c = k === 2 || k === 3 ? H(0xfff0d8) : cloth;
+                const P = [g(a0, q * w, 0.1), g(a1, q * w, 0.1), g(a1, 0, sag(a1)), g(a0, 0, sag(a0))];
+                M.quad(P[0], P[1], P[2], P[3], c, 0);
+                M.quad(P[3], P[2], P[1], P[0], mul(c, 0.55), 0);
+              }
+            M.tri(g(-L / 2, w, 0.1), g(-L / 2, -w, 0.1), g(-L / 2, 0, h), dark);
+            M.tri(g(-L / 2, 0, h), g(-L / 2, -w, 0.1), g(-L / 2, w, 0.1), mul(dark, 0.5));
+            // (the front: two flaps tied back, a lamp left on inside)
+            for (const q of [1, -1]) {
+              M.tri(g(L / 2, q * w, 0.1), g(L / 2 + 0.6, q * 2.6, 0.1), g(L / 2, 0, h), dark);
+              M.tri(g(L / 2, 0, h), g(L / 2 + 0.6, q * 2.6, 0.1), g(L / 2, q * w, 0.1), mul(dark, 0.7));
+            }
+            beam(g(-L / 2 - 0.8, 0, h + 0.1), g(L / 2 + 1.4, 0, h + 0.1), 0.22, 0.22, H(0x7a5638));
+            const l = g(0.5, 0, 0);
+            M.ball(
+              l[0],
+              l[1] + 2.2,
+              l[2],
+              0.9,
+              1.1,
+              0.9,
+              t.stars || t.day === 0.35 ? [1.5, 1.1, 0.5] : [1.1, 0.9, 0.6],
+              { seg: 8, rows: 5, kind: 1 },
+            );
+            const m1 = C(-11, 0);
+            big.push([m1[0], m1[1], 5.6]);
+          }
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * TAU;
+            M.rock(cx + Math.cos(a) * 1.9, cz + Math.sin(a) * 1.9, 0.6, 0.7, H(0x9a948c), { y: f(cx, cz), kit: false });
+          }
+          K.flame(M, cx, f(cx, cz) + 0.3, cz, 1.35);
+          K.flame(M, cx + 0.5, f(cx, cz) + 0.2, cz + 0.4, 0.8);
+          for (const [a, b, a1, b1] of [
+            [2.5, 6.4, -3.2, 5.6],
+            [3.4, -5.4, -2, -6.6],
+          ])
+            beam(on2(a, b, 0.9), on2(a1, b1, 0.9), 0.95, 0.9, H(0x8a6242), 0, 9);
+          for (let k = 0; k < 6; k++) {
+            const b = 8.6 + (k % 3) * 1.25 + (k > 2 ? 0.6 : 0);
+            if (k < 5)
+              beam(
+                on2(-13, b, 0.6 + (k > 2 ? 1.1 : 0)),
+                on2(-8, b, 0.6 + (k > 2 ? 1.1 : 0)),
+                0.6,
+                0.6,
+                mul(H(0xa87850), 0.85 + (k % 3) * 0.1),
+                0,
+                7,
+              );
+          }
           strew(
             46,
             0.22,
             0.8,
             (x, z, y) => {
-              K.pine(M, x, z, 0.95 + r() * 0.75, mix(H(0x2f7a4c), H(0x4f9a5a), r()), { y });
+              if (Math.hypot(x - cx, z - cz) < 13 || Math.hypot(x - C(-11, 0)[0], z - C(-11, 0)[1]) < 11) return;
+              K.pine(M, x, z, 0.95 + r() * 0.75, mix(H(0x2f7a4c), H(0x4f9a5a), r()), { y, leaves: 15 });
               trunk(x, z, 1);
             },
             9,
@@ -774,7 +1193,7 @@ const B3_ISLES = (() => {
             0.62,
             0.78,
             (x, z, y) => {
-              K.leafy(M, x, z, 0.7 + r() * 0.35, mix(H(0xe08a48), H(0xf0b45c), r()), { y });
+              K.leafy(M, x, z, 0.7 + r() * 0.35, mix(H(0xe08a48), H(0xf0b45c), r()), { y, leaves: 120 });
               trunk(x, z, 1.2);
             },
             13,
@@ -796,11 +1215,79 @@ const B3_ISLES = (() => {
             5,
           );
         } else {
+          // the arch: it was here before the lamps were
+          const lit = t.stars || t.day === 0.35,
+            [ax, az] = placeOn(i, ARCH),
+            side = [i.dz, -i.dx],
+            hues = [H(0x6ae4f4), H(0x9ab4ff), H(0xc898ff), H(0xff9ae0)],
+            hue = k => {
+              const q = Math.min(2.999, k * 3),
+                n = q | 0;
+              return mul(mix(hues[n], hues[n + 1], q - n), lit ? 1.15 : 0.95);
+            },
+            bow = q => {
+              const a = Math.PI * q,
+                w = 11.5 - 1.2 * Math.sin(a);
+              return [
+                ax + side[0] * Math.cos(a) * w,
+                f(ax, az) - 1.5 + Math.sin(a) ** 0.8 * 23,
+                az + side[1] * Math.cos(a) * w,
+              ];
+            };
+          for (let k = 0; k < 22; k++) {
+            const w = q => 2.7 - 1.35 * Math.sin(Math.PI * q) + 0.28 * Math.sin(q * 40);
+            beam(
+              bow(k / 22),
+              bow((k + 1.12) / 22),
+              w(k / 22),
+              w((k + 1) / 22) * 0.93,
+              hue(k / 21),
+              lit ? 1 : 5,
+              6,
+              k * 0.35,
+            );
+          }
+          // splinters that grow out of it, and about its feet
+          for (let k = 0; k < 17; k++) {
+            const q = 0.04 + (k / 16) * 0.92,
+              c = bow(q),
+              o = [
+                side[0] * Math.cos(Math.PI * q),
+                Math.sin(Math.PI * q) * 0.9 + 0.35,
+                side[1] * Math.cos(Math.PI * q),
+              ],
+              e = ((k * 7) % 5) / 5 - 0.4,
+              l = 3.2 + ((k * 5) % 4) * 1.1;
+            beam(
+              c,
+              [c[0] + (o[0] + i.dx * e) * l, c[1] + o[1] * l, c[2] + (o[2] + i.dz * e) * l],
+              0.85,
+              0.06,
+              hue(q),
+              lit ? 1 : 5,
+              6,
+            );
+          }
+          for (const q of [1, -1]) {
+            const x = ax + side[0] * 11.5 * q,
+              z = az + side[1] * 11.5 * q;
+            for (let k = 0; k < 4; k++)
+              K.crystal(
+                M,
+                x + Math.cos(k * 1.7) * 3.4,
+                z + Math.sin(k * 1.7) * 3.4,
+                0.5 + (k % 3) * 0.16,
+                hue(q > 0 ? 0.1 : 0.95),
+                { y: f(x, z), kind: lit ? 1 : 5, n: 3 },
+              );
+            big.push([x, z, 3]);
+          }
           strew(
             16,
             0.2,
             0.8,
             (x, z, y) => {
+              if (Math.hypot(x - ax, z - az) < 16) return;
               K.crystal(M, x, z, 0.55 + r() * 0.7, [H(0x7adcf0), H(0xb898ff), H(0xff9ae0)][(r() * 3) | 0], {
                 y,
                 kind: t.stars || t.day === 0.35 ? 1 : 5,
@@ -862,6 +1349,49 @@ const B3_ISLES = (() => {
     MILL,
     BENCH,
     HUB,
-    from: (i, [u, v]) => [i.x + i.dx * u + i.dz * v, i.z + i.dz * u - i.dx * v],
+    from: placeOn,
+    // where to sit down or lie down on the other islands: [x, z, what to look at, how]
+    SPOTS: i => {
+      if (i.id === "pine") {
+        const [x, z] = placeOn(i, CAMP),
+          w = Math.atan2(x - i.x, z - i.z) + 2.4;
+        return [
+          [0.2, 5],
+          [0.8, -5],
+          [5.6, 1.4],
+        ].map(([a, b]) => [
+          x + Math.sin(w) * a + Math.cos(w) * b,
+          z + Math.cos(w) * a - Math.sin(w) * b,
+          [x, z],
+          "sit",
+        ]);
+      }
+      if (i.id === "palm") {
+        const [x, z] = placeOn(i, SHADE);
+        return [
+          [2.4, 2.6, 0.5],
+          [-3.4, 1.4, 0.75],
+        ].map(([u, v, w]) => [x + u, z + v, [x + u + Math.sin(w) * 9, z + v + Math.cos(w) * 9], "sleep"]);
+      }
+      if (i.id === "lantern") {
+        const [x, z] = placeOn(i, ARCH);
+        return [
+          [7, -5],
+          [7, 5],
+          [9, 0],
+        ].map(q => [...placeOn(i, [ARCH[0] + q[0] + 6, q[1]]), [x, z], "sit"]);
+      }
+      return [];
+    },
+    // the chest by the wreck: beside her, as she lies
+    CHEST: i => {
+      const [x, z] = placeOn(i, WRECK),
+        w = Math.atan2(i.dx, i.dz) + 0.9;
+      return [x - Math.cos(w) * 11.5 + Math.sin(w) * 5, z + Math.sin(w) * 11.5 + Math.cos(w) * 5];
+    },
+    WRECK,
+    SHADE,
+    CAMP,
+    ARCH,
   };
 })();

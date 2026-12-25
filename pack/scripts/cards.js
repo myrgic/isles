@@ -547,6 +547,9 @@ const CARDS = (() => {
       if (!N.on() || N.visiting()) V = null;
     };
   return {
+    // so many more in the purse
+    earn: n => (S().shells = shells() + n),
+    purse: shells,
     Table,
     count,
     natural,

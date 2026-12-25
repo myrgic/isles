@@ -14,13 +14,16 @@ const WYRM = (() => {
     T = 0,
     mute = 20,
     rec = null,
+    held = false,
     slow = 0;
   const TAU = Math.PI * 2,
     SIZE = 36,
     tame = () => !!H.S.firsts.dragon,
     d2 = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
   // where she can put herself down, as near to (x, z) as may be
-  const room = (x, z, r0 = 0, r1 = 70) => {
+  // (somewhere with nothing under her wings, or else anywhere she can stand)
+  const room = (x, z, r0, r1) => spot(x, z, r0, r1, true) || spot(x, z, r0, r1, false);
+  const spot = (x, z, r0 = 0, r1 = 70, clear) => {
     for (let r = r0; r <= r1; r += 4)
       for (let k = 0; k < 14; k++) {
         const a = (k / 14) * TAU + r,
@@ -29,6 +32,7 @@ const WYRM = (() => {
         if (
           H.isles.h(u, v) > H.isles.SEA + 1 &&
           flat(u, v) &&
+          (!clear || A.over(u, v) < A.high(u, v, 10) + 3) &&
           !A.blocked(Object.assign({}, b, { x: 1e6, z: 1e6, y: 10 }), u, v)
         )
           return { x: u, z: v };
@@ -129,6 +133,7 @@ const WYRM = (() => {
       return;
     }
     down = p;
+    held = true;
     slow = 0;
   };
   // she comes from over the water, and puts herself down beside whoever called
@@ -160,6 +165,68 @@ const WYRM = (() => {
       ]),
     );
   };
+  // ---- she breathes fire when asked, and enjoys it
+  const flames = [];
+  let puff = 0,
+    rest = 0;
+  const fire = () => {
+    if (!up || puff > 0 || rest > 0) return;
+    puff = 1.15;
+    rest = 2.6;
+    SOUND.fire();
+    if (!H.S.firsts.fire) {
+      H.S.firsts.fire = 1;
+      H.log("Asked a dragon to breathe fire. She was delighted.");
+      H.wish("Fire!");
+    }
+  };
+  // her mouth, in the world, and which way it points
+  const mouth = () => {
+    const D = HD_MONS.dragon.rig,
+      n = D.findIndex(r => r[0] === "head"),
+      w = rec.pose.L[n],
+      p = v => {
+        const q = [0, 1, 2].map(a => w.m[a * 3] * v[0] + w.m[a * 3 + 1] * v[1] + w.m[a * 3 + 2] * v[2] + w.o[a]);
+        return A.b3.at(rec.M, q);
+      },
+      [x, y, z] = D[n].slice(2, 5),
+      a = p([x, y, z]),
+      c = p([x, y - 1.2, z + 7]);
+    // (where she is going, more than where her nose points)
+    const q = A.b3.norm(A.b3.sub(c, a));
+    return [c, A.b3.norm([q[0] * 0.4 + Math.sin(b.yaw), q[1] * 0.4 - 0.12, q[2] * 0.4 + Math.cos(b.yaw)])];
+  };
+  const burn = dt => {
+    rest = Math.max(0, rest - dt);
+    if (puff > 0 && up && rec) {
+      puff -= dt;
+      const [c, d] = mouth(),
+        f = [Math.sin(b.yaw) * b.v, b.vy, Math.cos(b.yaw) * b.v];
+      for (let k = 0; k < Math.min(9, Math.ceil(dt * 190)); k++) {
+        const s = 62 + Math.random() * 42,
+          o = () => (Math.random() - 0.5) * 13;
+        // (spread over the way they go in this moment, or they would come out in lumps)
+        const v = [d[0] * s + f[0] + o(), d[1] * s + f[1] + o(), d[2] * s + f[2] + o()],
+          q = Math.random() - 1;
+        flames.push({ p: c.map((w, a) => w + v[a] * dt * q), v, t: 0, l: 0.4 + Math.random() * 0.45 });
+      }
+    }
+    for (let k = flames.length - 1; k >= 0; k--) {
+      const q = flames[k];
+      if ((q.t += dt) > q.l) {
+        flames.splice(k, 1);
+        continue;
+      }
+      for (let a = 0; a < 3; a++) q.p[a] += q.v[a] * dt;
+      for (let a = 0; a < 3; a++) q.v[a] *= Math.exp(-dt * 1.3);
+      q.v[1] += 15 * dt;
+      const g = H.isles.h(q.p[0], q.p[2]);
+      if (q.p[1] < Math.max(g, H.isles.SEA) + 0.5) {
+        q.p[1] = Math.max(g, H.isles.SEA) + 0.5;
+        q.v[1] = Math.abs(q.v[1]) * 0.25;
+      }
+    }
+  };
   // ---- a moment of flying to a place. True: she is down
   const to = (p, dt) => {
     const dx = p.x - b.x,
@@ -174,8 +241,12 @@ const WYRM = (() => {
       b.v *= Math.exp(-dt * 3);
     }
     const s = near ? 0 : Math.min(1, l / 45);
+    const y = b.y;
     A.flight(b, near ? 0 : (dx / l) * s, near ? 0 : (dz / l) * s, false, l < 34 ? -1 : 0, dt);
-    if ((b.fly && l < 3 && b.y < A.high(b.x, b.z, 20) + 1.6) || slow > 30) {
+    // (right over her place she comes down whatever flight says of the bushes beside it: it would keep her hanging above them)
+    const g = A.high(p.x, p.z, 20);
+    if (b.fly && l < 4) b.y = Math.max(g, Math.min(b.y, y - Math.min(24, 5 + (y - g) * 1.6) * dt));
+    if ((b.fly && l < 3 && b.y < g + 1.6) || slow > 30) {
       b.x = p.x;
       b.z = p.z;
       b.fly = false;
@@ -206,7 +277,9 @@ const WYRM = (() => {
     const on = Math.hypot(dx, dz) > 0.12,
       K = A.keys,
       lift = (K.has("Space") ? 1 : 0) - (K.has("KeyC") ? 1 : 0) + rise;
-    if (down && (on || lift > 0)) down = false;
+    // (a thumb still on the stick when Land is pressed doesn't call it off: only letting go and pushing again does)
+    if (!on) held = false;
+    if (down && ((on && !held) || lift > 0)) down = false;
     if (down) {
       if (to(down, dt)) {
         b.fly = false;
@@ -232,6 +305,7 @@ const WYRM = (() => {
     return true;
   };
   const tick = dt => {
+    burn(dt);
     T += dt;
     if (up) return;
     rec = null;
@@ -274,8 +348,14 @@ const WYRM = (() => {
     return tame() ? ["Ride the dragon", mount] : ["Say hello to the dragon", hello];
   };
   const calls = () => tame() && !up && !called && !b.fly && d2(b, A.st.me) > 21;
-  const scene = s => {
+  const scene = (s, out) => {
     const m = A.st.me;
+    for (const q of flames) {
+      const k = q.t / q.l,
+        c = k < 0.32 ? [1, 0.93, 0.55] : k < 0.62 ? [1, 0.7, 0.18] : k < 0.84 ? [1, 0.42, 0.1] : [0.36, 0.3, 0.32];
+      out.dot(q.p, 1.1 + k * 3.8, c, 0.9 * (1 - k * k), { s: k < 0.84 ? 1 : 0, add: 0 });
+    }
+    if (flames.length) out.lamp(flames[flames.length >> 1].p, 60, [1.5, 0.7, 0.2], 1.6);
     if (up ? 1 : d2(b, m) < 290) s.mons.push(rec || A.bodyOf(b));
   };
   // ---- for friends who are over: where she is, in numbers; and theirs, from what they send
@@ -350,6 +430,7 @@ const WYRM = (() => {
     return true;
   };
   return {
+    fire,
     start,
     drive,
     tick,
