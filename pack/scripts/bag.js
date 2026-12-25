@@ -64,7 +64,7 @@ const BAG = (() => {
   };
 
   // ---- one of them, to be turned about with a finger. Each side is drawn once
-  const figure = k => {
+  const figure = (k, n = k) => {
     const im = new Image(),
       b = el("button", "figure", im),
       step = () => ((Math.round(yaw) % TURNS) + TURNS) % TURNS,
@@ -72,10 +72,10 @@ const BAG = (() => {
         due = 0;
         if (!b.isConnected) return;
         const s = step(),
-          id = k + s;
+          id = n + s;
         if (!turned.has(id)) {
           if (turned.size > 90) turned.clear();
-          turned.set(id, H.portrait(k, 160, -0.5 + (s / TURNS) * Math.PI * 2));
+          turned.set(id, H.portrait(n, 160, -0.5 + (s / TURNS) * Math.PI * 2));
         }
         im.src = turned.get(id);
       },
@@ -115,7 +115,9 @@ const BAG = (() => {
 
   // ---- the parts of a page
   const rings = k => {
-    const L = Object.keys(K.natures),
+    if (K.natures[K.bugs[k].t].loose)
+      return el("p", "versus", el("span", "", "Good against everybody, and wary of everybody"));
+    const L = Object.keys(K.natures).filter(t => !K.natures[t].loose),
       i = L.indexOf(K.bugs[k].t);
     return el(
       "p",
@@ -197,8 +199,9 @@ const BAG = (() => {
         .join(". ") || "Nobody knows where"
     );
   };
-  const head = (k, title, sub, ...more) =>
-    el("div", "critter", figure(k), el("div", "who1", title, el("p", "sub", K.nature(K.bugs[k].t), sub), ...more));
+  const head = (k, title, sub, ...more) => headed(k, k, title, sub, ...more);
+  const headed = (k, n, title, sub, ...more) =>
+    el("div", "critter", figure(k, n), el("div", "who1", title, el("p", "sub", K.nature(K.bugs[k].t), sub), ...more));
   const backTo = () => {
     const b = press("back", leave, "‹ " + TABS[back ? back.tab : "team"]);
     b.id = "bagback";
@@ -288,7 +291,7 @@ const BAG = (() => {
                 S.box.splice(S.box.indexOf(m), 1, o);
                 S.team[j] = m;
               }),
-              picture(o.k, 96),
+              picture(K.skin(o), 96),
               el("span", "", K.nm(o)),
             );
             b.setAttribute("aria-label", "In place of " + K.nm(o));
@@ -298,10 +301,12 @@ const BAG = (() => {
       );
     p.append(
       backTo(),
-      head(
+      headed(
         m.k,
+        K.skin(m),
         n,
         sub,
+        m.s ? el("p", "shiny", "Shiny") : null,
         el("p", "lv", el("b", "", "Level " + m.lv), m.lv < most ? m.xp + " / " + need : "As far as it goes"),
         bar(m.lv < most ? m.xp / need : 1, "#c77a00"),
         el("p", "quote", q.say),
@@ -387,8 +392,8 @@ const BAG = (() => {
     press(
       "it",
       () => open(tab, { m }),
-      picture(m.k, 96),
-      el("b", "", K.nm(m)),
+      picture(K.skin(m), 96),
+      el("b", m.s ? "shiny" : "", K.nm(m)),
       K.nature(K.bugs[m.k].t),
       el("span", "", "Level " + m.lv),
     );
@@ -431,11 +436,17 @@ const BAG = (() => {
             const b = press(
               "member",
               () => open("team", { m }),
-              picture(m.k, 96),
+              picture(K.skin(m), 96),
               el(
                 "span",
                 "what",
-                el("span", "top", el("b", "", K.nm(m)), K.nature(K.bugs[m.k].t), i ? null : el("em", "", "First")),
+                el(
+                  "span",
+                  "top",
+                  el("b", m.s ? "shiny" : "", K.nm(m)),
+                  K.nature(K.bugs[m.k].t),
+                  i ? null : el("em", "", "First"),
+                ),
                 el("span", "lv", "Level " + m.lv, bar(m.lv < 40 ? m.xp / K.next(m) : 1, "#c77a00")),
                 el("small", "", m.m.map(v => K.moves[v].name).join(" · ")),
               ),
@@ -494,6 +505,13 @@ const BAG = (() => {
         many = k => all().filter(m => m.k === k).length;
       p.append(
         H.found(N.filter(k => S.got[k]).length, N.length, "caught"),
+        H.found(N.filter(k => (S.gold || {})[k]).length, N.length, "in odd colours"),
+        el(
+          "p",
+          "dim",
+          "One in some hundreds is shiny. Meet the same kind again and again, and it is more likely" +
+            (S.run && S.run.n > 1 ? ": " + S.run.n + " " + K.bugs[S.run.k].name + " in a row so far." : "."),
+        ),
         el(
           "div",
           "grid",
@@ -501,8 +519,8 @@ const BAG = (() => {
             const q = K.bugs[k],
               n = many(k),
               in1 = [
-                picture(k, 96, !S.seen[k]),
-                el("b", "", S.seen[k] ? q.name : "Not seen yet"),
+                picture(K.skin({ k, s: (S.gold || {})[k] }), 96, !S.seen[k]),
+                el("b", (S.gold || {})[k] ? "shiny" : "", S.seen[k] ? q.name : "Not seen yet"),
                 S.seen[k] ? K.nature(q.t) : null,
                 el(
                   "small",
@@ -519,8 +537,16 @@ const BAG = (() => {
         el(
           "ul",
           "log",
-          Object.keys(K.natures).map((t, i, R) =>
-            el("li", "", K.nature(t), " " + K.natures[t].why + ": good against ", K.nature(R[(i + 1) % R.length])),
+          Object.keys(K.natures)
+            .filter(t => !K.natures[t].loose)
+            .map((t, i, R) =>
+              el("li", "", K.nature(t), " " + K.natures[t].why + ": good against ", K.nature(R[(i + 1) % R.length])),
+            ),
+          el(
+            "li",
+            "",
+            K.nature("odd"),
+            " " + K.natures.odd.why + ": good against all of them, and all of them against it",
           ),
         ),
       );

@@ -337,6 +337,85 @@ const SOUND = (() => {
     if (Math.random() < (n % 2 ? 0.3 : 0.62))
       pluck(hz(ch[(Math.random() * 4) | 0] + (Math.random() < 0.35 ? 12 : 0)), rnd(0.13, 0.07), rnd(0.02));
   };
+  // up in the Overhead: nothing at all, very high up, a choir that never takes a breath, something that counts. When the Eye is awake there is a heart as well, and the nearer it looks the quicker
+  let hold = 0,
+    beep = 3,
+    heart = 0;
+  const above = dt => {
+    for (const k of ["swell", "wash", "wash2", "fire", "rain", "rain2"]) ease(N[k].g, 0, dt);
+    const k = ABOVE.close,
+      run = !!ABOVE.run;
+    ease(N.rumble.g, run ? 0.1 + 0.3 * k : 0.05, dt, 5);
+    ease(N.wind.g, 0.012 + 0.09 * k * k, dt, 6);
+    ease(N.wind.f, 900 + 1500 * k, dt, 6);
+    if ((hold -= dt) < 0) {
+      hold = 5.4;
+      // (in the hymn one of them is a little flat)
+      const L = [
+        [261.6, 392, 523.3, 659.3],
+        [220, 329.6, 523.3, 587.3],
+        [174.6, 349.2, 440, 659.3],
+        [196, 293.7, 493.9, 587.3],
+      ][Math.floor(T / 5.4) % 4];
+      L.forEach((hz, i) => {
+        note(hz * (run && i === 2 ? 0.972 : 1), 7.4, 0.022, { soft: 2.4, type: "triangle", at: i * 0.12 });
+        note(hz * 2.004, 7, 0.006, { soft: 3 });
+      });
+    }
+    if ((beep -= dt) < 0) {
+      beep = 7;
+      for (let i = 0; i < 3; i++) note(1568, 0.07, 0.012, { at: i * 0.21 });
+    }
+    if (run && (heart -= dt) < 0) {
+      heart = 1.15 - 0.72 * k;
+      note(52, 0.2, 0.16 + 0.12 * k, { bend: 0.7 });
+      note(48, 0.22, 0.1 + 0.1 * k, { bend: 0.7, at: 0.17 });
+    }
+  };
+  const toll = () => {
+      for (const [q, v] of [
+        [1, 0.13],
+        [2.02, 0.06],
+        [2.97, 0.05],
+        [4.1, 0.025],
+        [5.4, 0.015],
+      ])
+        note(98 * q, 5.5, v, {});
+    },
+    chimes = () => [784, 659.3, 523.3].forEach((hz, i) => note(hz, 1.4, 0.035, { at: i * 0.34 })),
+    // each of the seven is one note higher, and those before it sound with it
+    voice = n => {
+      const L = [261.6, 293.7, 329.6, 392, 440, 523.3, 659.3];
+      for (let i = 0; i < n; i++) {
+        note(L[i], 1.8, i === n - 1 ? 0.09 : 0.03, { soft: 0.05, type: "triangle", at: i === n - 1 ? 0 : 0.08 * i });
+        note(L[i] * 2, 1.2, i === n - 1 ? 0.03 : 0.01, { soft: 0.08 });
+      }
+    },
+    hiss = () => {
+      for (let i = 0; i < 9; i++)
+        puff(rnd(5200, 1800), 0.8, rnd(0.3, 0.06), rnd(0.07, 0.02), "bandpass", undefined, i * 0.13);
+    };
+  // down in the Underneath: no sea and no gulls. The fire, somebody very large breathing, a drip, and now and then a word one didn't quite catch
+  let drone = 0,
+    word = 6;
+  const below = (dt, g) => {
+    for (const k of ["swell", "wash", "wash2", "fire", "rain", "rain2"]) ease(N[k].g, k === "fire" ? 0.05 : 0, dt);
+    ease(N.rumble.g, 0.2 + 0.24 * Math.max(0, Math.sin(T * 0.5)) ** 2, dt);
+    ease(N.wind.g, 0.03 + 0.02 * Math.sin(T * 0.5), dt);
+    ease(N.wind.f, 230 + 60 * Math.sin(T * 0.23), dt);
+    if ((drone -= dt) < 0) {
+      drone = rnd(7, 4);
+      const hz = [55, 58.3, 65.4, 77.8][Math.floor(Math.random() * 4)];
+      note(hz, 6, 0.09, { soft: 1.6 });
+      note(hz * 1.498, 6, 0.045, { soft: 2, bend: 1.01 });
+      if (Math.random() < 0.4) note(hz * 4.24, 3.4, 0.018, { soft: 1, at: 1.4, type: "triangle" });
+    }
+    if ((word -= dt) < 0) {
+      word = rnd(17, 6);
+      for (let i = 0, n = 3 + Math.floor(Math.random() * 4); i < n; i++)
+        puff(rnd(2600, 900), 5, rnd(0.2, 0.07), rnd(0.05, 0.015), "bandpass", undefined, i * 0.16);
+    }
+  };
   const tick = dt => {
     T += dt;
     if (!C || !N || (C.state === "suspended" && !C.startRendering)) return;
@@ -345,6 +424,7 @@ const SOUND = (() => {
       I = H.isles,
       g = H.g,
       o = g.aboard ? H.ship() : null;
+    if (AWAY.on) return AWAY.id === "above" ? above(dt) : below(dt, g);
     // how near the water: 1 at its edge, less inland, and out at sea more of the swell than of the wash
     let shore = 1e9;
     for (const i of I.L) shore = Math.min(shore, Math.abs(I.out(i, m.x, m.z) - 1) * i.r);
@@ -467,6 +547,10 @@ const SOUND = (() => {
     set,
     talk: safe(talk),
     pop: safe(pop),
+    toll: safe(toll),
+    chimes: safe(chimes),
+    voice: safe(voice),
+    static: safe(hiss),
     ui: safe(ui),
     plop: safe(plop),
     shutter: safe(shutter),

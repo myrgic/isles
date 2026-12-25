@@ -136,7 +136,12 @@ const TABLETOP = (() => {
 
   // ---- the table, laid
   const table = (M, t, { snow, night }) => {
-    beyond(M, t, { y: -190, green: H(0x86cc60), snow });
+    beyond(M, t, {
+      y: -190,
+      green: H(t.under ? 0x2a1c34 : t.far ? 0x141a34 : 0x86cc60),
+      snow,
+      trees: !t.under && !t.far,
+    });
     const R = 150,
       r = b3.rnd(11),
       W = [0xc08a54, 0xb57e4a, 0xc99561, 0xaa7442, 0xbd8650].map(H),
@@ -530,6 +535,8 @@ const TABLETOP = (() => {
     pine: { soil: 0x6a4c34, top: 0x5e7a40, blade: 0x4a8a44, tip: 0x9ac868, stone: 0x8a8c94, shade: 1 },
     ember: { soil: 0x4a3a3a, top: 0x5c4640, blade: 0xb0703a, tip: 0xf0a050, stone: 0x3c343c, hot: 1 },
     lantern: { soil: 0x5a6a7a, top: 0x4c8c90, blade: 0x46a09c, tip: 0xa0f0e0, stone: 0xa89ac8, lit: 1 },
+    below: { soil: 0x2c2238, top: 0x40304e, blade: 0x5c2a70, tip: 0xff6a98, stone: 0x1e1a2a, hot: 1 },
+    above: { soil: 0xb8b4c8, top: 0xeceaf0, blade: 0xe8b84c, tip: 0xffffff, stone: 0xc4c8dc, lit: 1 },
     loose: { soil: 0x7a5c40, top: 0x6eae58, blade: 0x58a468, tip: 0xc0e890, stone: 0xb08a5c, brass: 1 },
   };
   const patch = (M, t, { like, snow, night }) => {
@@ -538,7 +545,13 @@ const TABLETOP = (() => {
       white = H(0xeef4fc),
       top = snow && !G.hot ? white : H(G.top),
       soil = snow && !G.hot ? H(0xdfe8f6) : H(G.soil);
-    beyond(M, t, { y: -3, green: H(G.top), snow: snow && !G.hot, lights: like === "hearth", trees: !G.sand && !G.hot });
+    beyond(M, t, {
+      y: -3,
+      green: H(G.top),
+      snow: snow && !G.hot,
+      lights: like === "hearth",
+      trees: !G.sand && !G.hot && !t.far,
+    });
     const h = (x, z) => {
       const d = Math.hypot(x, z);
       return (
