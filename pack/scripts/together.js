@@ -4,7 +4,7 @@
 // For a script: TOGETHER.open() (the link), .visit(link), .end(). isles.js calls start, tick, scene, said; what this needs of it comes in start. Author: Cog.
 "use strict";
 const TOGETHER = (() => {
-  const V = 4,
+  const V = 5,
     APP = "myrgic.com/isles/" + V,
     HOMEPAGE = "https://myrgic.com/isles/",
     MOST = 3,
@@ -77,7 +77,8 @@ const TOGETHER = (() => {
     placeOut = b => [
       r2(b.x),
       r2(b.z),
-      r2(b.y),
+      // (how deep a swimmer is stands in `w`: a page that doesn't know of it takes nothing below -30)
+      r2(Math.max(-29, b.y)),
       r2(b.yaw),
       r2(Math.min(1, b.amp)),
       r2(Math.min(1, b.run)),
@@ -525,7 +526,12 @@ const TOGETHER = (() => {
         if (m.c === 1) ROOMS.passOn(p, x);
         all({ t: "say", i, x, b: m.b ? 1 : 0 }, false, l);
       } else if (m.t === "card" && people.has(i)) CARDS.heard(i, m, people.get(i).who);
-      else if (m.t === "hello") {
+      else if ((m.t === "bug" || m.t === "row") && people.has(i)) {
+        // (to me, or to somebody else who is over: passed on, with the name of whoever it is from)
+        const to = whole(m.to, 0, MOST);
+        if (to === 0) (m.t === "row" ? REGATTA : BUGS).heard(i, m);
+        else if (to !== null && to !== i && links.has(to)) links.get(to).send(Object.assign({}, m, { from: i }));
+      } else if (m.t === "hello") {
         const b = A.st.herd.find(b => b.id === m.h),
           p = people.get(i);
         if (b && p && p.b && Math.hypot(b.x - p.b.x, b.z - p.b.z) < 60) H.greet(b, p.b);
@@ -554,7 +560,10 @@ const TOGETHER = (() => {
         settle();
       } else if (m.t === "rooms" || m.t === "irc") ROOMS.told(m);
       else if (m.t === "table") CARDS.told(m.T);
-      else if (m.t === "put")
+      else if (m.t === "bug" || m.t === "row") {
+        const i = whole(m.from, 0, MOST);
+        if (i !== null && i !== myId) (m.t === "row" ? REGATTA : BUGS).heard(i, m);
+      } else if (m.t === "put")
         H.lay(
           Array.isArray(m.L)
             ? m.L.slice(0, 80).filter(
@@ -632,6 +641,7 @@ const TOGETHER = (() => {
     lineIn(p.b, m.l);
     WYRM.seen(p, m.d);
     p.spot = DECK.seen(m.e);
+    p.swim = SWIM.seen(m.w);
     if (Array.isArray(m.s)) {
       const s = [
         num(m.s[0], -FAR, FAR),
@@ -778,6 +788,7 @@ const TOGETHER = (() => {
       } else {
         b.deck = null;
         follow(b, p.q, dt);
+        SWIM.show(p, dt);
       }
       if (p.mate) {
         H.sit(p.mate, s, 1, false);
@@ -793,7 +804,7 @@ const TOGETHER = (() => {
       for (const b of herd.values()) {
         if (b.fishing) b.fishing.t += dt;
         follow(b, b.q, dt);
-        if (b.guest && !H.g.aboard && Math.hypot(b.x - A.st.me.x, b.z - A.st.me.z) < 40) H.met(b);
+        if (b.guest && !H.g.aboard && !SWIM.on && Math.hypot(b.x - A.st.me.x, b.z - A.st.me.z) < 40) H.met(b);
       }
     else H.only(new Set([...people.values()].map(p => p.b && p.b.name)));
     if ((sendT -= dt) < 0) {
@@ -812,6 +823,7 @@ const TOGETHER = (() => {
           l: lineOut(g.line),
           d: WYRM.place(),
           e: DECK.place(),
+          w: SWIM.place(),
         },
         true,
       );
@@ -979,8 +991,8 @@ const TOGETHER = (() => {
   // ---- its page in the book
   const page = p => {
     const el = H.el,
-      b = (t, f) => {
-        const e = el("button", "", t);
+      b = (t, f, c = "") => {
+        const e = el("button", c, t);
         e.onclick = f;
         return e;
       },
@@ -1030,16 +1042,20 @@ const TOGETHER = (() => {
       t.readOnly = true;
       t.value = linkTo(door);
       t.onfocus = () => t.select();
-      const c = b("Copy the link", async () => {
-        try {
-          await navigator.clipboard.writeText(t.value);
-        } catch (e) {
-          t.focus();
-          t.select();
-          document.execCommand("copy");
-        }
-        c.textContent = "Copied";
-      });
+      const c = b(
+        "Copy the link",
+        async () => {
+          try {
+            await navigator.clipboard.writeText(t.value);
+          } catch (e) {
+            t.focus();
+            t.select();
+            document.execCommand("copy");
+          }
+          c.textContent = "Copied";
+        },
+        "go",
+      );
       return [
         l,
         t,
@@ -1124,7 +1140,7 @@ const TOGETHER = (() => {
         el(
           "div",
           "row",
-          b("Go over", () => visit(asked).catch(fail)),
+          b("Go over", () => visit(asked).catch(fail), "go"),
           b("Stay here", () => {
             asked = "";
             trouble = "";
@@ -1147,7 +1163,7 @@ const TOGETHER = (() => {
       el(
         "div",
         "row",
-        b("Have a friend over", () => open().catch(fail)),
+        b("Have a friend over", () => open().catch(fail), "go"),
       ),
       cl,
       ci,
@@ -1235,6 +1251,11 @@ const TOGETHER = (() => {
     hello: b => {
       for (const [i, o] of herd) if (o === b) all({ t: "hello", h: i });
     },
+    // the character they are walking about as
+    looks: i => {
+      const p = people.get(i);
+      return (p && p.b && p.b.name) || null;
+    },
     who: i => {
       const p = people.get(i);
       return p ? p.who : "A friend";
@@ -1243,6 +1264,13 @@ const TOGETHER = (() => {
     // (for the test: a message as it stands)
     raw: m => all(m),
     send: m => all(m),
+    // to one of those who are here, whichever page holds the isles
+    to: (i, m) => {
+      if (role === "host") {
+        const l = links.get(i);
+        if (l) l.send(Object.assign({}, m, { from: 0 }));
+      } else if (visiting()) all(Object.assign({}, m, { to: i }));
+    },
     tell: (i, m) => {
       const l = links.get(i);
       if (l) l.send(m);

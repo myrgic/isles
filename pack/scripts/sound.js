@@ -45,13 +45,16 @@ const SOUND = (() => {
     f.connect(to);
     return f;
   };
+  let deep = false; // (his head is under water)
   const build = c => {
     const n = { rough: noise(c, 4, 1), soft: noise(c, 6.4, 0.08) };
     const press = c.createDynamicsCompressor();
     press.threshold.value = -14;
     press.ratio.value = 5;
     press.connect(c.destination);
-    n.all = gain(c, 0.95 * level, press);
+    // (all of it goes through this: with one's head under water only what is low gets by)
+    n.wet = filter(c, "lowpass", deep ? 620 : 20000, 0.5, press);
+    n.all = gain(c, 0.95 * level, n.wet);
     n.near = gain(c, 1, n.all);
     // a little room for the notes to ring in
     n.music = gain(c, 0.5 * tune, n.all);
@@ -129,6 +132,44 @@ const SOUND = (() => {
   };
   // ---- what happened
   const pop = () => note(520, 0.09, 0.09, { bend: 1.5 });
+  // the menus (ui.js): short, soft, and in the one key, for they are heard a hundred times
+  const ui = k => {
+    const L = {
+      over: [[1320, 0, 0.03, 0.018]],
+      press: [
+        [660, 0, 0.07, 0.07],
+        [990, 0.035, 0.09, 0.05],
+      ],
+      tab: [
+        [784, 0, 0.06, 0.06],
+        [1175, 0.03, 0.08, 0.045],
+      ],
+      open: [
+        [523, 0, 0.1, 0.07],
+        [784, 0.06, 0.1, 0.07],
+        [1047, 0.12, 0.2, 0.06],
+      ],
+      shut: [
+        [784, 0, 0.09, 0.06],
+        [523, 0.06, 0.14, 0.06],
+      ],
+      coin: [[1568 + Math.random() * 60, 0, 0.05, 0.03]],
+      land: [
+        [392, 0, 0.3, 0.06],
+        [587, 0.1, 0.3, 0.06],
+        [784, 0.2, 0.5, 0.06],
+        [1175, 0.32, 0.7, 0.045],
+      ],
+      title: [
+        [523, 0, 0.18, 0.1],
+        [659, 0.08, 0.18, 0.1],
+        [784, 0.16, 0.18, 0.1],
+        [1047, 0.24, 0.6, 0.1],
+        [1319, 0.36, 0.8, 0.06],
+      ],
+    }[k];
+    if (L) for (const [hz, at, secs, vol] of L) note(hz, secs, vol, { at, type: "triangle" });
+  };
   const plop = (x, z, big = 1) => {
     const v = far(x, z, 110) * big;
     note(rnd(420, 330), 0.14, 0.16 * v, { bend: 0.45 });
@@ -151,6 +192,48 @@ const SOUND = (() => {
     puff(700, 0.8, 0.09, 0.08, "bandpass", null, 0.2);
   };
   const chime = () => [784, 988, 1175, 1568].forEach((f, k) => note(f, 1.4, 0.07, { type: "triangle", at: k * 0.11 }));
+  // a blow on the table, a jar set down on it, and wings (up: something good)
+  const thud = (big = 1) => {
+    note(150 * (1.2 - big * 0.2), 0.2, 0.3, { bend: 0.35 });
+    puff(900, 0.8, 0.1, 0.2 * big);
+    if (big > 1) note(620, 0.12, 0.08, { bend: 0.5, type: "triangle" });
+  };
+  const clink = (v = 1) =>
+    [2210, 3120, 4650].forEach((f, k) => note(f, 0.5 - k * 0.1, (0.07 - k * 0.018) * v, { at: k * 0.004 }));
+  const buzz = up => note(up ? 330 : 420, 0.4, 0.06, { type: "triangle", bend: up ? 1.9 : 0.55, soft: 0.04 });
+  // cards: one laid down, the pack run through, a finger on the felt; shells pushed about; and a hand gone wrong
+  const card = () => (puff(3400, 0.9, 0.05, 0.16), puff(1300, 1.2, 0.04, 0.12));
+  const shuffle = () => {
+    for (let i = 0; i < 15; i++) puff(2600 + i * 90, 1.6, 0.03, 0.09, "bandpass", null, i * 0.028 + (i > 9 ? 0.05 : 0));
+  };
+  const whoosh = () => puff(900, 0.6, 0.22, 0.1, "bandpass");
+  // a note on something: strings, a skin, a pipe, little bells
+  const tone = (hz, on = "uke", v = 1) => {
+    if (on === "drum") {
+      note(hz * 0.5, 0.22, 0.22 * v, { bend: 0.6 });
+      puff(1500, 0.8, 0.05, 0.12 * v);
+      note(hz, 0.5, 0.05 * v, { type: "triangle" });
+    } else if (on === "flute") {
+      note(hz * 2, 0.55, 0.075 * v, { soft: 0.06 });
+      note(hz * 4, 0.4, 0.012 * v, { soft: 0.08 });
+      puff(hz * 6, 3, 0.4, 0.03 * v);
+    } else if (on === "chimes")
+      [1, 2.76, 5.4].forEach((k, i) =>
+        note(hz * 2 * k, 1.6 - i * 0.5, (0.085 - i * 0.03) * v, { type: i ? "sine" : "triangle" }),
+      );
+    else {
+      note(hz, 0.95, 0.15 * v, { type: "triangle" });
+      note(hz * 2, 0.5, 0.05 * v);
+      note(hz * 3, 0.16, 0.025 * v, { type: "sawtooth" });
+    }
+  };
+  const thump = v => note(96, 0.16, 0.2 * v, { bend: 0.5 });
+  const tap = () => note(190, 0.09, 0.16, { bend: 0.6 });
+  const rattle = n => {
+    for (let i = 0; i < Math.min(7, n); i++)
+      note(rnd(1500, 900), 0.06, 0.05, { at: i * 0.032, type: "triangle", bend: 0.8 });
+  };
+  const sad = () => [392, 330, 262].forEach((f, i) => note(f, 0.34, 0.08, { type: "triangle", at: i * 0.15 }));
   const whistle = (x, z) => {
     const v = 0.05 * (0.25 + far(x, z, 420));
     note(620, 1.35, v, { bend: 2.6, soft: 0.2 });
@@ -373,12 +456,18 @@ const SOUND = (() => {
     (...a) => {
       if (C && N && level > 0) f(...a);
     };
+  // (also with the sound off: it may be on again before he comes up)
+  const under = v => {
+    deep = v;
+    if (N) N.wet.frequency.setTargetAtTime(v ? 620 : 20000, C.currentTime, 0.12);
+  };
   return {
     start,
     tick,
     set,
     talk: safe(talk),
     pop: safe(pop),
+    ui: safe(ui),
     plop: safe(plop),
     shutter: safe(shutter),
     prize: safe(prize),
@@ -386,8 +475,20 @@ const SOUND = (() => {
     fire: safe(fire),
     whistle: safe(whistle),
     chime: safe(chime),
+    thud: safe(thud),
+    card: safe(card),
+    shuffle: safe(shuffle),
+    tap: safe(tap),
+    tone: safe(tone),
+    thump: safe(thump),
+    whoosh: safe(whoosh),
+    rattle: safe(rattle),
+    sad: safe(sad),
+    clink: safe(clink),
+    buzz: safe(buzz),
     door: safe(door),
     boom: safe(boom),
+    under,
     step: safe(step),
     // for a script: play into any context, and see what comes out
     into: c => {

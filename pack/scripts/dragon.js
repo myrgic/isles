@@ -32,8 +32,8 @@ const WYRM = (() => {
         if (
           H.isles.h(u, v) > H.isles.SEA + 1 &&
           flat(u, v) &&
-          (!clear || A.over(u, v) < A.high(u, v, 10) + 3) &&
-          !A.blocked(Object.assign({}, b, { x: 1e6, z: 1e6, y: 10 }), u, v)
+          (!clear || A.over(u, v) < A.high(u, v) + 3) &&
+          !A.blocked(Object.assign({}, b, { x: 1e6, z: 1e6, y: undefined }), u, v)
         )
           return { x: u, z: v };
       }
@@ -96,6 +96,7 @@ const WYRM = (() => {
     b.vy = 15;
     b.live.name = null;
     mute = 9;
+    if (PHOTO.on) PHOTO.shut();
     A.st.zoom *= 1.9;
     A.st.vis = 0;
     if (!H.S.firsts.flown) {

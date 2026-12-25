@@ -9,14 +9,28 @@ const INDOORS = (() => {
   // (islands that players raise may have one as well, and come and go)
   const HOUSES = I => {
     const own = I.L.filter(i => i.made && i.made.grow.cabin),
-      k = own.map(i => [i.id, i.x, i.z, i.r, i.dock, i.made.hill, i.made.grow.cabin].join()).join(";");
+      k = own
+        .map(i =>
+          [
+            i.id,
+            i.x,
+            i.z,
+            i.r,
+            i.dock,
+            i.made.hill,
+            i.made.grow.cabin,
+            ...I.plot(i.made).map(Math.round),
+            i.map ? i.map.see.lev[i.map.home] : 0,
+          ].join(),
+        )
+        .join(";");
     if (LIST && k === now) return LIST;
     now = k;
     const loose = I.L.find(i => i.id === "loose"),
-      [lx, lz] = I.from(loose, [-9, 20]);
+      [lx, lz] = I.from(loose, [-12, 26]);
     LIST = [
-      { key: "home", name: "timber4", x: -28, z: -28, size: 0.56, yaw: 0.7, W: 64, D: 50, door: 24, half: 7 },
-      { key: "cottage", name: "little5", x: 27, z: -24, size: 0.48, yaw: -0.8, W: 80, D: 54, door: 56, half: 7 },
+      { key: "home", name: "timber4", x: -36, z: -36, size: 0.56, yaw: 0.7, W: 64, D: 50, door: 24, half: 7 },
+      { key: "cottage", name: "little5", x: 35, z: -31, size: 0.48, yaw: -0.8, W: 80, D: 54, door: 56, half: 7 },
       {
         key: "shop",
         name: "little5",
@@ -30,11 +44,8 @@ const INDOORS = (() => {
         half: 7,
       },
       ...own.map(i => {
-        const two = i.made.grow.cabin === 2,
-          size = Math.min(two ? 0.48 : 0.54, (two ? 0.4 : 0.47) + (i.r - 36) * 0.004),
+        const { two, size, W, D } = MAPS.cabin(i.made),
           [a, b] = I.plot(i.made),
-          W = two ? 80 : 64,
-          D = two ? 54 : 50,
           c = Math.cos(i.dock),
           s = Math.sin(i.dock),
           u = (W / 2) * size,
@@ -630,7 +641,7 @@ const INDOORS = (() => {
     if (!inside || rest) bell = Math.max(bell, 5);
     else if ((bell -= dt) < 0) bell = !H.alone() || inn().length > 1 || !ask() ? 9 : 16 + Math.random() * 20;
     const m = A.st.me,
-      off = H.g.aboard || WYRM.up || m.up > 6;
+      off = H.g.aboard || WYRM.up || SWIM.on || m.up > 6;
     let near = null;
     inside = false;
     if (!off)

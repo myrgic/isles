@@ -1,6 +1,6 @@
 // What players make: characters and islands, put together in the game and there at once, with nothing to build. A made thing is data and never code: a few names out of our own lists, numbers within a range, colours and short text. So it can be kept with the rest, sent to a friend and taken from one. Author: Cog.
 //   a character  {id: "c_…", name, body, head: whose they are, tall, pal: {"b3": "#rrggbb"} (b: a colour of the body's model, h: of the head's), quirk, isle: where they live, says: [lines]}
-//   an island    {id: "i_…", name, x, z, r, p: how its shore runs, dock, look: one of LOOKS, hill: one of HILLS, sand, land: "#rrggbb", grow: {one of GROWS: 0 to 2}}
+//   an island    {id: "i_…", name, x, z, r, p: how its shore runs, dock, look: one of LOOKS, hill: one of HILLS, sand, land: "#rrggbb", grow: {one of GROWS: 0 to 2}, map: its ground cell by cell, if somebody has shaped it (map.js)}
 // A character's model is worked out here from two of ours: the body of one, and the head of another set on its neck. land.js raises the islands.
 const MADE = (() => {
   let A = null,
@@ -149,12 +149,13 @@ const MADE = (() => {
   };
   const cleanIsle = q => {
     if (!q || typeof q !== "object" || !/^i_[a-z0-9]{4,12}$/.test(q.id) || !has(LOOKS, q.look)) return null;
-    const x = num(q.x, -430, 430, null),
-      z = num(q.z, -430, 430, null),
+    const x = num(q.x, -I.edge, I.edge, null),
+      z = num(q.z, -I.edge, I.edge, null),
       K = LOOKS[q.look],
       grow = {};
     if (x === null || z === null) return null;
     for (const k in GROWS) if (q.grow && has(q.grow, k) && [1, 2].includes(q.grow[k])) grow[k] = q.grow[k];
+    const map = MAPS.clean(q.map);
     return {
       id: q.id,
       name: text(q.name, 20) || "An island",
@@ -168,6 +169,7 @@ const MADE = (() => {
       sand: ink(q.sand, K.sand),
       land: ink(q.land, K.land),
       grow,
+      ...(map ? { map } : null),
     };
   };
   const list = (L, f, n) => {
@@ -584,8 +586,7 @@ const MADE = (() => {
         i.value = n;
         i.checked = n === v;
         i.onchange = () => f(n);
-        const im = H.pic(H.icon(n)),
-          l = el("label", "it", i, im);
+        const l = el("label", "it", i, H.face(n));
         i.setAttribute("aria-label", H.cap(titled(n)));
         l.title = H.cap(titled(n));
         return l;
@@ -640,7 +641,7 @@ const MADE = (() => {
             },
             "it",
           );
-          b.append(H.pic(H.icon(q.id)), el("b", "", H.cap(q.name)), el("span", "", "Change"));
+          b.append(H.face(q.id), el("b", "", H.cap(q.name)), el("span", "", "Change"));
           return b;
         }),
       ),
@@ -887,6 +888,25 @@ const MADE = (() => {
         },
         "go",
       );
+    // (a page of its own, with the same end)
+    if (at.map && q.x !== undefined) {
+      done.disabled = !cleanIsle(q);
+      MAPPER.page(p, {
+        H,
+        q,
+        out: I.out,
+        names: GROWS,
+        raise: raised,
+        ends: [
+          done,
+          act("Back", () => {
+            at.map = false;
+            H.show("lands");
+          }),
+        ],
+      });
+      return;
+    }
     const draw = () => {
       const c = q.x === undefined ? null : cleanIsle(q),
         ok = !!c;
@@ -949,7 +969,7 @@ const MADE = (() => {
               if (q.x === undefined || !place(q, q)) delete q.x;
               draw();
             }),
-            ...pickOne("Ground", Object.entries(HILLS), q.hill, v => (q.hill = v)),
+            ...(q.map ? [] : pickOne("Ground", Object.entries(HILLS), q.hill, v => (q.hill = v))),
           ),
           el(
             "div",
@@ -957,13 +977,36 @@ const MADE = (() => {
             swatch("Beach", q.sand, v => ((q.sand = v), draw())),
             swatch("Inland", q.land, v => ((q.land = v), draw())),
           ),
+          el(
+            "div",
+            "row",
+            act("Shape the land", () => {
+              at.map = true;
+              H.show("lands");
+            }),
+            ...(q.map
+              ? [
+                  sure("Back to a plain one", () => {
+                    delete q.map;
+                    H.show("lands");
+                  }),
+                ]
+              : []),
+          ),
+          el(
+            "p",
+            "dim",
+            q.map
+              ? "You have shaped this one yourself, cell by cell."
+              : "Paint rivers, cliffs, steps, bridges and woods where you want them.",
+          ),
         ),
       ),
-      el("p", "ask", "What grows there"),
+      ...(q.map ? [] : [el("p", "ask", "What grows there")]),
       el(
         "div",
         "set grows",
-        ...Object.keys(GROWS).map(k =>
+        ...(q.map ? ["cabin"] : Object.keys(GROWS)).map(k =>
           el(
             "div",
             "pick",

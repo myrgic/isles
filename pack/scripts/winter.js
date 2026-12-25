@@ -1,7 +1,7 @@
 // Midwinter on the isles, from the 18th of December to the 6th of January: snow on whatever faces up (S.snow, src/b3dgl.js) but on Ember Rock, flakes in place of rain (weather.js), feet that leave prints, and on Hearth Isle a tree with lights and a present a day under it. Settings can keep it winter, or keep it away. land.js calls build, isles.js calls start, tick, scene, offer. Author: wingnut.
 "use strict";
 const WINTER = (() => {
-  const TREE = [3, -39],
+  const TREE = [14, -56],
     TIERS = [
       [4, 11.5, 11],
       [11, 9.2, 10],
@@ -160,11 +160,20 @@ const WINTER = (() => {
     T += dt;
     open = Math.max(0, open - dt);
     fly(dt);
-    if (on()) quarrel(dt);
+    if (on()) {
+      quarrel(dt);
+      // whoever walks about near by leaves prints as well
+      for (const b of A.st.herd) {
+        if (b.amp < 0.5 || b.inn || b.deck || Math.hypot(b.x - A.st.me.x, b.z - A.st.me.z) > 80) continue;
+        const [x, z] = b.trod || (b.trod = [b.x, b.z]);
+        if (Math.hypot(b.x - x, b.z - z) < b.size * 0.26 + 0.6) continue;
+        b.trod = [b.x, b.z];
+        foot(b);
+      }
+    }
     for (let k = prints.length - 1; k >= 0; k--) if ((prints[k].t += dt) > 50) prints.splice(k, 1);
   };
   // a foot came down here, facing there
-  let left = 1;
   const foot = m => {
     if (
       !on() ||
@@ -173,15 +182,17 @@ const WINTER = (() => {
       Math.hypot(m.x - H.ember.x, m.z - H.ember.z) < H.ember.r + 6
     )
       return;
-    left = -left;
+    const left = (m.left = m.left === 1 ? -1 : 1),
+      w = m === A.st.me ? 1 : Math.min(1.5, m.size / 15);
     prints.push({
-      x: m.x + Math.cos(m.yaw) * left * 0.9,
-      z: m.z - Math.sin(m.yaw) * left * 0.9,
+      x: m.x + Math.cos(m.yaw) * left * 0.9 * w,
+      z: m.z - Math.sin(m.yaw) * left * 0.9 * w,
       y: m.y,
       w: m.yaw,
+      k: w,
       t: 0,
     });
-    if (prints.length > 70) prints.shift();
+    if (prints.length > 170) prints.shift();
   };
   // ---- snowballs. One goes where whoever throws it looks, and a little toward the nearest one there; whoever is hit throws back
   const balls = [],
@@ -312,7 +323,8 @@ const WINTER = (() => {
         const { o, at } = owed.splice(k, 1)[0],
           m = at;
         if (!A.st.herd.includes(o) || o.act === "sit" || Math.hypot(o.x - m.x, o.z - m.z) > 90) continue;
-        if (m === A.st.me ? H.g.aboard || WYRM.up || INDOORS.inside : !A.st.herd.includes(m) || m.inn) continue;
+        if (m === A.st.me ? H.g.aboard || WYRM.up || SWIM.on || INDOORS.inside : !A.st.herd.includes(m) || m.inn)
+          continue;
         o.yaw = o.want = Math.atan2(m.x - o.x, m.z - o.z);
         // (one in three is a bad shot)
         wind(o, Math.random() < 0.35 ? { x: m.x + 5, y: m.y, z: m.z + 4, up: 0, size: 4 } : m);
@@ -354,10 +366,10 @@ const WINTER = (() => {
     for (const p of prints)
       for (const e of [-0.45, 0.35])
         out.dot(
-          [p.x + Math.sin(p.w) * e, p.y + 0.3, p.z + Math.cos(p.w) * e],
-          e > 0 ? 0.85 : 0.65,
-          [0.36, 0.46, 0.7],
-          0.8 * Math.min(1, (50 - p.t) / 15),
+          [p.x + Math.sin(p.w) * e * p.k, p.y + 0.3, p.z + Math.cos(p.w) * e * p.k],
+          (e > 0 ? 0.85 : 0.65) * p.k,
+          [0.6, 0.69, 0.9],
+          0.75 * Math.min(1, (50 - p.t) / 15),
           { s: 1, add: 0, lie: 1 },
         );
     for (const b of balls) {

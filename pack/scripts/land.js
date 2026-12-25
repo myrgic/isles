@@ -19,28 +19,31 @@ const B3_ISLES = (() => {
   ];
   // a place on an island, from its middle: [toward the water, across]
   const placeOn = (i, [u, v]) => [i.x + i.dx * u + i.dz * v, i.z + i.dz * u - i.dx * v];
+  // (the six were half as wide once, and nearer each other: WIDE is how much farther apart they are now, ROOMY how much farther out what stands on them does, for a save from before)
+  const WIDE = 1.3,
+    ROOMY = 1.3;
   // what stands on them
-  const WRECK = [-22, 17],
-    SHADE = [10, -17],
-    CAMP = [24, -20],
+  const WRECK = [-29, 22],
+    SHADE = [13, -22],
+    CAMP = [31, -26],
     ARCH = [-8, 0],
     // and on Hearth Isle, plainly by x and z
     POLES = [
-      [-19, -11],
-      [15, -14],
-      [23, 7],
-      [8, 26],
-      [-22, 17],
+      [-25, -14],
+      [20, -18],
+      [30, 9],
+      [10, 34],
+      [-29, 22],
     ],
-    GARDEN = [-39, -2],
-    LINE = [-42, 13, -27, 24];
+    GARDEN = [-51, -3],
+    LINE = [-55, 17, -40, 28];
   const L = [
     {
       id: "hearth",
       name: "Hearth Isle",
       x: 0,
       z: 0,
-      r: 62,
+      r: 93,
       p: 0.4,
       dock: 0,
       sand: 0xf0dca4,
@@ -54,9 +57,9 @@ const B3_ISLES = (() => {
     {
       id: "palm",
       name: "Palm Cay",
-      x: -215,
-      z: -95,
-      r: 48,
+      x: -280,
+      z: -124,
+      r: 72,
       p: 2.1,
       dock: 1.2,
       sand: 0xf8e6b4,
@@ -70,9 +73,9 @@ const B3_ISLES = (() => {
     {
       id: "pine",
       name: "Pinewood",
-      x: 170,
-      z: -225,
-      r: 68,
+      x: 221,
+      z: -292,
+      r: 102,
       p: 3.7,
       dock: 5.6,
       sand: 0xd8c49c,
@@ -86,9 +89,9 @@ const B3_ISLES = (() => {
     {
       id: "ember",
       name: "Ember Rock",
-      x: 265,
-      z: 85,
-      r: 54,
+      x: 344,
+      z: 110,
+      r: 81,
       p: 5.2,
       dock: 4.4,
       sand: 0x6c5a58,
@@ -102,9 +105,9 @@ const B3_ISLES = (() => {
     {
       id: "lantern",
       name: "Lantern Reef",
-      x: -160,
-      z: 215,
-      r: 52,
+      x: -208,
+      z: 280,
+      r: 78,
       p: 1.3,
       dock: 2.6,
       sand: 0xe4d8f0,
@@ -118,9 +121,9 @@ const B3_ISLES = (() => {
     {
       id: "loose",
       name: "Loose End",
-      x: 112,
-      z: 268,
-      r: 56,
+      x: 146,
+      z: 348,
+      r: 84,
       p: 0.9,
       dock: 3.53,
       sand: 0xecc8a0,
@@ -133,8 +136,8 @@ const B3_ISLES = (() => {
     },
   ];
   // on Loose End, from its middle: [toward the water, across]
-  const MILL = [-16, -21],
-    BENCH = [-3, -17.5],
+  const MILL = [-21, -27],
+    BENCH = [-4, -23],
     HUB = 25;
   for (const i of L) {
     i.dx = Math.sin(i.dock);
@@ -152,8 +155,8 @@ const B3_ISLES = (() => {
   const rise = {
     hearth: (d, x, z) => 1.2 * sm(0.7, 0.2, d) + 0.35 * Math.sin(x * 0.11) * Math.cos(z * 0.13),
     palm: (d, x, z) => 0.7 * Math.sin(x * 0.13 + 1) * Math.cos(z * 0.11) * sm(0.8, 0.5, d),
-    pine: (d, x, z) => 12 * sm(0.72, 0.05, d) + 1.1 * Math.sin(x * 0.09) * Math.cos(z * 0.1) * sm(0.8, 0.5, d),
-    ember: d => 17 * sm(0.6, 0.17, d) - (d < 0.17 ? 5 * sm(0.17, 0.1, d) : 0),
+    pine: (d, x, z) => 15 * sm(0.72, 0.05, d) + 1.1 * Math.sin(x * 0.09) * Math.cos(z * 0.1) * sm(0.8, 0.5, d),
+    ember: d => 23 * sm(0.6, 0.17, d) - (d < 0.17 ? 5 * sm(0.17, 0.1, d) : 0),
     loose: (d, x, z) => 2.2 * sm(0.78, 0.35, d) + 0.5 * Math.sin(x * 0.12 + 1) * Math.cos(z * 0.11) * sm(0.8, 0.5, d),
     lantern: (d, x, z) => 2.6 * sm(0.75, 0.3, d) + 0.8 * Math.sin(x * 0.16) * Math.sin(z * 0.14) * sm(0.8, 0.5, d),
   };
@@ -166,7 +169,19 @@ const B3_ISLES = (() => {
     peak: r => d => r * 0.33 * sm(0.66, 0.08, d),
   };
   // where a house stands the ground is level, and slopes to meet the rest round about. A little way back from the middle, its door to the landing stage
-  const plot = q => [-Math.sin(q.dock) * q.r * 0.16, -Math.cos(q.dock) * q.r * 0.16];
+  const plot = q => {
+    if (!q.map) return [-Math.sin(q.dock) * q.r * 0.16, -Math.cos(q.dock) * q.r * 0.16];
+    const { yard } = mapped(q);
+    return [yard.x, yard.z];
+  };
+  // what follows from an island's map (map.js), if it has one. Worked out once for each island as it is kept
+  const maps = new WeakMap();
+  const mapped = q => {
+    if (!q.map) return null;
+    let m = maps.get(q);
+    if (!m) maps.set(q, (m = MAPS.shape(q, out)));
+    return m;
+  };
   const level = (q, up) => {
     if (!q.grow.cabin) return up;
     const [a, b] = plot(q),
@@ -181,7 +196,14 @@ const B3_ISLES = (() => {
   // q: the island as it is kept; K: its kind, one of LOOKS in made.js
   const raise = (q, K) => {
     const dx = Math.sin(q.dock),
-      dz = Math.cos(q.dock);
+      dz = Math.cos(q.dock),
+      map = mapped(q),
+      // (with a map a letter names a place that one can get to)
+      dig = (n, a, b) => {
+        if (!map || !map.open.length) return [a, b];
+        const [x, z] = MAPS.middle(map.open[Math.floor(((q.p * 7.31 + n * 0.47) % 1) * map.open.length)]);
+        return [Math.hypot(x, z) / q.r, Math.atan2(z, x)];
+      };
     return {
       id: q.id,
       name: q.name,
@@ -194,20 +216,21 @@ const B3_ISLES = (() => {
       land: parseInt(q.land.slice(1), 16),
       num: K.num,
       like: K.like,
-      top: { flat: 27, low: 29, high: 30 + q.r * 0.2, peak: 30 + q.r * 0.3 }[q.hill],
-      rise: level(q, HILL[q.hill](q.r)),
+      top: map ? 27 + map.high * MAPS.STEP : { flat: 27, low: 29, high: 30 + q.r * 0.2, peak: 30 + q.r * 0.3 }[q.hill],
+      rise: map ? null : level(q, HILL[q.hill](q.r)),
+      map,
       dx,
       dz,
       end: q.r + 19,
       made: q,
       spots: [
-        [0.55, (q.p * 3) % TAU, "You raised it yourself. Did you ever look under it?"],
-        [0.66, (q.p * 3 + 2.4) % TAU, "Where nobody has stood yet, not even you."],
+        [...dig(0, 0.55, (q.p * 3) % TAU), "You raised it yourself. Did you ever look under it?"],
+        [...dig(1, 0.66, (q.p * 3 + 2.4) % TAU), "Where nobody has stood yet, not even you."],
       ],
     };
   };
   // where there is open water enough for one more: room for a boat between any two, and before every landing stage
-  const EDGE = 430,
+  const EDGE = 580,
     room = (x, z, r, L) =>
       Math.hypot(x, z) + r * 1.4 <= EDGE &&
       L.every(
@@ -241,6 +264,7 @@ const B3_ISLES = (() => {
       return +way.toFixed(3);
     };
   const on = (i, x, z) => {
+    if (i.map) return i.map.h(x - i.x, z - i.z);
     const d = out(i, x, z);
     if (d >= 1) return Math.max(-11, SEA - (d - 1) * 30);
     const y = SEA + 3 * sm(1, 0.8, d);
@@ -258,69 +282,35 @@ const B3_ISLES = (() => {
   const grow = (M, i, { f, strew, trunk, beam, r, lit }) => {
     const G = i.made.grow,
       any = L => L[(r() * L.length) | 0],
-      // so many on a middling island, twice that for lots, and as thick on one of any size
-      put = (k, n, a, b, fn, q = 9) => G[k] && strew(Math.round(n * G[k] * (i.r / 50) ** 2), a, b, fn, q),
       grass = mul(H(i.land), 0.72),
       snow = H(0xeef4fa);
-    put(
-      "trees",
-      6,
-      0.3,
-      0.76,
-      (x, z, y) => {
+    // one of each
+    const one = {
+      trees: (x, z, y) => {
         K.leafy(M, x, z, 0.8 + r() * 0.4, mix(H(0x4fa348), H(0x7cc454), r()), { y, leaves: 120 });
         trunk(x, z, 1.2);
       },
-      12,
-    );
-    put(
-      "autumn",
-      6,
-      0.3,
-      0.76,
-      (x, z, y) => {
+      autumn: (x, z, y) => {
         K.leafy(M, x, z, 0.8 + r() * 0.4, any([H(0xe08a48), H(0xf0b45c), H(0xd8603c)]), { y, leaves: 120 });
         trunk(x, z, 1.2);
       },
-      12,
-    );
-    put("pines", 11, 0.2, 0.78, (x, z, y) => {
-      K.pine(M, x, z, 0.9 + r() * 0.7, mix(H(0x2f7a4c), H(0x4f9a5a), r()), { y, leaves: 15 });
-      trunk(x, z, 1);
-    });
-    put("snowy", 11, 0.2, 0.78, (x, z, y) => {
-      K.pine(M, x, z, 0.9 + r() * 0.7, mix(H(0x9cc0c4), snow, 0.4 + r() * 0.6), { y, leaves: 15 });
-      trunk(x, z, 1);
-    });
-    put("palms", 7, 0.35, 0.8, (x, z, y) => {
-      K.palm(M, x, z, 0.95 + r() * 0.5, { y });
-      trunk(x, z, 0.95);
-    });
-    put("bushes", 8, 0.3, 0.78, (x, z, y) =>
-      K.bush(M, x, z, 0.6 + r() * 0.4, H(0x5aad4c), { y, leaves: 34, dots: r() < 0.5 ? H(0xff8aa8) : null }),
-    );
-    put(
-      "flowers",
-      34,
-      0.15,
-      0.78,
-      (x, z, y) => K.flower(M, x, z, any([H(0xfff4f8), H(0xff9ab8), H(0xffe070), H(0xb8a0ff)]), y),
-      4,
-    );
-    put(
-      "grass",
-      55,
-      0.12,
-      0.8,
-      (x, z, y) => M.tuft(x, z, 1.3 + r() * 1.4, 5, grass, { y, tip: mix(H(i.land), H(0xf4f0a0), 0.4) }),
-      4,
-    );
-    put(
-      "mushrooms",
-      11,
-      0.2,
-      0.8,
-      (x, z, y) => {
+      pines: (x, z, y) => {
+        K.pine(M, x, z, 0.9 + r() * 0.7, mix(H(0x2f7a4c), H(0x4f9a5a), r()), { y, leaves: 15 });
+        trunk(x, z, 1);
+      },
+      snowy: (x, z, y) => {
+        K.pine(M, x, z, 0.9 + r() * 0.7, mix(H(0x9cc0c4), snow, 0.4 + r() * 0.6), { y, leaves: 15 });
+        trunk(x, z, 1);
+      },
+      palms: (x, z, y) => {
+        K.palm(M, x, z, 0.95 + r() * 0.5, { y });
+        trunk(x, z, 0.95);
+      },
+      bushes: (x, z, y) =>
+        K.bush(M, x, z, 0.6 + r() * 0.4, H(0x5aad4c), { y, leaves: 34, dots: r() < 0.5 ? H(0xff8aa8) : null }),
+      flowers: (x, z, y) => K.flower(M, x, z, any([H(0xfff4f8), H(0xff9ab8), H(0xffe070), H(0xb8a0ff)]), y),
+      grass: (x, z, y) => M.tuft(x, z, 1.3 + r() * 1.4, 5, grass, { y, tip: mix(H(i.land), H(0xf4f0a0), 0.4) }),
+      mushrooms: (x, z, y) => {
         const s = 0.7 + r() * 1.1,
           c = any([H(0x8af0e0), H(0xc8a8ff), H(0xffb0e4), H(0xf07a6c)]);
         M.lathe(
@@ -340,17 +330,56 @@ const B3_ISLES = (() => {
           kind: lit ? 1 : 0,
         });
       },
-      8,
-    );
-    put("crystals", 9, 0.2, 0.8, (x, z, y) => {
-      K.crystal(M, x, z, 0.5 + r() * 0.7, any([H(0x7adcf0), H(0xb898ff), H(0xff9ae0)]), { y, kind: lit ? 1 : 5 });
-      trunk(x, z, 1.1);
-    });
-    put("rocks", 9, 0.25, 0.84, (x, z, y) => {
-      const s = 1.5 + r() * 2.6;
-      M.rock(x, z, s, s * (0.8 + r() * 0.6), mix(H(0xa8a49c), H(i.sand), 0.3), { y });
-      if (s > 2) trunk(x, z, s * 0.8);
-    });
+      crystals: (x, z, y) => {
+        K.crystal(M, x, z, 0.5 + r() * 0.7, any([H(0x7adcf0), H(0xb898ff), H(0xff9ae0)]), { y, kind: lit ? 1 : 5 });
+        trunk(x, z, 1.1);
+      },
+      rocks: (x, z, y) => {
+        const s = 1.5 + r() * 2.6;
+        M.rock(x, z, s, s * (0.8 + r() * 0.6), mix(H(0xa8a49c), H(i.sand), 0.3), { y });
+        if (s > 2) trunk(x, z, s * 0.8);
+      },
+      lamps: (x, z, y) => {
+        beam([x, y - 0.5, z], [x, y + 7, z], 0.4, 0.3, H(0x5c4a48), 0, 6);
+        M.ball(x, y + 7.7, z, 0.95, 1.05, 0.95, lit ? [1.5, 1.1, 0.55] : [1.05, 0.95, 0.75], {
+          kind: 1,
+          seg: 8,
+          rows: 5,
+        });
+      },
+    };
+    // on an island with a map, what stands in each cell of it, a little out of line; of small things a few
+    if (i.map) {
+      const n0 = M.stands.length,
+        { t } = i.map.see;
+      t.forEach((c, k) => {
+        if (c === ".") return;
+        const [x, z] = MAPS.middle(k),
+          [name] = MAPS.THINGS[c],
+          n = { flowers: 4, grass: 5, mushrooms: 2 }[name] || 1,
+          far = name === "lamps" ? 0 : n > 1 ? 4.4 : 1.6;
+        for (let j = 0; j < n; j++) {
+          const a = i.x + x + (r() - 0.5) * far,
+            b = i.z + z + (r() - 0.5) * far;
+          one[name](a, b, f(a, b));
+        }
+      });
+      M.stands.length = n0;
+      return;
+    }
+    // so many on a middling island, twice that for lots, and as thick on one of any size
+    const put = (k, n, a, b, q = 9) => G[k] && strew(Math.round(n * G[k] * (i.r / 50) ** 2), a, b, one[k], q);
+    put("trees", 6, 0.3, 0.76, 12);
+    put("autumn", 6, 0.3, 0.76, 12);
+    put("pines", 11, 0.2, 0.78);
+    put("snowy", 11, 0.2, 0.78);
+    put("palms", 7, 0.35, 0.8);
+    put("bushes", 8, 0.3, 0.78);
+    put("flowers", 34, 0.15, 0.78, 4);
+    put("grass", 55, 0.12, 0.8, 4);
+    put("mushrooms", 11, 0.2, 0.8, 8);
+    put("crystals", 9, 0.2, 0.8);
+    put("rocks", 9, 0.25, 0.84);
     // lamps on posts, either side of the way up from the water, and about the middle if there are lots
     if (G.lamps) {
       const at = [];
@@ -359,16 +388,32 @@ const B3_ISLES = (() => {
         for (let k = 0; k < 7; k++)
           at.push([Math.cos(k * 0.9 + 0.45) * i.r * 0.42, Math.sin(k * 0.9 + 0.45) * i.r * 0.42]);
       for (const q of at) {
-        const [x, z] = placeOn(i, q),
-          y = f(x, z);
-        beam([x, y - 0.5, z], [x, y + 7, z], 0.4, 0.3, H(0x5c4a48), 0, 6);
-        M.ball(x, y + 7.7, z, 0.95, 1.05, 0.95, lit ? [1.5, 1.1, 0.55] : [1.05, 0.95, 0.75], {
-          kind: 1,
-          seg: 8,
-          rows: 5,
-        });
+        const [x, z] = placeOn(i, q);
+        one.lamps(x, z, f(x, z));
       }
     }
+  };
+  // the ground of an island with a map: as the others have it, and what its maker laid over that
+  const mapGround = (M, i, { sand, land, path, inland, way }) => {
+    const pave = mix(H(0xb4aca4), sand, 0.25),
+      earth = mix(mul(land, 0.62), H(i.like === "ember" ? 0x3a2c30 : 0x9a7450), 0.62),
+      soil = [mix(land, H(0xffffff), 0.06), earth, mul(earth, 0.86), mul(earth, 0.74)];
+    i.map.draw(M, i, {
+      wood: H(0xb8885c),
+      cliff: (j, x, z) => mul(soil[j], 0.95 + 0.1 * Math.abs(Math.sin(x * 1.7 + z * 2.3))),
+      paint: (k, x, z, y, j = 0) => {
+        if (k === "w" || k === "b") return [mul(sand, 0.62), 1];
+        if (k === "s") return [sand, 1];
+        if (k === "p") return [path, 1];
+        if (k === "v") return [pave, 3];
+        if (k === "r") return [mul(pave, 0.84 + (j % 2) * 0.1), 0];
+        const v = inland(x, z),
+          w = way(x, z) && MAPS.cellAt(x - i.x, z - i.z) >= 0 && (x - i.x) * i.dx + (z - i.z) * i.dz > i.r * 0.6;
+        let c = mix(y < SEA + 0.5 ? mul(sand, 0.78) : sand, land, v);
+        if (w) c = mix(c, path, 0.75 * v);
+        return [y < -3 ? mul(c, 0.7) : c, v > 0.5 && !w ? i.num : 1];
+      },
+    });
   };
   if (O)
     O.A.isles = (M, t) => {
@@ -376,15 +421,33 @@ const B3_ISLES = (() => {
       const r = M.seed;
       // the sea, in squares, and none under dry land: a sheet that size laid close beneath the ground shows through it
       const sq = 32,
-        far = 480,
+        far = 640,
         wat = H(0x3f9fc8),
         quad = (x0, z0, x1, z1) =>
           M.quad([x0, SEA, z1], [x1, SEA, z1], [x1, SEA, z0], [x0, SEA, z0], wat, 3, 1, [0, 1, 0]),
+        // (about an island with a map the shore isn't where the shader looks for it, so it is told: 2 and how far off the land is. A river is narrow, and has less foam for that)
+        near = L.filter(i => i.map),
+        tell = (i, x, z) => {
+          const d = i.map.shore(x - i.x, z - i.z);
+          return d === null ? null : 2 + d * (1 + 1.6 * sm(1.02, 0.86, out(i, x, z)));
+        },
+        low = (x, z) => {
+          for (const i of near) if (Math.hypot(x - i.x, z - i.z) < i.r * 1.5) return i.map.bed(x - i.x, z - i.z);
+          return h(x, z);
+        },
         cut = (x, z, w) => {
           let n = 0;
-          for (const u of [0, 0.5, 1]) for (const v of [0, 0.5, 1]) if (h(x + u * w, z + v * w) > SEA + 0.8) n++;
+          for (const u of [0, 0.5, 1]) for (const v of [0, 0.5, 1]) if (low(x + u * w, z + v * w) > SEA + 0.8) n++;
           if (n === 9) return;
-          if (n && w > 5) {
+          const i = near.find(i => Math.hypot(x + w / 2 - i.x, z + w / 2 - i.z) < i.r * 1.5 + w * 0.7);
+          if (i && w < 5) {
+            const T = [tell(i, x, z + w), tell(i, x + w, z + w), tell(i, x + w, z), tell(i, x, z)];
+            if (!T.includes(null)) {
+              M.quad([x, SEA, z + w], [x + w, SEA, z + w], [x + w, SEA, z], [x, SEA, z], wat, 3, T, [0, 1, 0]);
+              return;
+            }
+          }
+          if ((n || i) && w > 5) {
             const q = w / 2;
             cut(x, z, q);
             cut(x + q, z, q);
@@ -417,27 +480,30 @@ const B3_ISLES = (() => {
               v = (x - i.x) * i.dz - (z - i.z) * i.dx;
             return u > 4 && Math.abs(v + Math.sin(u * 0.2) * 1.2) < 3.4 ? 1 : 0;
           };
-        M.ground(
-          0,
-          i.r * 1.36,
-          30,
-          76,
-          f,
-          (x, z) => {
-            const y = f(x, z),
-              k = inland(x, z);
-            let c = mix(y < SEA + 0.5 ? mul(sand, 0.78) : sand, land, k);
-            if (i.id === "pine") c = mix(c, H(0x4a8450), sm(5, 11, y) * 0.6);
-            if (i.id === "ember") c = mix(c, H(0x2c2428), sm(5, 15, y));
-            if (way(x, z) && i.id !== "ember") c = mix(c, path, 0.75 * k);
-            return y < -3 ? mul(c, 0.7) : c;
-          },
-          {
-            num: (x, z) => (inland(x, z) > 0.5 && !(way(x, z) && i.id !== "ember") ? i.num : i.id === "ember" ? 2 : 1),
-            x: i.x,
-            z: i.z,
-          },
-        );
+        if (i.map) mapGround(M, i, { sand, land, path, inland, way });
+        else
+          M.ground(
+            0,
+            i.r * 1.36,
+            40,
+            104,
+            f,
+            (x, z) => {
+              const y = f(x, z),
+                k = inland(x, z);
+              let c = mix(y < SEA + 0.5 ? mul(sand, 0.78) : sand, land, k);
+              if (i.id === "pine") c = mix(c, H(0x4a8450), sm(5, 11, y) * 0.6);
+              if (i.id === "ember") c = mix(c, H(0x2c2428), sm(5, 15, y));
+              if (way(x, z) && i.id !== "ember") c = mix(c, path, 0.75 * k);
+              return y < -3 ? mul(c, 0.7) : c;
+            },
+            {
+              num: (x, z) =>
+                inland(x, z) > 0.5 && !(way(x, z) && i.id !== "ember") ? i.num : i.id === "ember" ? 2 : 1,
+              x: i.x,
+              z: i.z,
+            },
+          );
         // the landing stage: boards on posts, a lamp at its end
         const wood = H(0xb8885c),
           y0 = 0.9,
@@ -503,6 +569,8 @@ const B3_ISLES = (() => {
             return !(u > 0 && v < q);
           },
           strew = (n, a, b, fn, q = 7, hard = false) => {
+            // (grass and flowers for the room there is; trees no more than there were)
+            if (!i.made && n >= 40 && q < 6) n = Math.round(n * 1.8);
             for (let k = 0; k < n; k++) {
               const w = ((k + r() * 0.8) / n) * TAU * 3.7,
                 d = i.r * (a + (b - a) * Math.sqrt(r())),
@@ -550,7 +618,7 @@ const B3_ISLES = (() => {
           const busy = (x, z) =>
             POLES.some(p => Math.hypot(p[0] - x, p[1] - z) < 5) ||
             (Math.abs(x - GARDEN[0]) < 14 && Math.abs(z - GARDEN[1]) < 14) ||
-            (x > -56 && x < -16 && z > 6 && z < 46);
+            (x > -72 && x < -22 && z > 8 && z < 56);
           for (const [x, z] of POLES) trunk(x, z, 0.7);
           strew(
             9,
@@ -604,15 +672,15 @@ const B3_ISLES = (() => {
                 z,
                 [
                   [0.6, y - 0.5],
-                  [0.42, y + 8],
-                  [0.34, y + 16],
+                  [0.42, y + 11],
+                  [0.34, y + 23],
                 ],
                 7,
                 H(0x7a5638),
               );
-              M.ball(x, y + 16.2, z, 0.5, 0.5, 0.5, H(0xd8a23c), { seg: 6, rows: 4, kind: 5 });
+              M.ball(x, y + 23.2, z, 0.5, 0.5, 0.5, H(0xd8a23c), { seg: 6, rows: 4, kind: 5 });
               const [u, v, w] = N[(n + 1) % N.length],
-                at = q => [x + (u - x) * q, y + 15.6 + (v - y) * q - Math.sin(q * Math.PI) * 3.4, z + (w - z) * q],
+                at = q => [x + (u - x) * q, y + 22.6 + (v - y) * q - Math.sin(q * Math.PI) * 3.4, z + (w - z) * q],
                 L = Math.round(Math.hypot(u - x, w - z) / 3.1);
               for (let k = 0; k < L; k++) {
                 beam(at(k / L), at((k + 1) / L), 0.09, 0.09, H(0x3a3230), 0, 3);
@@ -1040,7 +1108,7 @@ const B3_ISLES = (() => {
           ])
             M.rock(x + u, z + v, s, s * 1.6, H(0xa8a49c), { y: f(x + u, z + v) });
         } else if (i.id === "ember") {
-          M.ground(0, i.r * 0.145, 5, 26, () => 11.2 + 2, H(0xff7a22), { kind: 4, x: i.x, z: i.z });
+          M.ground(0, i.r * 0.145, 5, 26, () => 17.2 + 2, H(0xff7a22), { kind: 4, x: i.x, z: i.z });
           // it runs over the rim and down to the stones, and lies there in pools
           for (const [a0, long, wide, bend] of LAVA) {
             const at = (u, v) => {
@@ -1416,6 +1484,7 @@ const B3_ISLES = (() => {
         } else if (i.made) {
           grow(M, i, { f, strew, trunk, beam, r, lit: t.stars || t.day === 0.35 });
         } else {
+          B3_ISLES.bells = [];
           // the arch: it was here before the lamps were
           const lit = t.stars || t.day === 0.35,
             [ax, az] = placeOn(i, ARCH),
@@ -1489,7 +1558,10 @@ const B3_ISLES = (() => {
             0.8,
             (x, z, y) => {
               if (Math.hypot(x - ax, z - az) < 16) return;
-              K.crystal(M, x, z, 0.55 + r() * 0.7, [H(0x7adcf0), H(0xb898ff), H(0xff9ae0)][(r() * 3) | 0], {
+              const size = 0.55 + r() * 0.7,
+                hue = [H(0x7adcf0), H(0xb898ff), H(0xff9ae0)][(r() * 3) | 0];
+              B3_ISLES.bells.push([x, z, size, hue]); // (each of them rings: toys.js)
+              K.crystal(M, x, z, size, hue, {
                 y,
                 kind: t.stars || t.day === 0.35 ? 1 : 5,
               });
@@ -1535,7 +1607,7 @@ const B3_ISLES = (() => {
             isles: L.map(i => [i.x, i.z, i.r, i.p]),
             wat: t.stars ? H(0x0f3466) : t.day === 0.35 ? H(0x2a5a94) : H(0x1f7fb0),
             wat2: t.stars ? H(0x245a92) : t.day === 0.35 ? H(0x5a86b8) : H(0x4cbccc),
-            fog: [170, 620, 0.95, 0],
+            fog: [210, 780, 0.95, 0],
           }),
         ),
         amb: "none",
@@ -1549,6 +1621,8 @@ const B3_ISLES = (() => {
     out,
     SEA,
     edge: EDGE,
+    WIDE,
+    ROOMY,
     raise,
     room,
     free,
@@ -1558,6 +1632,8 @@ const B3_ISLES = (() => {
     HUB,
     from: placeOn,
     plot,
+    // (a map wants to know where the shore is: made.js, mapper.js)
+    mapped,
     // where to sit down or lie down on the other islands: [x, z, what to look at, how]
     SPOTS: i => {
       if (i.id === "pine") {

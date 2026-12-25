@@ -1,0 +1,1872 @@
+// Bugs: found about the islands, caught under a jar, and set against each other on the round table with everybody standing round. All of it is seen from where the bugs are: a lens held close, the table as wide as a field (tabletop.js), and whoever leans over it as tall as a church and quite out of focus. The bugs themselves, their moves and who brings them are bugdata.js; their models tools/blender/bugs.py. isles.js calls start, tick, stage, scene, offer, key. Kept in S.bugs: {team, box, seen, got, won}, a bug being {k: kind, lv, xp, m: its moves}. Author: wingnut.
+"use strict";
+const BUGS = (() => {
+  Object.assign(HD_MONS, HD_BUGS);
+  for (const n in HD_BUGS) {
+    MON_FACE[n] = HD_BUGS[n].face;
+    MON_STANCE[n] = HD_BUGS[n].stance;
+  }
+  const { bugs: D, moves: MV, natures: NT } = BUGDATA,
+    RING = Object.keys(NT),
+    TAU = Math.PI * 2,
+    { add, sub, mul, mix, len, norm } = b3,
+    OURS = [-13, 1.5, 17],
+    THEIRS = [13, 1.5, -18],
+    TEAM = 4;
+  let H = null,
+    A = null,
+    T = 0,
+    B = null, // what is on: {kind, me, foe, cam, giants, co, ...}
+    dt = 0,
+    wild = [],
+    wildT = 2;
+  const rnd = (a, b) => a + Math.random() * (b - a),
+    clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
+    ease = t => t * t * (3 - 2 * t),
+    one = L => L[Math.floor(Math.random() * L.length)],
+    hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255),
+    hue = m => hex(NT[MV[m].t] ? NT[MV[m].t].c : "#d8c8a0"),
+    // (its own name, where it has been given one in the bag. A friend's page is not told)
+    nm = m => (typeof m.name === "string" && m.name.slice(0, 14)) || D[m.k].name;
+
+  // ---- the numbers
+  const mine = () => H.S.bugs || (H.S.bugs = { team: [], box: [], seen: {}, got: {}, won: {} }),
+    stat = (m, i) => Math.floor((D[m.k].is[i] * (m.lv + 4)) / 28) + 5,
+    most = m => Math.floor((D[m.k].is[0] * (m.lv + 6)) / 26) + 12,
+    next = m => 10 + m.lv * 7 + Math.floor(m.lv * m.lv * 0.7),
+    can = (k, lv) => {
+      const L = [];
+      for (const [at, m] of D[k].learns) if (at <= lv && !L.includes(m)) L.push(m);
+      return L.slice(-4);
+    },
+    make = (k, lv) => ({ k, lv, xp: 0, m: can(k, lv) }),
+    odds = (t, on) => {
+      const a = RING.indexOf(t),
+        b = RING.indexOf(on);
+      return a < 0 ? 1 : (a + 1) % 6 === b ? 1.6 : (b + 1) % 6 === a ? 0.65 : 1;
+    },
+    bent = v => (v >= 0 ? 1 + v * 0.4 : 1 / (1 - v * 0.4));
+
+  // ---- somebody on the table
+  const side = (mon, foe) => {
+    const K = A.kindOf(mon.k),
+      b = A.being(mon.k, 0, 0, K.hi * D[mon.k].big);
+    b.live = {};
+    return {
+      mon,
+      foe,
+      b,
+      most: most(mon),
+      hp: most(mon),
+      sees: most(mon),
+      st: { hit: 0, guard: 0, quick: 0, aim: 0 },
+      sleep: 0,
+      home: foe ? THEIRS : OURS,
+      off: [0, 0, 0],
+      spin: 0,
+      tip: 0,
+      k: 1,
+      flash: 0,
+      tint: [1, 1, 1],
+      yaw: 0,
+      hid: false,
+      down: 0,
+    };
+  };
+  const toward = s => {
+    const o = s.foe ? OURS : THEIRS;
+    return Math.atan2(o[0] - s.home[0], o[2] - s.home[2]);
+  };
+  const at = s => add([s.home[0], B.kind === "table" ? 1.5 : 0.1, s.home[2]], s.off),
+    heart = s => add(at(s), [0, (s.b.K.hi * 0.45 + (s.b.K.up || 0)) * D[s.mon.k].big, 0]);
+  const drawn = (s, L) => {
+    if (s.hid || s.k < 0.02) return;
+    const b = s.b,
+      k = D[s.mon.k].big * s.k,
+      p = at(s);
+    [b.x, b.y, b.z] = p;
+    b.yaw = b.want = toward(s) + s.yaw;
+    b.k = k;
+    const m = A.bodyOf(b),
+      mid = (b.K.hi * 0.45 + (b.K.up || 0)) * k;
+    if (s.spin || s.tip || s.down)
+      m.M = A.b3.mm(
+        A.b3.trs([p[0], p[1] + mid, p[2]], b.yaw, k, s.spin + s.down * 1.5, s.tip),
+        A.b3.trs([0, -mid / k, 0]),
+      );
+    if (s.flash > 0) m.flash = [...s.tint, Math.min(0.9, s.flash)];
+    if (s.sleep) m.pose.look = "sleep";
+    m.soul = 0;
+    m.whole = 1;
+    L.push(m);
+  };
+
+  // ---- the giants round about. a: which way from the middle of the table, 0 behind theirs
+  const giant = (name, a, d, y, size) => {
+    const b = A.being(name, Math.sin(a) * d + 20, -Math.cos(a) * d, size);
+    if (!b) return null;
+    // (however tall: his face is where it can be seen, and the table hides the rest)
+    b.y = y - b.size * 0.8;
+    b.yaw = b.want = Math.atan2(-b.x, -b.z);
+    b.live = {};
+    b.mood = rnd(0, 9);
+    return b;
+  };
+  const crowd = who => {
+    const L = [],
+      me = H.S.me,
+      rest = Object.keys(H.words.names).filter(n => n !== me && n !== who && A.kindOf(n)),
+      big = n => (A.being(n).size * 12.4) | 0;
+    L.push(giant(who, -0.17, 218, 74, big(who)));
+    [0.42, -0.72, 0.95, -1.25, 1.5, -1.85, 2.0].forEach(
+      (a, i) => rest[i] && L.push(giant(rest[i], a, 226 + (i % 3) * 9, 58 + ((i * 7) % 3) * 9, big(rest[i]))),
+    );
+    L.push(giant(me, Math.PI + 0.2, 216, 74, big(me)));
+    return L.filter(Boolean);
+  };
+  const act = (g, a, secs = 2) => {
+    if (!g) return;
+    g.act = a;
+    g.actK = 0.01;
+    g.till = T + secs;
+  };
+
+  // ---- the lens. eye, to: where from and where at; at: how far off it is sharp
+  // It sets off gently and comes to rest gently, and goes round what is on the table, never through it: `ride` is the way it takes, the camera itself hangs behind that on a spring, so that a move broken off for another has no corner in it. A cut is only for when nobody sees it, with the picture closed
+  const look = (eye, to, sharp, o = {}) => {
+    const w = { eye, to, at: sharp === undefined ? len(sub(to, eye)) : sharp, fov: o.fov || 0.62, pace: o.pace || 2.6 },
+      was = B.want;
+    B.want = w;
+    if (o.cut || !B.cam) {
+      B.cam = { eye: eye.slice(), to: to.slice(), at: w.at, fov: w.fov };
+      B.ride = null;
+      B.haste = null;
+      B.rise = 0;
+      return;
+    }
+    // (hardly anywhere else: the same move, with another end)
+    if (B.ride && was && len(sub(was.eye, eye)) < 4 && len(sub(was.to, to)) < 4) return;
+    const c = B.ride ? along3(B.ride, was) : B.cam,
+      turned = Math.abs(A.turn(way(sub(to, eye)) - way(sub(c.to, c.eye))));
+    B.ride = {
+      u: 0,
+      secs: Math.max(2.5 / w.pace, 0.5 + turned * 0.45, 0.4 + len(sub(eye, c.eye)) / 75),
+      near: len(sub(to, eye)) < 95 && len(sub(c.to, c.eye)) < 95,
+      from: { eye: c.eye.slice(), to: c.to.slice(), at: c.at, fov: c.fov },
+    };
+  };
+  const way = v => Math.atan2(v[0], v[2]),
+    flat = v => Math.hypot(v[0], v[2]),
+    // from one arm to another about the same middle, the short way round
+    swing = (a, b, k) => {
+      const y = way(a) + A.turn(way(b) - way(a)) * k,
+        r = flat(a) + (flat(b) - flat(a)) * k;
+      return [Math.sin(y) * r, a[1] + (b[1] - a[1]) * k, Math.cos(y) * r];
+    };
+  const along3 = (r, w) => {
+    const u = clamp(r.u),
+      k = u * u * u * (u * (u * 6 - 15) + 10),
+      f = r.from,
+      at = f.at + (w.at - f.at) * k,
+      fov = f.fov + (w.fov - f.fov) * k;
+    if (r.near) {
+      // about what it looks at
+      const to = mix(f.to, w.to, k);
+      return { to, eye: add(to, swing(sub(f.eye, f.to), sub(w.eye, w.to), k)), at, fov };
+    }
+    // (up to somebody's face, or from one to another: it goes round the table, and turns its head)
+    const eye = swing(f.eye, w.eye, k);
+    return { eye, to: add(eye, swing(sub(f.to, f.eye), sub(w.to, w.eye), k)), at, fov };
+  };
+  const rolls = d => {
+    const c = B.cam,
+      w = B.want;
+    let g = w,
+      up = 0;
+
+    if (B.ride) {
+      B.ride.u += d / B.ride.secs;
+      g = along3(B.ride, w);
+      // (over whoever stands in the way of it)
+      const mid = Math.sin(clamp(B.ride.u) * Math.PI);
+
+      for (const s of [B.me, B.foe])
+        if (s && !s.hid) {
+          const p = heart(s),
+            R = s.b.size * 1.5 + 12,
+            l = Math.hypot(g.eye[0] - p[0], g.eye[2] - p[2]);
+          up = Math.max(up, (p[1] + s.b.size * 0.75 + 9 - g.eye[1]) * b3.smooth(0, R * 0.55, R - l));
+        }
+      up *= Math.min(1, mid * 1.6);
+    }
+    // (gently as well: one move may break off another right over somebody)
+    B.rise = (B.rise || 0) + (up - (B.rise || 0)) * (1 - Math.exp(-d * 8));
+    g = Object.assign({}, g, { eye: add(g.eye, [0, B.rise, 0]) });
+    // (in small steps, or a slow page would shake it)
+    const v = B.haste || (B.haste = { eye: [0, 0, 0], to: [0, 0, 0], at: 0, fov: 0 }),
+      n = Math.ceil(d / 0.017),
+      e = d / n,
+      q = 15,
+      pull = (x, to, s) => s + (q * q * (to - x) - 2 * q * s) * e;
+    for (let i = 0; i < n; i++) {
+      for (const k of ["eye", "to"])
+        for (let a = 0; a < 3; a++) {
+          v[k][a] = pull(c[k][a], g[k][a], v[k][a]);
+          c[k][a] += v[k][a] * e;
+        }
+      for (const k of ["at", "fov"]) {
+        v[k] = pull(c[k], g[k], v[k]);
+        c[k] += v[k] * e;
+      }
+    }
+  };
+  const usual = o => look([9, 9, 62], [-2, 13.5, -10], 62, o);
+  const on = (s, o = {}) => {
+    const f = s.foe ? -1 : 1,
+      p = heart(s),
+      a = toward(s) + (o.turn === undefined ? 0.55 * f : o.turn),
+      d = o.d || 36;
+    look([p[0] + Math.sin(a) * d, 5 + (o.up || 0), p[2] + Math.cos(a) * d], [p[0], p[1] + 1, p[2]], d, o);
+  };
+
+  // ---- what is said, and asked
+  const $ = id => document.getElementById(id),
+    el = (t, c, ...k) => {
+      const e = document.createElement(t);
+      if (c) e.className = c;
+      e.append(...k);
+      return e;
+    };
+  const nature = t => {
+    const e = el("i", "bn", t ? NT[t].name : "Plain");
+    e.style.background = t ? NT[t].c : "#8b7a6a";
+    return e;
+  };
+  function* wait(s) {
+    while (s > 0) {
+      s -= dt;
+      yield;
+    }
+  }
+  function* over(s, f) {
+    for (let t = 0; t < s; t += dt) {
+      f(t / s);
+      yield;
+    }
+    f(1);
+  }
+  function* tell(t, more = 0) {
+    $("bugsay").textContent = t;
+    B.hurry = false;
+    let s = 0.75 + t.length * 0.02 + more;
+    while (s > 0 && !(B.hurry && s < 0.6 + t.length * 0.01 + more)) {
+      s -= dt;
+      yield;
+    }
+  }
+  // L: [{t, sub, n: a nature, off, wide}]; back: what the way out is called. Gives which, or -1
+  // o.on: told which of them is thought of; o.first: which that is to begin with
+  function* ask(q, L, back, o = {}) {
+    $("bugsay").textContent = q;
+    let got = null;
+    const on = o.on,
+      box = $("bugask"),
+      put = (o, i) => {
+        const e = el("button", o.cls || "", el("b", "", o.t));
+        if (o.n !== undefined) e.append(nature(o.n));
+        if (o.sub) e.append(el("small", "", o.sub));
+        e.disabled = !!o.off;
+        e.onclick = () => {
+          SOUND.pop();
+          got = i;
+        };
+        if (on && i >= 0) e.onfocus = e.onpointerenter = () => on(i);
+        return e;
+      };
+    box.replaceChildren(...L.map(put));
+    if (back) box.append(put({ t: back, cls: "back" }, -1));
+    box.dataset.n = L.length;
+    box.hidden = false;
+    B.asking = true;
+    const f = box.children[o.first || 0] || box.querySelector("button:not(:disabled)");
+    if (f) f.focus({ preventScroll: true });
+    while (got === null) {
+      if (o.until) {
+        const u = o.until();
+        if (u !== undefined) got = u;
+      }
+      if (got === null) yield;
+    }
+
+    B.asking = false;
+    box.hidden = true;
+    box.replaceChildren();
+    return got;
+  }
+  const card = s => {
+    const e = $(s.foe ? "bugfoe" : "bugme");
+    const id = [s.mon.k, s.mon.lv, s.foe, nm(s.mon)].join();
+    if (e.dataset.k !== id) {
+      e.dataset.k = id;
+      e.replaceChildren(
+        el("b", "", nm(s.mon)),
+        nature(D[s.mon.k].t),
+        el("span", "", "Level " + s.mon.lv),
+        el("div", "bh", el("u")),
+        el("em"),
+      );
+      if (!s.foe) e.append(el("div", "bx", el("u")));
+    }
+    const h = clamp(s.sees / s.most),
+      u = e.querySelector(".bh u");
+    u.style.width = h * 100 + "%";
+    u.style.background = h > 0.5 ? "#4fae5a" : h > 0.22 ? "#e5a52c" : "#d8504a";
+    const w = [];
+    if (s.sleep) w.push("asleep");
+    for (const [k, n] of [
+      ["hit", "hit"],
+      ["guard", "guard"],
+      ["quick", "speed"],
+      ["aim", "aim"],
+    ])
+      if (s.st[k]) w.push(n + (s.st[k] > 0 ? " ▲" : " ▼").repeat(1) + (Math.abs(s.st[k]) > 1 ? Math.abs(s.st[k]) : ""));
+    e.querySelector("em").textContent =
+      (s.foe ? "" : Math.ceil(s.sees) + " / " + s.most) + (w.length ? (s.foe ? "" : " · ") + w.join(", ") : "");
+    if (!s.foe) e.querySelector(".bx u").style.width = clamp(s.mon.xp / next(s.mon)) * 100 + "%";
+  };
+
+  // ---- sparks
+  const burst = (p, c, n = 14, o = {}) => {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU,
+        u = rnd(0.1, 1),
+        v = (o.v || 20) * rnd(0.4, 1);
+      B.bits.push({
+        p: p.slice(),
+        v: [Math.cos(a) * v, u * v, Math.sin(a) * v],
+        c,
+        s: o.s === undefined ? 15 : o.s,
+        r: (o.r || 0.9) * rnd(0.6, 1.3),
+        t: 0,
+        l: (o.l || 0.6) * rnd(0.7, 1.3),
+        g: o.g === undefined ? 40 : o.g,
+        add: o.add || 0,
+      });
+    }
+  };
+  const hits = (s, c, big = 1) => {
+    burst(heart(s), c, 12 * big, { s: 14, r: 1.3, v: 26 });
+    burst(at(s), [0.86, 0.76, 0.6], 8, { s: 4, r: 2, g: 6, v: 12, l: 0.8 });
+    B.shake = 0.7 * big;
+    s.flash = 0.8;
+    s.tint = [1, 1, 1];
+  };
+
+  // ---- what the moves look like: each is over when the blow has landed, and hit() is called as it does
+  const go = (s, o) => sub(o.home, s.home),
+    HOW = {
+      *ram(s, o, c, hit) {
+        const d = go(s, o);
+        yield* over(0.22, t => (s.off = mul(d, -0.09 * ease(t))));
+        yield* over(0.17, t => (s.off = mul(d, -0.09 + 0.88 * t * t)));
+        hit();
+        yield* over(0.42, t => (s.off = add(mul(d, 0.79 * (1 - ease(t))), [0, Math.sin(t * Math.PI) * 5, 0])));
+      },
+      *toss(s, o, c, hit) {
+        const d = go(s, o);
+        yield* over(0.3, t => (s.off = mul(d, 0.76 * ease(t))));
+        yield* over(0.16, t => (s.spin = 0.4 * ease(t)));
+        hit();
+        yield* over(0.55, t => {
+          s.spin = 0.4 - 0.75 * Math.sin(Math.min(1, t * 1.7) * Math.PI * 0.5) * (1 - ease(t)) - 0.4 * ease(t);
+          o.off = [0, Math.sin(t * Math.PI) * 17, 0];
+          o.spin = -TAU * t;
+        });
+        o.spin = 0;
+        o.off = [0, 0, 0];
+        B.shake = 0.9;
+        burst(at(o), [0.86, 0.76, 0.6], 10, { s: 4, r: 2.2, g: 6, v: 14, l: 0.8 });
+        yield* over(0.35, t => {
+          s.off = mul(d, 0.76 * (1 - ease(t)));
+          s.spin = 0;
+        });
+      },
+      *spin(s, o, c, hit) {
+        const d = go(s, o),
+          r = add(d, mul(norm(d), 9));
+        yield* over(0.4, t => {
+          s.spin = t * t * 9;
+          s.off = [0, Math.sin(t * Math.PI) * 4, 0];
+        });
+        let done = false;
+        yield* over(0.42, t => {
+          s.spin = 9 + t * 16;
+          s.off = add(mul(r, t), [0, Math.sin(t * Math.PI) * 6 * (NT.wing.c === NT[D[s.mon.k].t].c ? 2.4 : 0.4), 0]);
+          if (t > 0.72 && !done) {
+            done = true;
+            hit();
+          }
+          if (Math.random() < 0.6) burst(at(s), c, 1, { s: 0, r: 1.6, v: 3, g: 0, add: 1 });
+        });
+        yield* over(0.45, t => {
+          s.off = add(mul(r, 1 - ease(t)), [0, Math.sin(t * Math.PI) * 15, 0]);
+          s.spin = 25 + (TAU * 4 - 25) * t;
+        });
+        s.spin = 0;
+      },
+      *drop(s, o, c, hit) {
+        const d = go(s, o);
+        yield* over(0.18, t => (s.k = 1 - 0.12 * Math.sin(t * Math.PI)));
+        yield* over(0.4, t => (s.off = add(mul(d, t * 0.94), [0, 34 * Math.sin(t * Math.PI * 0.5), 0])));
+        yield* over(0.13, t => (s.off = add(mul(d, 0.94), [0, 34 - 28 * t * t, 0])));
+        hit(1.3);
+        yield* over(
+          0.45,
+          t => (s.off = add(mul(d, 0.94 * (1 - ease(t))), [0, 6 * (1 - t) + Math.sin(t * Math.PI) * 13, 0])),
+        );
+      },
+      *bite(s, o, c, hit) {
+        const d = go(s, o),
+          a = s.off;
+        yield* over(0.24, t => (s.off = add(mul(a, 1 - t), mul(d, 0.74 * ease(t)))));
+        const p = heart(o);
+        B.claws = { p, t: 0, c };
+        yield* wait(0.09);
+        hit();
+        yield* over(0.3, t => (s.off = mul(d, 0.74 * (1 - ease(t)))));
+      },
+      *wind(s, o, c, hit) {
+        const p = heart(s),
+          q = heart(o);
+        let done = false;
+        yield* over(1, t => {
+          s.off = [0, Math.sin(Math.min(1, t * 2) * Math.PI * 0.5) * 5 * (1 - ease(clamp(t * 3 - 2))), 0];
+          s.spin = -0.25 * Math.sin(t * Math.PI);
+          for (let i = 0; i < 2; i++) {
+            const v = mul(norm(sub(q, p)), rnd(60, 90));
+            if (t < 0.75)
+              B.bits.push({
+                p: add(p, [rnd(-5, 5), rnd(-4, 5), rnd(-5, 5)]),
+                v,
+                c: mix([1, 1, 1], c, 0.35),
+                s: 0,
+                r: rnd(1, 2.6),
+                t: 0,
+                l: 0.75,
+                g: -4,
+                add: 0.4,
+                long: 1,
+              });
+          }
+          if (t > 0.45) o.off = [Math.sin(T * 60) * 0.5, 0, -Math.sin(clamp((t - 0.45) * 2) * Math.PI) * 4];
+          if (t > 0.6 && !done) {
+            done = true;
+            hit(0.6);
+          }
+        });
+        s.spin = 0;
+        o.off = [0, 0, 0];
+      },
+      *leaf(s, o, c, hit) {
+        yield* over(0.25, t => (s.spin = -0.3 * Math.sin(t * Math.PI)));
+        const p = heart(s),
+          q = heart(o);
+        yield* over(0.55, t => {
+          B.shots = [0, 1, 2, 3].map(i => {
+            const u = clamp(t * 1.5 - i * 0.14);
+            return {
+              p: add(mix(p, q, u), [Math.sin(u * Math.PI) * (i - 1.5) * 4, Math.sin(u * Math.PI) * 5, 0]),
+              s: 5,
+              r: u > 0 && u < 1 ? 2 : 0,
+              turn: T * 12 + i,
+              c,
+            };
+          });
+        });
+        B.shots = [];
+        hit();
+        yield* wait(0.25);
+      },
+      *beam(s, o, c, hit) {
+        const p = heart(s),
+          q = heart(o);
+        yield* over(0.5, t => {
+          B.lamp = { p, r: 60, c: mul(c, 2.4 * t) };
+          B.shots = [{ p, s: 0, r: 9 * t, c: mix(c, [1, 1, 1], 0.4), add: 1 }];
+        });
+        let done = false;
+        yield* over(0.5, t => {
+          B.ray = { a: p, b: mix(p, q, clamp(t * 4)), w: 2.8 * Math.sin(Math.min(1, t * 1.4) * Math.PI) + 0.2, c };
+          B.lamp = { p: q, r: 70, c: mul(c, 3 * (1 - t)) };
+          if (t > 0.3 && !done) {
+            done = true;
+            hit();
+          }
+        });
+        B.ray = B.lamp = null;
+        B.shots = [];
+      },
+      *flash(s, o, c, hit) {
+        const p = heart(s);
+        yield* over(0.4, t => (B.shots = [{ p, s: 2, r: 16 * t, turn: T * 3, c: mix(c, [1, 1, 1], 0.6), add: 1 }]));
+        B.white = 0.85;
+        B.shots = [];
+        hit(0);
+        yield* wait(0.4);
+      },
+      *lob(s, o, c, hit) {
+        yield* over(0.25, t => (s.spin = -0.35 * Math.sin(t * Math.PI)));
+        const p = heart(s),
+          q = heart(o),
+          L = Array.from({ length: 9 }, () => [rnd(-4, 4), rnd(-3, 4), rnd(-4, 4), rnd(0, 0.3)]);
+        yield* over(0.75, t => {
+          B.shots = L.map(([x, y, z, w], i) => {
+            const u = clamp(t * 1.3 - w);
+            return {
+              p: add(mix(p, q, u), [x * u, y * u + Math.sin(u * Math.PI) * 11, z * u]),
+              s: 4,
+              r: 1.5 + u * 1.6,
+              turn: i,
+              c: hex(B.dust[i % 2]),
+            };
+          });
+        });
+        B.shots = [];
+        hit(0);
+        yield* wait(0.25);
+      },
+      *self(s, o, c, hit) {
+        yield* over(0.7, t => {
+          s.k = 1 + 0.16 * Math.sin(t * Math.PI);
+          if (Math.random() < 0.5)
+            burst(add(at(s), [rnd(-6, 6), 0, rnd(-6, 6)]), mix(c, [1, 1, 1], 0.4), 1, {
+              s: 2,
+              v: 10,
+              g: -14,
+              r: 1,
+              l: 0.8,
+            });
+        });
+        s.k = 1;
+        hit(0);
+      },
+    };
+
+  // ---- a turn
+  // chance, where it decides something. Two who play each other from two pages roll the same dice in the same order, so that nothing but what each of them chooses has to be sent
+  const roll = () => {
+    if (!B.dice) return Math.random();
+    B.dice = (Math.imul(B.dice ^ (B.dice >>> 15), 2246822519) + 1013904223) >>> 0;
+    const x = B.dice ^ (B.dice >>> 13);
+    return (x >>> 0) / 4294967296;
+  };
+
+  const NOUN = { hit: "hits harder", guard: "is better guarded", quick: "is quicker", aim: "sees better" },
+    LESS = { hit: "hits softer", guard: "is less guarded", quick: "is slower", aim: "can't see straight" };
+  const hurt = (s, o, m, crit) => {
+    const v = MV[m],
+      base =
+        ((((2 * s.mon.lv) / 5 + 2) * v.p * (stat(s.mon, 1) * bent(s.st.hit))) /
+          (stat(o.mon, 2) * bent(o.st.guard)) /
+          24 +
+          2) *
+        (v.t && v.t === D[s.mon.k].t ? 1.25 : 1);
+    return Math.max(1, Math.round(base * odds(v.t, D[o.mon.k].t) * (crit ? 1.5 : 1) * (0.88 + 0.12 * roll())));
+  };
+  function* runs(s, o, m) {
+    const v = MV[m];
+    if (s.sleep) {
+      s.sleep--;
+      if (s.sleep > 0) {
+        on(s, { d: 32 });
+        yield* tell(nm(s.mon) + " is fast asleep.");
+        return;
+      }
+      yield* tell(nm(s.mon) + " woke up!");
+    }
+    if (v.p) usual({ pace: 3 });
+    else on(v.how === "self" ? s : o, { d: 40, pace: 3.4 });
+    yield* tell(nm(s.mon) + ": " + v.name + "!", -0.25);
+    if (v.how !== "self" && roll() * 100 > v.a * bent(s.st.aim)) {
+      yield* over(0.3, t => (s.off = mul(go(s, o), 0.3 * Math.sin(t * Math.PI * 0.5))));
+      const d = one([-1, 1]);
+      yield* over(0.4, t => {
+        o.off = [Math.sin(t * Math.PI) * 9 * d, Math.sin(t * Math.PI) * 5, 0];
+        s.off = mul(go(s, o), 0.3 * (1 - t));
+      });
+      yield* tell("Missed! " + nm(o.mon) + " wasn't there any more.");
+      return;
+    }
+    const times = v.n ? (roll() < 0.5 ? 2 : v.n) : 1,
+      crit = v.p && roll() < 0.07,
+      c = hue(m);
+    let done = 0;
+    B.dust = v.c || ["#ffffff", "#e0e0e0"];
+    for (let i = 0; i < times && o.hp > 0; i++) {
+      yield* HOW[v.how](s, o, c, (big = 1) => {
+        if (v.p) {
+          const h = Math.min(o.hp, hurt(s, o, m, crit));
+          o.hp -= h;
+          done += h;
+          hits(o, mix(c, [1, 1, 1], 0.35), big * (crit ? 1.6 : 1));
+          SOUND.thud(crit || odds(v.t, D[o.mon.k].t) > 1 ? 1.4 : 1);
+        } else SOUND.buzz(v.how === "self");
+      });
+      s.off = [0, 0, 0];
+      s.spin = 0;
+    }
+    if (v.p) {
+      const e = odds(v.t, D[o.mon.k].t);
+      yield* wait(0.25);
+      if (times > 1) yield* tell(times + " times!", -0.3);
+      if (crit) yield* tell("Right on the soft spot!", -0.2);
+      if (e > 1) {
+        for (const g of B.giants) if (Math.random() < 0.6) act(g, "cheer", 1.6);
+        yield* tell(NT[v.t].name + " " + NT[v.t].why + ". That really hurt!", -0.2);
+      } else if (e < 1) yield* tell("It hardly noticed.", -0.2);
+    }
+    const w = v.more;
+    if (w) {
+      if (w.drink) s.hp = Math.min(s.most, s.hp + Math.ceil(done * w.drink));
+      if (w.heal) {
+        s.hp = Math.min(s.most, s.hp + Math.ceil(s.most * w.heal));
+        yield* tell(nm(s.mon) + " feels better.");
+      }
+      if (w.sleep && o.hp > 0) {
+        if (o.sleep) yield* tell("It is asleep already.");
+        else {
+          o.sleep = 2 + Math.floor(roll() * 2);
+          yield* tell(nm(o.mon) + " fell asleep.");
+        }
+      }
+      const who = w.me ? s : o,
+        k = w.me || w.foe;
+      if (k) {
+        const was = who.st[k];
+        who.st[k] = clamp(was + w.by, -3, 3);
+        yield* tell(
+          nm(who.mon) +
+            (was === who.st[k] ? " can't go further that way." : " " + (w.by > 0 ? NOUN : LESS)[k] + " now."),
+        );
+      }
+    }
+  }
+  // what the other one does: what would hurt most, mostly
+  const picks = (s, o) => {
+    const L = s.mon.m.map(m => [
+      m,
+      MV[m].p
+        ? MV[m].p * (MV[m].n ? 2.4 : 1) * odds(MV[m].t, D[o.mon.k].t) * (MV[m].t === D[s.mon.k].t ? 1.25 : 1)
+        : MV[m].more.sleep
+          ? o.sleep
+            ? 2
+            : 45
+          : MV[m].more.heal
+            ? s.hp < s.most * 0.5
+              ? 70
+              : 1
+            : 26,
+    ]);
+    let r = Math.random() * L.reduce((a, q) => a + q[1] ** 1.5, 0);
+    for (const [m, w] of L) if ((r -= w ** 1.5) <= 0) return m;
+    return L[0][0];
+  };
+  function* falls(s) {
+    on(s, { d: 34 });
+    SOUND.thud(0.6);
+    yield* over(0.7, t => {
+      s.down = ease(t) * 2.05;
+      s.off = [0, Math.sin(t * Math.PI) * 6, 0];
+    });
+    burst(add(at(s), [0, 8, 0]), [1, 0.95, 0.5], 6, { s: 14, v: 9, g: -6, r: 1.2, l: 1 });
+    yield* tell(nm(s.mon) + (s.foe ? " has had enough." : " needs a rest."));
+    yield* over(0.35, t => (s.k = 1 - ease(t)));
+    s.hid = true;
+  }
+  function* arrives(s, how) {
+    s.hid = false;
+    s.k = 1;
+    s.down = 0;
+    s.b.live = {};
+    mine().seen[s.mon.k] = 1;
+    if (how === "jar") {
+      // (tipped out of a jar that came down with it)
+      yield* over(0.4, t => {
+        B.jar = { p: add(s.home, [0, 70 * (1 - t * t), 0]), k: 1 };
+        s.off = [0, 70 * (1 - t * t), 0];
+      });
+      SOUND.clink();
+      B.shake = 0.5;
+      yield* over(0.45, t => (B.jar = { p: add(s.home, [0, 90 * ease(t), 0]), k: 1 }));
+      B.jar = null;
+    } else yield* over(0.5, t => (s.off = [0, Math.sin(t * Math.PI) * 9, (1 - ease(t)) * (s.foe ? -30 : 30)]));
+    s.off = [0, 0, 0];
+  }
+  // so much to the good, and what comes of it
+  function* earns(m, n, s) {
+    m.xp += n;
+    while (m.xp >= next(m) && m.lv < 40) {
+      m.xp -= next(m);
+      m.lv++;
+      const h = most(m);
+      if (s) {
+        s.hp += h - s.most;
+        s.most = h;
+        burst(at(s), [1, 0.9, 0.4], 16, { s: 2, v: 18, g: -10, r: 1.2, l: 1 });
+        SOUND.prize();
+      }
+      yield* tell(nm(m) + " is level " + m.lv + "!");
+      yield* learns(m);
+      if (D[m.k].grows && m.lv >= D[m.k].grows[1]) yield* grows(m);
+    }
+  }
+  // what is learnt from it
+  function* gains(won, foe, share) {
+    for (const m of B.team) {
+      const s = B.me.mon === m ? B.me : null,
+        n = Math.round((14 + foe.lv * 9) * (B.wild ? 1 : 1.35) * (B.used.has(m) ? 1 : 0.5) * share);
+      if (s) {
+        on(s, { d: 38, turn: -0.4 });
+        yield* tell(nm(m) + " learnt something from that. +" + n);
+      }
+      yield* earns(m, n, s);
+    }
+    H.keep();
+  }
+  function* learns(m) {
+    for (const [lv, v] of D[m.k].learns)
+      if (lv === m.lv && !m.m.includes(v)) {
+        if (m.m.length < 4) m.m.push(v);
+        else {
+          const i = yield* ask(
+            nm(m) + " could learn " + MV[v].name + " (" + MV[v].say.toLowerCase() + "). Instead of what?",
+            m.m.map(q => ({ t: MV[q].name, n: MV[q].t, sub: MV[q].say })),
+            "Stay as it is",
+          );
+          if (i < 0) continue;
+          m.m[i] = v;
+        }
+        yield* tell(nm(m) + " learnt " + MV[v].name + ".");
+      }
+  }
+  function* grows(m) {
+    const was = nm(m),
+      to = D[m.k].grows[0];
+    let s = B.me;
+    if (s.mon !== m) {
+      s.hid = true;
+      s = side(m, false);
+      B.me = s;
+      yield* arrives(s);
+    }
+    on(s, { d: 40, turn: 0.35, pace: 2 });
+    yield* tell("Oh! Something is happening to " + was + "…", 0.4);
+    SOUND.whistle(A.st.me.x, A.st.me.z);
+    yield* over(2.2, t => {
+      s.tint = [1, 0.97, 0.8];
+      s.flash = ease(t) * 0.9;
+      s.k = 1 + 0.1 * Math.sin(t * t * 40);
+      B.lamp = { p: heart(s), r: 80, c: [2.2 * t, 1.9 * t, 1.2 * t] };
+      if (Math.random() < 0.5)
+        burst(add(at(s), [rnd(-9, 9), 0, rnd(-9, 9)]), [1, 0.95, 0.6], 1, { s: 2, v: 8, g: -26, r: 1.1, l: 1 });
+    });
+    B.white = 1;
+    m.k = to;
+    const h = s.hp / s.most,
+      old = s.b;
+    s.b = A.being(to, 0, 0, A.kindOf(to).hi * D[to].big);
+    s.b.ph = old.ph;
+    s.most = most(m);
+    s.hp = s.sees = Math.max(1, Math.round(h * s.most));
+    SOUND.chime();
+    burst(heart(s), [1, 0.9, 0.5], 30, { s: 14, v: 34, r: 1.5, l: 1.2 });
+    for (const g of B.giants) act(g, "cheer", 3);
+    yield* over(0.9, t => {
+      s.flash = 0.9 * (1 - t);
+      s.k = 1 + 0.25 * Math.sin(t * Math.PI);
+    });
+    B.lamp = null;
+    on(s, { d: 46, turn: 0.35 });
+    const S = mine();
+    S.got[to] = S.seen[to] = 1;
+    H.log("Your " + was + " grew into a " + D[to].name + ".");
+    H.wish(was + ", now a " + D[to].name);
+    yield* tell(was + " is a " + D[to].name + " now: " + D[to].title + "!", 0.8);
+    for (const v of can(to, m.lv)) if (!m.m.includes(v) && m.m.length < 4) m.m.push(v);
+    yield* learns(m);
+  }
+
+  // ---- the jar: it comes down out of the sky, and the nearer the ring is to the bug when you say so the better it holds
+  function* jar() {
+    const o = B.foe;
+    on(o, { d: 56, turn: -0.5, up: 5 });
+    act(B.giants[0], "think", 9);
+    yield* tell("Up goes the jar. Wait for the ring to close…", -0.4);
+    let q = 0,
+      hit = null;
+    const box = $("bugask"),
+      e = el("button", "now", el("b", "", "Now!"));
+    e.onclick = () => (hit = q);
+    box.replaceChildren(e);
+    box.dataset.n = 1;
+    box.hidden = false;
+    B.asking = true;
+    e.focus({ preventScroll: true });
+    let t = 0;
+    while (hit === null && t < 9) {
+      t += dt;
+      q = Math.abs(((t * 0.62) % 2) - 1); // 1 wide .. 0 closed
+      B.ring = { p: add(at(o), [0, 0.6, 0]), r: 6 + q * 16, good: q < 0.18 };
+      B.jar = { p: add(at(o), [Math.sin(t * 2) * 2, 21 + Math.sin(t * 3), 0]), k: 1 };
+      yield;
+    }
+    B.asking = false;
+    box.hidden = true;
+    box.replaceChildren();
+    B.ring = null;
+    q = hit === null ? 1 : hit;
+    const from = B.jar.p;
+    yield* over(0.2, t => (B.jar = { p: mix(from, at(o), t * t), k: 1 }));
+    B.shake = 0.8;
+    SOUND.clink();
+    burst(at(o), [0.86, 0.76, 0.6], 12, { s: 4, r: 2, g: 6, v: 16, l: 0.7 });
+    yield* tell(q < 0.12 ? "Perfect!" : q < 0.35 ? "Nicely placed." : "A bit crooked…", -0.2);
+    const lead = B.me.mon.lv - o.mon.lv,
+      p = clamp(
+        (0.98 - 0.72 * (o.hp / o.most)) *
+          (q < 0.12 ? 1.5 : q < 0.35 ? 1.15 : 0.8) *
+          (o.sleep ? 1.4 : 1) *
+          clamp(1 + lead * 0.05, 0.5, 1.4) *
+          clamp(0.62 + D[o.mon.k].often * 0.14, 0.66, 1.1),
+        0.06,
+        0.97,
+      ),
+      got = Math.random() < p,
+      n = got ? 3 : 1 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) {
+      yield* wait(0.35);
+      SOUND.clink(0.5);
+      yield* over(0.4, t => {
+        const w = Math.sin(t * Math.PI * 4) * (1 - t);
+        B.jar = { p: add(at(o), [w * 1.6, Math.abs(w) * 0.8, 0]), k: 1, tip: w * 0.14 };
+        o.off = [w * 2.4, Math.abs(w) * 3, 0];
+      });
+      o.off = [0, 0, 0];
+    }
+    if (!got) {
+      SOUND.thud(0.7);
+      yield* over(0.4, t => {
+        B.jar = { p: add(at(o), [t * 40, Math.sin(t * Math.PI) * 26, -t * 20]), k: 1, tip: -t * 3 };
+        o.off = [0, Math.sin(t * Math.PI) * 9, 0];
+      });
+      B.jar = null;
+      o.off = [0, 0, 0];
+      yield* tell(
+        one([
+          "Out again! " + nm(o.mon) + " looks pleased with itself.",
+          "So close. The jar went one way, " + nm(o.mon) + " the other.",
+          nm(o.mon) + " found the gap.",
+        ]),
+      );
+      return false;
+    }
+    const S = mine(),
+      m = o.mon,
+      fresh = !S.got[m.k];
+    S.got[m.k] = 1;
+    m.from = { on: Date.now(), at: H.g.isle.id };
+    (S.team.length < TEAM ? S.team : S.box).push(m);
+    burst(add(at(o), [0, 16, 0]), [1, 0.9, 0.5], 24, { s: 14, v: 30, r: 1.4, l: 1.1 });
+    SOUND.prize();
+    act(B.giants[0], "cheer", 5);
+    look([27, 6, 22], add(heart(o), [-3, 9, 0]), 42, { pace: 2.4 });
+    yield* tell("Got it! " + D[m.k].name + ", the " + D[m.k].title + ".", 0.8);
+    if (fresh) {
+      H.log("Caught a " + D[m.k].name + ", the " + D[m.k].title + ".");
+      H.wish(D[m.k].name + ", caught");
+      yield* tell(D[m.k].say, 1);
+    }
+    yield* tell(
+      S.team.includes(m)
+        ? nm(m) + " comes along with you."
+        : nm(m) + " moves in at home: your four are full. Your bag has them all.",
+    );
+    H.keep();
+    o.hid = true;
+    B.jar = null;
+    return true;
+  }
+
+  // ---- who goes out
+  function* whom(must) {
+    const L = B.team.map(m => {
+      const h = B.hp.get(m);
+      return {
+        t: nm(m),
+        n: D[m.k].t,
+        sub:
+          "Level " +
+          m.lv +
+          (h <= 0 ? ", resting" : m === B.me.mon ? ", out now" : ", " + Math.ceil((h / most(m)) * 100) + "%"),
+        off: h <= 0 || m === B.me.mon,
+      };
+    });
+    const i = yield* ask(must ? "Who goes next?" : "Who goes instead?", L, must ? "" : "Back");
+    return i;
+  }
+  function* goesIn(i) {
+    if (B.me.hp > 0) {
+      yield* tell("Come back, " + nm(B.me.mon) + "!", -0.3);
+      yield* over(0.3, t => (B.me.k = 1 - t));
+    }
+    B.me = side(B.team[i], false);
+    B.me.hp = B.me.sees = B.hp.get(B.team[i]);
+    B.used.add(B.team[i]);
+    usual();
+    yield* tell("Off you go, " + nm(B.me.mon) + "!", -0.4);
+    yield* arrives(B.me, "jar");
+  }
+  function* sends(must) {
+    const i = yield* whom(must);
+    if (i < 0) return false;
+    yield* goesIn(i);
+    return true;
+  }
+  // the same on the other side, where somebody else has chosen
+  function* theirs(i, who) {
+    if (B.foe.hp > 0) {
+      yield* tell(who + " takes back " + nm(B.foe.mon) + ".", -0.3);
+      yield* over(0.3, t => (B.foe.k = 1 - t));
+    }
+    B.foe = side(B.foes[i], true);
+    B.foe.hp = B.foe.sees = B.fhp.get(B.foes[i]);
+    usual();
+    yield* tell("Out comes " + nm(B.foe.mon) + "!", -0.3);
+    yield* arrives(B.foe, "jar");
+  }
+
+  // ---- all of a battle. o: {wild: a bug, or foe: one of BUGDATA.table with its team, like: the island}
+  function* fight(o) {
+    const S = mine();
+    const peer = o.foe && o.foe.peer;
+    B.wild = !!o.wild;
+    B.team = peer ? peer.mine : S.team.slice(0, TEAM);
+    B.dice = peer ? peer.dice : 0;
+    B.hp = new Map(B.team.map(m => [m, most(m)]));
+    B.used = new Set([B.team[0]]);
+    const L = o.wild ? [o.wild] : o.foe.team;
+    B.foes = L;
+    B.fhp = new Map(L.map(m => [m, most(m)]));
+    const them = o.foe ? o.foe.name || H.cap(H.name(o.foe.who)) : "";
+    B.me = side(B.team[0], false);
+    B.foe = side(L[0], true);
+    B.me.hid = B.foe.hid = true;
+    B.ui = false;
+    if (B.wild) {
+      look([20, 5, 10], [14, 9, -20], 26, { cut: true });
+      look([4, 7, 14], [15, 12, -22], 36, { pace: 1 });
+      B.foe.hid = false;
+      S.seen[o.wild.k] = 1;
+      yield* wait(0.5);
+      yield* tell("A " + nm(o.wild) + "! It hasn't seen you, large as you are.", 0.7);
+    } else {
+      const g = B.giants[0],
+        n = them,
+        f = [g.x, g.y + g.size * 0.82, g.z];
+      // (his face first, sharp; then the lens comes all the way down to the table)
+      look([-10, 20, 60], f, len(sub(f, [-10, 20, 60])), { cut: enter.busy, fov: 0.42, pace: 1.7 });
+      act(g, "wave", 2.4);
+      SOUND.talk(g, o.foe.say[0]);
+      yield* wait(0.4);
+      yield* tell(n + ": “" + o.foe.say[0] + "”", 1.1);
+      usual({ pace: 1.5 });
+      yield* wait(0.7);
+      yield* tell(n + " tips out " + nm(L[0]) + "!", -0.5);
+      yield* arrives(B.foe, "jar");
+    }
+    usual({ pace: 2 });
+    yield* tell("Go on, " + nm(B.me.mon) + "!", -0.5);
+    yield* arrives(B.me, "jar");
+    B.ui = true;
+    let tries = 0,
+      idx = 0,
+      turn = 0,
+      falln = 0;
+    for (;;) {
+      usual();
+      const me = B.me,
+        foe = B.foe;
+      let todo = null;
+      while (!todo) {
+        const main = [
+            { t: "Fight" },
+            {
+              t: "Bugs",
+              sub: B.team.filter(m => B.hp.get(m) > 0 || m === me.mon).length + " ready",
+              off: B.team.length < 2,
+            },
+            B.wild ? { t: "Jar", sub: foe.hp < foe.most * 0.4 ? "Good moment" : "" } : { t: "Look closer" },
+            { t: B.wild ? "Tiptoe off" : "Give up" },
+          ],
+          k = yield* ask("What will " + nm(me.mon) + " do?", main);
+        if (k === 0) {
+          const i = yield* ask(
+            "Which one?",
+            me.mon.m.map(m => ({
+              t: MV[m].name,
+              n: MV[m].t,
+              sub:
+                (MV[m].p
+                  ? odds(MV[m].t, D[foe.mon.k].t) > 1
+                    ? "Strong here. "
+                    : odds(MV[m].t, D[foe.mon.k].t) < 1
+                      ? "Weak here. "
+                      : ""
+                  : "") + MV[m].say,
+            })),
+            "Back",
+          );
+          if (i >= 0) todo = ["move", me.mon.m[i]];
+        } else if (k === 1) {
+          B.hp.set(me.mon, me.hp);
+          if (peer) {
+            const i = yield* whom(false);
+            if (i >= 0) todo = ["swap", i];
+          } else if (yield* sends(false)) todo = ["swap"];
+        } else if (k === 2) {
+          if (B.wild) todo = ["jar"];
+          else {
+            on(foe, { d: 28, turn: 0.35 });
+            yield* tell(nm(foe.mon) + ", the " + D[foe.mon.k].title + ". " + D[foe.mon.k].say, 1.4);
+            usual();
+          }
+        } else todo = ["go"];
+      }
+      // (somebody on another page chooses as well, and neither sees what before both have)
+      let fdo = null;
+      if (peer) {
+        peer.tell("do", turn, todo);
+        if (todo[0] !== "go") {
+          on(foe, { d: 40, pace: 1.6 });
+          fdo = yield* hears("do", turn++, peer, them);
+          if (!fdo || fdo[0] === "go") {
+            yield* tell(fdo ? them + " calls it a day." : them + " had to go.", 0.5);
+            return fdo ? "won" : "left";
+          }
+        }
+      }
+      if (todo[0] === "go") {
+        yield* tell(B.wild ? "You tiptoe off. The ground shakes a little." : "You call it a day. No hard feelings.");
+        return "left";
+      }
+      const quick = s => stat(s.mon, 3) * bent(s.st.quick) * (0.95 + 0.1 * roll());
+      if (peer) {
+        // who is taken back is taken back first
+        B.fhp.set(foe.mon, foe.hp);
+        for (const q of peer.first ? [0, 1] : [1, 0])
+          if (q === 0 && todo[0] === "swap") yield* goesIn(todo[1]);
+          else if (q === 1 && fdo[0] === "swap") yield* theirs(fdo[1], them);
+      }
+      const mv = todo[0] === "move" && todo[1],
+        fm = peer ? fdo[0] === "move" && fdo[1] : picks(foe, B.me);
+      if (todo[0] === "jar") {
+        tries++;
+        if (yield* jar()) {
+          yield* gains(true, foe.mon, 0.7);
+          return "caught";
+        }
+        if (tries > 1 && Math.random() < 0.14) {
+          yield* over(0.8, t => (foe.off = [t * 60, t * t * 70, -t * 60]));
+          foe.hid = true;
+          yield* tell(nm(foe.mon) + " has had enough of jars, and is off.");
+          return "gone";
+        }
+      }
+      // (the quicker first. The dice are thrown for the same one first on both pages)
+      const q1 = quick(!peer || peer.first ? B.me : B.foe),
+        q2 = quick(!peer || peer.first ? B.foe : B.me),
+        meFirst = !peer || peer.first ? q1 >= q2 : q1 < q2,
+        order = [
+          [B.me, B.foe, mv],
+          [B.foe, B.me, fm],
+        ].filter(q => q[2]);
+      if (!meFirst) order.reverse();
+      for (const [s, t, m] of order) if (s.hp > 0 && t.hp > 0) yield* runs(s, t, m);
+      B.hp.set(B.me.mon, B.me.hp);
+      B.fhp.set(B.foe.mon, B.foe.hp);
+      if (B.foe.hp <= 0) {
+        const was = B.foe;
+        yield* falls(was);
+        // (between two pages what is learnt has to wait: they would no longer be playing the same game)
+        if (B.me.hp > 0 && !peer) yield* gains(true, was.mon, 1);
+        B.hp.set(B.me.mon, B.me.hp);
+        if (peer) {
+          if (!L.some(m => B.fhp.get(m) > 0)) return "won";
+          const i = yield* hears("next", falln++, peer, them);
+          if (!i) return "left";
+          yield* theirs(i[0], them);
+        } else {
+          if (++idx >= L.length) return "won";
+          yield* tell(them + " has " + (L.length - idx) + " more. Out comes " + nm(L[idx]) + "!", -0.2);
+          usual();
+          B.foe = side(L[idx], true);
+          yield* arrives(B.foe, "jar");
+        }
+      }
+      if (B.me.hp <= 0) {
+        yield* falls(B.me);
+        if (!B.team.some(m => B.hp.get(m) > 0)) return "lost";
+        const i = yield* whom(true);
+        if (peer) peer.tell("next", falln++, [i]);
+        yield* goesIn(i);
+      }
+    }
+  }
+  // what the one on the other page has chosen. Null: gone, or it was given up waiting
+  function* hears(what, n, peer, them) {
+    const k = what + n;
+    if (!peer.box.has(k)) {
+      const r = yield* ask(them + " is thinking…", [], "Leave", {
+        until: () => (peer.box.has(k) || !peer.here() ? 0 : undefined),
+      });
+      if (r < 0) {
+        peer.tell("do", n, ["go"]);
+        return null;
+      }
+    }
+    return peer.box.get(k) || null;
+  }
+  function* table(foe) {
+    const S = mine(),
+      r = yield* fight({ foe }),
+      g = B.giants[0],
+      n = foe.name || H.cap(H.name(foe.who)),
+      mineG = B.giants[B.giants.length - 1];
+    B.ui = false;
+    if (r === "won") {
+      const first = !foe.peer && !S.won[foe.who];
+      if (!foe.peer) S.won[foe.who] = (S.won[foe.who] || 0) + 1;
+      SOUND.chime();
+      for (const q of B.giants) act(q, "cheer", 6);
+      // up to whoever is yours, looking down at it all
+      const f = [mineG.x, mineG.y + mineG.size * 0.8, mineG.z];
+      on(B.me, { d: 34, turn: 0.4, pace: 2 });
+      yield* wait(0.9);
+      look([14, 9, -40], f, len(sub(f, [14, 9, -40])), { pace: 1.3, fov: 0.52 });
+      yield* tell("You won, you and " + nm(B.me.mon) + "!", 1.2);
+      const e = [g.x, g.y + g.size * 0.82, g.z];
+      look([-10, 20, 60], e, len(sub(e, [-10, 20, 60])), { pace: 1.3, fov: 0.42 });
+      SOUND.talk(g, foe.say[1]);
+      yield* tell(n + ": “" + foe.say[1] + "”", 1.4);
+      if (first) {
+        H.log("Won at the bug table against " + H.name(foe.who) + ".");
+        H.wish("Won against " + H.name(foe.who));
+      }
+    } else if (r === "lost") {
+      act(g, "cheer", 4);
+      yield* tell("All of yours are resting. " + n + " won this one.", 0.8);
+      yield* tell("They'll be as good as new by the time you've sat down.", 0.6);
+    }
+    // (against somebody from another page it is all learnt at the end, by those who are really yours)
+    if (foe.peer && (r === "won" || r === "lost")) {
+      ties = null;
+      const lv = foe.team[0].lv;
+      for (const m of S.team.slice(0, TEAM)) {
+        const n = Math.round((14 + Math.min(lv, m.lv) * 9) * (r === "won" ? 1.6 : 0.9));
+        yield* tell(nm(m) + " learnt something from that. +" + n, -0.3);
+        yield* earns(m, n, null);
+      }
+      if (r === "won") H.log("Won a bug battle against " + foe.name + ".");
+    }
+    if (foe.peer) ties = null;
+    H.keep();
+  }
+  // the first three, side by side in the light, and which of them it is to be
+  function* first() {
+    B.ui = false;
+    const S = mine(),
+      L = BUGDATA.first.map((k, i) => {
+        const s = side(make(k, 5), true);
+        s.home = [(i - 1) * 21, 1.3, -4 + Math.abs(i - 1) * 4];
+        s.yaw = Math.atan2(-s.home[0] * 0.8, 40) - toward(s);
+        return s;
+      });
+    B.extra = L;
+    look([-30, 5, 44], [-10, 8, 0], 48, { cut: true });
+    look([0, 8, 56], [0, 11, -4], 58, { pace: 1 });
+    yield* tell("Three jars were left on the table, with a note: “Look after one of us.”", 1.2);
+    for (;;) {
+      const i = yield* ask(
+        "Which one goes with you?",
+        L.map(s => ({ t: nm(s.mon), n: D[s.mon.k].t, sub: D[s.mon.k].title })),
+      );
+      on(L[i], { d: 32, turn: L[i].yaw });
+      yield* tell(D[L[i].mon.k].say, 0.7);
+      if ((yield* ask("Is it to be " + nm(L[i].mon) + "?", [{ t: "Yes, this one" }], "Let me see them again")) === 0) {
+        const m = L[i].mon;
+        m.from = { on: Date.now(), at: "hearth" };
+        S.team.push(m);
+        S.got[m.k] = S.seen[m.k] = 1;
+        for (const q of L) S.seen[q.mon.k] = 1;
+        SOUND.prize();
+        burst(heart(L[i]), [1, 0.9, 0.5], 24, { s: 14, v: 28, r: 1.3, l: 1.1 });
+        yield* over(0.8, t => (L[i].off = [0, Math.abs(Math.sin(t * Math.PI * 2)) * 8, 0]));
+        L[i].off = [0, 0, 0];
+        H.log(nm(m) + " came along with you: your first bug.");
+        H.keep();
+        yield* tell(
+          "Take care of each other. There are more of them on every island, if you look near the ground.",
+          0.9,
+        );
+        return;
+      }
+      look([0, 8, 56], [0, 11, -4], 58);
+    }
+  }
+
+  // ---- in and out: the picture closes to a point, and opens on the other
+  const wipe = (shut, then) => {
+    const e = $("bugwipe");
+    e.classList.toggle("on", shut);
+    setTimeout(then, 430);
+  };
+  const enter = (kind, like, giants, co) => {
+    if (B || enter.busy) return;
+    enter.busy = true;
+    SOUND.pop();
+    wipe(true, () => {
+      const tod = A.st.tod;
+      B = {
+        kind,
+        set: { like: like || "", tod, snow: H.snowy(like) },
+        giants,
+        me: null,
+        foe: null,
+        extra: [],
+        bits: [],
+        shots: [],
+        shake: 0,
+        white: 0,
+        ui: false,
+        cam: null,
+        want: null,
+      };
+      usual({ cut: true });
+      B.co = co();
+      TABLETOP.set(A.R, kind, B.set);
+      document.body.classList.add("bugs");
+      $("bugs").hidden = false;
+      $("bugask").hidden = true;
+      $("bugsay").textContent = "";
+      B.co.next();
+      requestAnimationFrame(() => wipe(false, () => (enter.busy = false)));
+    });
+  };
+  const leave = () => {
+    B.co = null;
+    enter.busy = true;
+    wipe(true, () => {
+      const then = B.then;
+      B = null;
+      TABLETOP.drop(A.R);
+      document.body.classList.remove("bugs");
+      $("bugs").hidden = true;
+      A.cv.focus();
+      wipe(false, () => {
+        enter.busy = false;
+        if (then) then();
+      });
+    });
+  };
+  const begin = then =>
+    enter("table", "", crowd(Object.keys(H.words.names).find(n => n !== H.S.me)), function* () {
+      yield* first();
+      B.then = then;
+    });
+  const meet = w => {
+    if (!mine().team.length) return begin(() => meet(w));
+    const me = giant(H.S.me, -0.17, 176, 58, (A.being(H.S.me).size * 12.4) | 0);
+    enter("patch", w.like, [me], function* () {
+      yield* fight({ wild: make(w.k, w.lv) });
+      wild = wild.filter(q => q !== w);
+    });
+  };
+  // ---- somebody who is over, with bugs of their own. {id, box: what they have chosen, first: who throws the dice first}
+  let ties = null, // the one that is played with
+    asking = null, // whom I have asked, and what they say
+    asked = null; // who has asked me
+  const KEYS = Object.keys(MV),
+    carry = L => L.slice(0, TEAM).map(m => ({ k: m.k, lv: m.lv, m: m.m.slice(0, 4) })),
+    // a team out of somebody else's page: all of it as it should be, or none
+    sound = L =>
+      Array.isArray(L) &&
+      L.length > 0 &&
+      L.length <= TEAM &&
+      L.every(
+        m =>
+          m &&
+          Object.hasOwn(D, m.k) &&
+          Number.isInteger(m.lv) &&
+          m.lv > 0 &&
+          m.lv <= 40 &&
+          Array.isArray(m.m) &&
+          m.m.length > 0 &&
+          m.m.length <= 4 &&
+          m.m.every(v => KEYS.includes(v)),
+      )
+        ? carry(L)
+        : null,
+    // everybody at the one level, that of whoever has come less far: it is the choosing that counts
+    level = (a, b) => {
+      const lv = Math.min(...[a, b].map(L => Math.max(...L.map(m => m.lv))));
+      return [a, b].map(L => L.map(m => ({ ...m, lv, xp: 0 })));
+    };
+  const meets = (id, team, dice, first) => {
+    const [mineL, L] = level(carry(mine().team), team);
+    // (what I call them, on my page only)
+    mineL.forEach((m, i) => mine().team[i].name && (m.name = mine().team[i].name));
+    ties = {
+      id,
+      first,
+      dice: dice || 1,
+      mine: mineL,
+      box: new Map(),
+      here: () => H.people().some(p => p.id === id),
+      tell: (a, n, w) => H.tell(id, { t: "bug", a, n, w }),
+    };
+    const p = H.people().find(p => p.id === id) || { as: "bear", name: "A friend" };
+    return {
+      who: A.kindOf(p.as) ? p.as : "bear",
+      name: p.name,
+      team: L,
+      peer: ties,
+      say: ["Mine have been looking forward to this.", "Good game. Again?"],
+    };
+  };
+  const heard = (id, m) => {
+    const no = why => H.tell(id, { t: "bug", a: "no", why }),
+      p = H.people().find(p => p.id === id);
+    if (!p || !m || typeof m !== "object") return;
+    if (m.a === "ask") {
+      const team = sound(m.team);
+      if (!team) return;
+      if (B || enter.busy || H.busy() || CARDTABLE.on || !mine().team.length)
+        return no(mine().team.length ? "busy" : "none");
+      asked = { id, team, name: p.name, till: T + 40 };
+      SOUND.chime();
+      H.toast("Their bugs against yours, at the round table.", p.name + " wants to play");
+    } else if (m.a === "yes" && asking && asking.id === id) {
+      const team = sound(m.team);
+      if (team && Number.isInteger(m.dice)) asking.said = { team, dice: m.dice >>> 0 };
+    } else if (m.a === "no") {
+      if (asking && asking.id === id)
+        asking.said = { no: m.why === "none" ? "none" : m.why === "late" ? "late" : "busy" };
+      if (asked && asked.id === id) asked = null;
+    } else if (
+      (m.a === "do" || m.a === "next") &&
+      ties &&
+      ties.id === id &&
+      Number.isInteger(m.n) &&
+      m.n >= 0 &&
+      m.n < 999 &&
+      Array.isArray(m.w)
+    ) {
+      const [a, b] = m.w,
+        at = v => Number.isInteger(v) && v >= 0 && v < TEAM,
+        ok = m.a === "next" ? at(a) : a === "go" || (a === "move" && KEYS.includes(b)) || (a === "swap" && at(b));
+      if (ok && !ties.box.has(m.a + m.n)) ties.box.set(m.a + m.n, [a, b]);
+    }
+  };
+  // yes, let's
+  const accept = () => {
+    const q = asked;
+    asked = null;
+    if (!q || B || enter.busy) return;
+    const dice = 1 + Math.floor(Math.random() * 4e9);
+    H.tell(q.id, { t: "bug", a: "yes", team: carry(mine().team), dice });
+    const foe = meets(q.id, q.team, dice, false);
+    enter("table", "", crowd(foe.who), () => table(foe));
+  };
+  // whoever is over stands with the others, and is asked first
+  function* asks(p) {
+    asking = { id: p.id, said: null };
+    H.tell(p.id, { t: "bug", a: "ask", team: carry(mine().team) });
+    yield* ask("Asking " + p.name + "…", [], "Never mind", {
+      until: () => (asking.said || !H.people().some(q => q.id === p.id) ? 0 : undefined),
+    });
+    const r = asking.said;
+    asking = null;
+    if (!r || r.no) {
+      if (!r) H.tell(p.id, { t: "bug", a: "no" });
+      yield* tell(
+        r && r.no === "none"
+          ? p.name + " has no bugs yet."
+          : r && r.no === "late"
+            ? p.name + " didn't answer."
+            : r
+              ? p.name + " is in the middle of something."
+              : "Another time, then.",
+        0.5,
+      );
+      return null;
+    }
+    return meets(p.id, r.team, r.dice, true);
+  }
+  // who is up for it: one after another, and nobody before the one before has been beaten
+  const rivals = () => {
+    const S = mine();
+    return BUGDATA.table
+      .filter(f => f.who !== H.S.me && A.kindOf(f.who))
+      .map((f, i, L) => {
+        const n = S.won[f.who] || 0;
+        return {
+          f,
+          n,
+          open: !i || !!S.won[L[i - 1].who] || !!n,
+          after: i ? L[i - 1].who : "",
+          lv: Math.min(40, Math.max(...f.team.map(t => t[1])) + n * 2),
+        };
+      });
+  };
+  const set2 = f =>
+    Object.assign({}, f, { team: f.team.map(([k, lv]) => make(k, Math.min(40, lv + (mine().won[f.who] || 0) * 2))) });
+  // everybody leans over the table, and the lens goes to whoever is thought of
+  function* chooses() {
+    const P = H.people().slice(0, 3),
+      L = [...P.map(p => ({ p, f: { who: p.as }, open: true, n: 0 })), ...rivals()],
+      face = i => {
+        const g = B.giants[i],
+          p = [g.x, g.y + g.size * 0.8, g.z],
+          e = [g.x * 0.1, 9, 56];
+        look(e, add(p, [0, -10, 0]), len(sub(p, e)), { fov: 0.62, pace: 3.4 });
+      };
+    look([0, 5, 74], [0, 30, -100], 60, { cut: true, fov: 0.7 });
+    face(0);
+    yield* wait(0.5);
+    const last = Math.max(0, L.filter(q => q.open).length - 1);
+    const i = yield* ask(
+      "Who will you play?",
+      L.map(q => ({
+        t: q.p ? q.p.name : H.cap(H.name(q.f.who)),
+        sub: q.p
+          ? "Here with you"
+          : q.open
+            ? "Level " + q.lv + (q.n ? ", won " + q.n : "")
+            : "After " + H.name(q.after),
+        off: !q.open,
+      })),
+      "Not now",
+      { on: face, first: P.length ? 0 : last },
+    );
+    if (i < 0) return;
+    const who = L[i].f.who,
+      g = B.giants.splice(i, 1)[0];
+    B.giants.unshift(g);
+    SOUND.talk(g, "Me?");
+    act(g, "cheer", 1.4);
+    yield* wait(0.9);
+    // (he comes round to the far side, where one sits who plays)
+    const x = g.x,
+      z = g.z,
+      to = [Math.sin(-0.17) * 218 + 20, -Math.cos(-0.17) * 218],
+      M = B.giants.slice(1).filter(o => Math.hypot(o.x - to[0], o.z - to[1]) < 70);
+    yield* over(0.6, t => {
+      g.x = x + (to[0] - x) * ease(t);
+      g.z = z + (to[1] - z) * ease(t);
+      for (const o of M) o.x += (o.x < to[0] ? -1 : 1) * dt * 110;
+    });
+    if (L[i].p) {
+      const foe = yield* asks(L[i].p);
+      if (foe) yield* table(foe);
+    } else yield* table(set2(BUGDATA.table.find(f => f.who === who)));
+  }
+  const choose = () => {
+    if (!mine().team.length) return begin(choose);
+    const L = [
+        ...H.people()
+          .slice(0, 3)
+          .map(p => ({ f: { who: A.kindOf(p.as) ? p.as : "bear" } })),
+        ...rivals(),
+      ],
+      big = n => (A.being(n).size * 12.4) | 0,
+      G = L.map((q, i) =>
+        giant(q.f.who, -0.86 + (1.72 * i) / Math.max(1, L.length - 1), 214, 62 + ((i * 5) % 3) * 8, big(q.f.who)),
+      );
+    enter("table", "", [...G, giant(H.S.me, Math.PI + 0.2, 216, 74, big(H.S.me))].filter(Boolean), chooses);
+  };
+  const against = foe => {
+    if (!mine().team.length) return begin(() => against(foe));
+    enter("table", "", crowd(foe.who), () => table(set2(foe)));
+  };
+
+  // ---- all there is to draw while it is on
+  const glass = (out, q) => {
+    const M = (y, s) => b3.mm(b3.trs(q.p, 0, q.k, 0, q.tip || 0), b3.trs([0, y, 0], 0, s)),
+      c = [0.62, 0.8, 0.9, 0.42],
+      w = [1, 1, 1, 1];
+    out.solid("tube", M(0, [11.5, 20, 11.5]), c, w, [2, 0.1, 2, 0.2]);
+    out.solid("dome", M(20, [11.5, 5.5, 11.5]), c, w, [2, 0.1, 2, 0.35]);
+    out.solid("ring", M(0.6, [11.6, 9, 11.6]), [0.7, 0.86, 0.95, 0.45], w, [2, 0, 2, 0.2]);
+    for (const [a, h, r] of [
+      [0.9, 12, 2.2],
+      [1.1, 7, 1.2],
+    ])
+      out.dot(add(q.p, [Math.cos(a) * 11.6, h, Math.sin(a) * 11.6]), r, [1, 1, 1], 0.55, { s: 0, add: 1, k: 2.4 });
+  };
+  const stage = (t, w, h) => {
+    if (!B) return null;
+    const P = TABLETOP.set(A.R, B.kind, B.set),
+      out = new B3FX.Out(),
+      mons = [],
+      c = B.cam,
+      wide = w / h;
+    for (const s of [...B.extra, B.foe, B.me]) if (s) drawn(s, mons);
+    for (const g of B.giants) {
+      const m = A.bodyOf(g);
+      m.soul = 0;
+      m.whole = 1;
+      m.ink = [0.1, 0.1, 0.12];
+      mons.push(m);
+    }
+    for (const b of B.bits) {
+      const q = 1 - b.t / b.l;
+      out.dot(
+        b.p,
+        b.r * (b.s === 4 ? 1.6 - q * 0.6 : Math.min(1, q * 2)),
+        b.c,
+        Math.min(1, q * 2) * (b.s === 4 ? 0.5 : 1),
+        Object.assign({ s: b.s, r: b.t * 4 + b.r * 9, add: b.add }, b.long ? { s: 9, dir: mul(b.v, 0.05) } : null),
+      );
+    }
+    for (const b of B.shots) out.dot(b.p, b.r, b.c, b.s === 4 ? 0.85 : 1, { s: b.s, r: b.turn || 0, add: b.add || 0 });
+    for (const s of [...B.extra, B.foe, B.me])
+      if (s && !s.hid && s.sleep)
+        for (let i = 0; i < 3; i++) {
+          const q = (t * 0.5 + i / 3) % 1;
+          out.dot(add(heart(s), [3 + q * 4, 5 + q * 9, 0]), 0.5 + q, [1, 1, 1], 1 - q, { s: 13 });
+        }
+    if (B.claws) {
+      const k = B.claws;
+      for (let i = -1; i < 2; i++)
+        out.dot(add(k.p, [i * 2.6, i, 3]), 6, mix(k.c, [1, 1, 1], 0.5), 1 - k.t / 0.3, {
+          s: 10,
+          r: -0.8 + k.t * 3,
+          add: 0.3,
+        });
+    }
+    if (B.ray) {
+      out.line(B.ray.a, B.ray.b, B.ray.w * 1.8, B.ray.c, 0.8, 1);
+      out.line(B.ray.a, B.ray.b, B.ray.w * 0.7, [1, 1, 0.92], 1, 1);
+    }
+    if (B.ring) {
+      out.dot(B.ring.p, B.ring.r * 1.1, B.ring.good ? [0.5, 1, 0.5] : [1, 1, 1], 0.95, { s: 6, lie: 1 });
+      out.dot(B.ring.p, 7, [1, 0.9, 0.4], 0.8, { s: 6, lie: 1 });
+    }
+    // dust in the light, close to the lens and far from it: soft rounds, all of it
+    for (let i = 0; i < 44; i++) {
+      const f = v => {
+          const x = Math.sin(i * 12.99 + v * 78.2) * 43758.5;
+          return x - Math.floor(x);
+        },
+        p = [
+          (f(1) - 0.5) * 150 + Math.sin(t * 0.2 + i) * 6,
+          3 + ((f(2) * 60 + t * (0.6 + f(4))) % 60),
+          (f(3) - 0.5) * 150 + 10,
+        ];
+      out.dot(p, 0.28 + f(5) * 0.3, P.env.night ? [1, 0.85, 0.5] : [1, 0.98, 0.86], 0.75, { s: 0, add: 0.8 });
+    }
+    if (B.jar) glass(out, B.jar);
+    // (for a picture higher than it is wide the lens is wider, so that both are in it)
+    const fov = wide < 1.25 ? 2 * Math.atan(Math.tan(c.fov / 2) * Math.min(2.1, 1.3 / wide) ** 0.95) : c.fov,
+      k = B.shake > 0 ? B.shake * B.shake * 1.1 : 0,
+      j = [Math.sin(t * 71) * k, Math.sin(t * 83 + 1) * k, 0];
+    // (never below what they stand on)
+    const from = wide < 0.8 ? add(c.to, mul(sub(c.eye, c.to), 1.22)) : c.eye.slice();
+    from[1] = Math.max(3.4, from[1]);
+    const env = P.env,
+      lamps = (B.lamp ? [B.lamp] : []).concat(P.lamps);
+    return {
+      cam: {
+        eye: add(add(from, j), [Math.sin(t * 0.5) * 0.35, Math.sin(t * 0.37) * 0.22, 0]),
+        to: add(c.to, j),
+        fov,
+        focus: c.at,
+        up: wide < 1.25 ? 0.3 : B.ui || B.asking ? 0.2 : 0.1,
+      },
+      env,
+      // (snow on all of a patch; round the table, and not on it)
+      snow: B.set.snow ? (B.kind === "table" ? [0, 0, 160, 1] : [1e4, 1e4, 0, 1]) : null,
+      steps: 90,
+      lamps,
+      at: [0, 0, 0],
+      world: [{ m: P.m, sky: P.sky }],
+      mons,
+      fx: { p: Float32Array.from(out.p), n: out.n, solids: out.solids },
+      post: { bloom: 0.75, vig: 0, dof: 0, sat: 1.1, fade: [1, 1, 0.94, clamp(B.white)] },
+      lens: { at: c.at * (wide < 0.8 ? 1.22 : 1), wide: 0.03, most: 0.034, deep: Math.max(7, c.at * 0.32) },
+    };
+  };
+
+  // ---- the ones that are about: a few near you, wherever you are
+  const about = d => {
+    const st = A.st,
+      m = st.me,
+      i = H.g.isle;
+    for (const w of wild) {
+      w.t += d;
+      const b = w.b;
+      if (w.go > 0) {
+        w.go -= d;
+        const s = Math.min(1, d / 0.45);
+        b.x += w.dx * s;
+        b.z += w.dz * s;
+        w.hop = Math.sin(clamp(w.go / 0.45) * Math.PI) * 1.6;
+        b.amp = 1;
+        b.ph += d * 16;
+      } else {
+        w.hop = 0;
+        b.amp = Math.max(0, b.amp - d * 5);
+        if ((w.next -= d) < 0) {
+          w.next = rnd(0.8, 4);
+          const a = rnd(0, TAU),
+            l = rnd(1.5, 4),
+            x = b.x + Math.sin(a) * l,
+            z = b.z + Math.cos(a) * l;
+          if (Math.hypot(x - w.x, z - w.z) < 9 && H.dry(x, z) && !A.blocked(b, x, z)) {
+            w.dx = x - b.x;
+            w.dz = z - b.z;
+            w.go = 0.45;
+            b.yaw = b.want = a;
+          }
+        }
+      }
+      b.y = A.high(b.x, b.z) + w.hop;
+      if (HD_MONS[w.k].gait.plan === "flyer") b.ph += d * 14;
+    }
+    wild = wild.filter(w => w.like === (i && i.id) && Math.hypot(w.b.x - m.x, w.b.z - m.z) < 150);
+    if ((wildT -= d) > 0) return;
+    wildT = 1.2;
+    const G = i && BUGDATA.wild[i.id];
+    if (!G || wild.length >= 5 || H.busy()) return;
+    const L = Object.keys(D).filter(k => D[k].where.includes(i.id) && (!D[k].hours || D[k].hours.includes(st.tod)));
+    let r = Math.random() * L.reduce((a, k) => a + D[k].often, 0),
+      k = L.find(k => (r -= D[k].often) <= 0) || L[0];
+    if (!k) return;
+    for (let n = 0; n < 12; n++) {
+      const a = rnd(0, TAU),
+        d = rnd(24, 95),
+        x = m.x + Math.sin(a) * d,
+        z = m.z + Math.cos(a) * d,
+        b = A.being(k, x, z, A.kindOf(k).hi * D[k].big * 0.42);
+      if (!H.dry(x, z) || A.blocked(b, x, z) || wild.some(w => Math.hypot(w.x - x, w.z - z) < 22)) continue;
+      b.y = A.high(x, z);
+      b.yaw = b.want = rnd(0, TAU);
+      wild.push({ k, b, x, z, t: 0, next: 1, go: 0, hop: 0, lv: Math.round(rnd(...G)), like: i.id });
+      return;
+    }
+  };
+  // ---- the first of yours comes along on foot, or on the wing
+  let pal = null;
+  const along = d => {
+    const S = H.S.bugs,
+      m = A.st.me,
+      k = S && S.team[0] && S.alone !== 1 && S.team[0].k;
+    if (!k || H.busy()) {
+      pal = null;
+      return;
+    }
+    const flies = HD_MONS[k].gait.plan === "flyer";
+    if (!pal || pal.k !== k || Math.hypot(pal.b.x - m.x, pal.b.z - m.z) > 70) {
+      const b = A.being(k, m.x - Math.sin(m.yaw) * 6, m.z - Math.cos(m.yaw) * 6, A.kindOf(k).hi * D[k].big * 0.4);
+      if (pal && pal.k !== k) [b.x, b.z] = [pal.b.x, pal.b.z];
+      b.y = A.high(b.x, b.z);
+      b.yaw = b.want = m.yaw;
+      pal = { k, b, hop: 0, v: 0, idle: 0, glad: 0 };
+    }
+    const b = pal.b,
+      side = 5.2 + b.size * 0.4,
+      to = [m.x - Math.sin(m.yaw) * side + Math.cos(m.yaw) * 2.6, m.z - Math.cos(m.yaw) * side - Math.sin(m.yaw) * 2.6],
+      dx = to[0] - b.x,
+      dz = to[1] - b.z,
+      l = Math.hypot(dx, dz),
+      far = Math.hypot(m.x - b.x, m.z - b.z);
+    // (it lets you get ahead a little, and then hurries)
+    const go = pal.v > 0.5 ? l > 1.2 : far > side + 3.5;
+    pal.v += ((go ? Math.min(46, 7 + l * 3.4) : 0) - pal.v) * (1 - Math.exp(-d * 8));
+    if (pal.v > 0.4 && l > 0.05) {
+      const s = Math.min(l, pal.v * d);
+      b.x += (dx / l) * s;
+      b.z += (dz / l) * s;
+      b.want = Math.atan2(dx, dz);
+      pal.idle = 0;
+    } else {
+      pal.idle += d;
+      // left alone it looks at you, and sometimes about
+      if (pal.idle > 0.8)
+        b.want = Math.atan2(m.x - b.x, m.z - b.z) + (Math.sin(T * 0.7) > 0.6 ? Math.sin(T * 1.9) * 1.1 : 0);
+    }
+    b.yaw += A.turn(b.want - b.yaw) * (1 - Math.exp(-d * 9));
+    b.amp += (Math.min(1, pal.v / 9) - b.amp) * Math.min(1, d * 9);
+    b.ph += d * (flies ? 14 : 5 + pal.v * 0.9);
+    // glad when you are, and now and then for no reason
+    if (m.act === "cheer" || m.act === "wave") pal.glad = Math.max(pal.glad, 0.2);
+    else if (pal.idle > 4 && Math.random() < d * 0.12) pal.glad = 0.9;
+    pal.glad = Math.max(0, pal.glad - d);
+    pal.hop = pal.glad > 0 ? Math.abs(Math.sin(T * 9)) * 1.5 : pal.hop * Math.exp(-d * 9);
+    const g = Math.max(A.high(b.x, b.z), H.sea);
+    b.y += (g + pal.hop - b.y) * (1 - Math.exp(-d * 16));
+  };
+  const near = () => {
+    const m = A.st.me;
+    return wild
+      .filter(w => Math.hypot(w.b.x - m.x, w.b.z - m.z) < 12)
+      .sort((a, b) => Math.hypot(a.b.x - m.x, a.b.z - m.z) - Math.hypot(b.b.x - m.x, b.b.z - m.z))[0];
+  };
+
+  return {
+    start: h => {
+      H = h;
+      A = h.api;
+      document.body.append(el("div", "", ""), el("div", "", ""));
+      const [q, w] = [...document.body.children].slice(-2);
+      w.id = "bugwipe";
+      q.id = "bugs";
+      q.hidden = true;
+      q.innerHTML =
+        '<div id="bugfoe" class="bugc"></div><div id="bugme" class="bugc"></div><div id="bugbox"><p id="bugsay" role="status"></p><div id="bugask" hidden></div></div>';
+      q.addEventListener("pointerdown", () => B && (B.hurry = true));
+      A.cv.addEventListener("pointerdown", () => B && (B.hurry = true));
+    },
+    get on() {
+      return !!B;
+    },
+    get state() {
+      return B;
+    },
+    get wild() {
+      return wild;
+    },
+    meet,
+    against,
+    begin,
+    choose,
+    make,
+    stage,
+    tick: d => {
+      T += d;
+      dt = d;
+      if (!B) {
+        if (H) {
+          about(d);
+          along(d);
+          if (asked && T > asked.till) {
+            H.tell(asked.id, { t: "bug", a: "no", why: "late" });
+            asked = null;
+          }
+        }
+        return;
+      }
+      rolls(Math.min(d, 0.1));
+
+      B.shake = Math.max(0, B.shake - d * 2.4);
+      B.white = Math.max(0, B.white - d * 1.8);
+      if (B.claws && (B.claws.t += d) > 0.3) B.claws = null;
+      for (const b of B.bits) {
+        b.t += d;
+        b.v[1] -= b.g * d;
+        b.p = add(b.p, mul(b.v, d));
+      }
+      B.bits = B.bits.filter(b => b.t < b.l);
+      for (const s of [...B.extra, B.me, B.foe])
+        if (s) {
+          s.flash = Math.max(0, s.flash - d * 3.2);
+          s.sees += (s.hp - s.sees) * (1 - Math.exp(-d * 5));
+          if (Math.abs(s.hp - s.sees) < 0.3) s.sees = s.hp;
+          s.b.ph += d * (HD_MONS[s.mon.k].gait.plan === "flyer" ? 14 : len(s.off) > 0.5 ? 14 : 0);
+          s.b.amp += ((len(s.off) > 0.5 ? 1 : 0) - s.b.amp) * Math.min(1, d * 10);
+        }
+      for (const g of B.giants) {
+        if (g.act) g.actK = clamp(g.actK + (T < g.till ? d : -d) * 3);
+        if (g.act && T >= g.till && g.actK <= 0) g.act = "";
+        // (they shift about, and lean to see)
+        g.yaw = Math.atan2(-g.x, -g.z) + Math.sin(T * 0.4 + g.mood) * 0.1;
+      }
+      $("bugs").classList.toggle("ui", B.ui);
+      if (B.ui && B.me && B.foe) {
+        card(B.me);
+        card(B.foe);
+      }
+      if (B.co && B.co.next().done) leave();
+    },
+    // the ones about, in the picture of the island
+    scene: (s, out) => {
+      if (pal) {
+        const m = A.bodyOf(pal.b);
+        m.soul = 0;
+        s.mons.push(m);
+      }
+      for (const w of wild) {
+        const m = A.bodyOf(w.b);
+        m.soul = 0;
+        s.mons.push(m);
+        const q = (T * 0.7 + w.x) % 1.6;
+        if (q < 0.7)
+          out.dot(
+            [w.b.x, w.b.y + w.b.size + 2.2 + q * 1.6, w.b.z],
+            0.75 * Math.sin((q / 0.7) * Math.PI),
+            [1, 0.95, 0.6],
+            1,
+            { s: 2, add: 0.3 },
+          );
+      }
+    },
+    heard,
+    // somebody waits for an answer: it goes before anything else there is to do
+    asked: () => (asked ? ["Play " + asked.name, accept] : null),
+    offer: () => {
+      const w = near();
+      return w ? [mine().team.length ? "Catch the " + D[w.k].name : "A bug! Look closer", () => meet(w)] : null;
+    },
+    // the keys, and a pad's: across the buttons, and the one that is lit
+    key: e => {
+      if (!B) return false;
+      const L = [...$("bugask").querySelectorAll("button:not(:disabled)")],
+        i = L.indexOf(document.activeElement),
+        k = e.code,
+        back = L.find(b => b.classList.contains("back"));
+      B.hurry = true;
+      if (B.asking && L.length) {
+        if (/^(Arrow|Key[WASD]$|Digit[1-4]$)/.test(k)) {
+          const pad = { Digit1: "ArrowUp", Digit2: "ArrowDown", Digit3: "ArrowDown" }[k];
+          if (/^Digit/.test(k) && !document.body.classList.contains("padded")) {
+            const b = $("bugask").querySelectorAll("button")[+k[5] - 1];
+            if (b && !b.disabled) b.click();
+          } else {
+            const b = L[Math.max(0, i)].getBoundingClientRect(),
+              g = pad || k,
+              [x, y] = /Up|KeyW/.test(g)
+                ? [0, -1]
+                : /Down|KeyS/.test(g)
+                  ? [0, 1]
+                  : /Left|KeyA/.test(g) || k === "Digit4"
+                    ? [-1, 0]
+                    : [1, 0],
+              far = L.map(q => {
+                const r = q.getBoundingClientRect(),
+                  u = r.x + r.width / 2 - b.x - b.width / 2,
+                  v = r.y + r.height / 2 - b.y - b.height / 2,
+                  a = u * x + v * y;
+                return [a > 4 ? a + 3 * Math.abs(u * y + v * x) : 1e9, q];
+              }).sort((a, b) => a[0] - b[0])[0];
+            if (far[0] < 1e9) far[1].focus();
+          }
+        } else if (/^(KeyE|Enter|Space)$/.test(k) && !e.repeat) L[Math.max(0, i)].click();
+        else if (/^(Escape|Backspace|KeyF|KeyC)$/.test(k) && back) back.click();
+      }
+      e.preventDefault();
+      return true;
+    },
+    // what the bag shows of them (bag.js)
+    book: { bugs: D, moves: MV, natures: NT, TEAM, mine, stat, most, next, nm, nature },
+  };
+})();

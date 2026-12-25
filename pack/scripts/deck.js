@@ -32,6 +32,9 @@ const DECK = (() => {
         [wa - 3, -(aft - 14), 2.4],
         [wa - 5.4, -(aft - 14.7), 2.4],
         [-wa + 3, -(aft - 14), 2.6],
+        // (the crack behind the crates and the shrouds: in is easy, out isn't)
+        ...(masts === 1 ? [1, -1].map(q => [q * 8.6, -(y0 + long * 0.483), 2.6]) : []),
+
         ...(masts === 1 ? [0.44] : [0.36, 0.54]).flatMap(f =>
           [1, -1].map(q => [q * (wide(-(y0 + long * f)) - 4), -(y0 + long * f), 2.7]),
         ),
@@ -53,9 +56,31 @@ const DECK = (() => {
       for (const [u, v, r] of things) if (f > LOW + 2 === -v > aft && Math.hypot(x - u, z - v) < r) return null;
       return f;
     };
+    // a step of s that way ends in something round: the same step round it instead, by the side one leans to, or the other if that is shut (w.side keeps to it for a moment)
+
+    const round = (x, z, y, a, s, w) => {
+      const X = x + Math.sin(a) * s,
+        Z = z + Math.cos(a) * s;
+      for (const [u, v, r] of things) {
+        if (HIGH - 2 < y !== -v > aft || Math.hypot(X - u, Z - v) >= r) continue;
+        const e = Math.atan2(x - u, z - v),
+          lean = w.side && w.till > 0 ? w.side : Math.sin(a - e) >= 0 ? 1 : -1;
+        for (const q of [lean, -lean]) {
+          const b = e + (q * Math.max(Math.abs(Math.sin(a - e)), 0.75) * s) / r,
+            p = [u + Math.sin(b) * (r + 0.02), v + Math.cos(b) * (r + 0.02)],
+            f = free(...p, y);
+          if (f === null) continue;
+          w.side = q;
+          w.till = 0.5;
+          return [...p, f];
+        }
+      }
+      return null;
+    };
     const top = my[my.length - 1];
     return {
       free,
+      round,
       wheel: [0, -(aft + long * 0.085) - 4.6],
       mast: [0, -top],
       nest: { x: 0, z: -top + 2.1, y: tall - 8.4 },
@@ -249,14 +274,18 @@ const DECK = (() => {
         v = reach * m.K.rate * (1 + 0.35 * m.run) * l * 1.15,
         a = Math.atan2(dx, dz) - o.yaw,
         s = v * dt;
-      for (const k of [0, 0.35, -0.35, 0.75, -0.75, 1.15, -1.15]) {
-        const x = at.x + Math.sin(a + k) * s,
-          z = at.z + Math.cos(a + k) * s,
-          f = P.free(x, z, at.y);
-        if (f === null) continue;
-        Object.assign(at, { x, z, y: f });
-        break;
-      }
+      at.till = (at.till || 0) - dt;
+      const by = P.round(at.x, at.z, at.y, a, s, at);
+      if (by) Object.assign(at, { x: by[0], z: by[1], y: by[2] });
+      else
+        for (const k of [0, 0.35, -0.35, 0.75, -0.75, 1.15, -1.15]) {
+          const x = at.x + Math.sin(a + k) * s,
+            z = at.z + Math.cos(a + k) * s,
+            f = P.free(x, z, at.y);
+          if (f === null) continue;
+          Object.assign(at, { x, z, y: f });
+          break;
+        }
       m.ph += ((v * dt) / reach) * TAU;
     }
     if (H.g.line) at.yaw = o.yaw + at.cast;

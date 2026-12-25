@@ -38,7 +38,7 @@ const WEATHER = (() => {
   };
   const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
   // in midwinter: a few flakes always, and many when it would have rained
-  const flakes = out => {
+  const flakes = (out, e) => {
     const m = A.st.me,
       n = Math.round((matchMedia("(pointer:coarse)").matches ? 90 : 190) * (0.35 + 0.65 * wet)),
       R = 56;
@@ -50,6 +50,7 @@ const WEATHER = (() => {
         x = m.x + (hash(i * 3.1 + l * 7.7) - 0.5) * 2 * R + Math.sin(T * 0.8 + i) * 2.2,
         z = m.z + (hash(i * 5.3 + l * 3.3) - 0.5) * 2 * R + Math.cos(T * 0.6 + i * 1.7) * 2.2,
         y = Math.max(H.isles.h(x, z), H.isles.SEA) + (1 - f) * 50;
+      if (Math.hypot(x - e[0], y - e[1], z - e[2]) < 9) continue;
       out.dot([x, y, z], 0.26 + hash(i + 40) * 0.2, [1, 1, 1], Math.min(1, f * 6) * 0.92, { s: 0, add: 0 });
     }
   };
@@ -57,7 +58,7 @@ const WEATHER = (() => {
     const m = A.st.me,
       tod = H.g.tod;
     const snow = WINTER.on();
-    if (snow) flakes(out);
+    if (snow) flakes(out, s.cam.eye);
     if (wet > 0.01) {
       const E = s.env,
         dim = tod === "night" ? 0.6 : 1,
@@ -93,6 +94,8 @@ const WEATHER = (() => {
           z = c[2] + (hash(i * 5.3 + l * 3.3) - 0.5) * 2 * R,
           y0 = Math.max(H.isles.h(x, z), H.isles.SEA),
           y = y0 + (1 - f) * 58;
+        // (one right before the lens would be a beam across the whole picture)
+        if (Math.hypot(x - (1 - f) * 7 - e[0], z - e[2]) < 15) continue;
         out.dot([x - (1 - f) * 7, y, z], 0.11, [0.78, 0.86, 0.95], 0.55, { dir: [1, -5.2, 0], s: 1 });
         // where the last one fell
         if (i % 3 === 0 && f < 0.3) {

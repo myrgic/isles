@@ -35,7 +35,7 @@ const SHELLS = (() => {
             e = H.isles.out(i, x, z),
             u = (x - i.x) * i.dx + (z - i.z) * i.dz,
             v = Math.abs((x - i.x) * i.dz - (z - i.z) * i.dx);
-          if (e < 0.84 || e > 0.95 || (u > 0 && v < 7)) continue;
+          if (e < 0.84 || e > 0.95 || H.isles.h(x, z) < H.isles.SEA || (u > 0 && v < 7)) continue;
           L.push({ id: n * EACH + k, x, z, y: H.isles.h(x, z), yaw: w(3) * TAU, k: 0.62 + w(4) * 0.3 });
           break;
         }
@@ -51,7 +51,7 @@ const SHELLS = (() => {
     T += dt;
     wash();
     const m = A.st.me;
-    if (H.g.aboard || WYRM.up || m.up > 3) return;
+    if (H.g.aboard || WYRM.up || SWIM.on || m.up > 3) return;
     for (const s of left())
       if (Math.hypot(s.x - m.x, s.z - m.z) < 3.6 + m.size * 0.06) {
         H.S.beach.got.push(s.id);

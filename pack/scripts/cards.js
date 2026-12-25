@@ -1,5 +1,6 @@
 // Cards on the isles: a table of blackjack on Hearth Isle, for shells, alone or with friends over (together.js). The Duke deals, or whoever is about when he isn't. Nobody can go broke: who has no shells left is lent some.
 // The rules: two packs, shuffled for every round; the dealer draws to 17 and stands on it; twenty-one with the first two cards pays three for two; double on the first two; no splitting. The host's page holds the table, and what a visitor sees of it never has the dealer's covered card in it.
+// What is seen of it, the cards and the shells and whoever sits there, is cardtable.js: this file only knows how things stand.
 // CARDS.Table is the game alone, without a page (tests/isles-cards.js). For a script: CARDS.act(what, n), CARDS.view. Author: Cog.
 "use strict";
 const CARDS = (() => {
@@ -205,7 +206,7 @@ const CARDS = (() => {
         else this.settle();
         return true;
       }
-      const more = this.seats.length > 1;
+      const more = this.seats.filter(s => !s.npc).length > 1; // (one alone with the friends who live here has all the time there is)
       if (this.phase === "bets" && more && this.t > 15 && this.seats.some(s => s.bet)) {
         this.ready(true);
         return true;
@@ -228,7 +229,16 @@ const CARDS = (() => {
         dealer: this.dealer.map((c, i) => (i === 1 && !open ? "?" : c)),
         seats: this.seats
           .filter(s => !s.gone)
-          .map(s => ({ id: s.id, name: s.name, bet: s.bet, hand: s.hand.slice(), state: s.state, net: s.net })),
+          .map(s => ({
+            id: s.id,
+            name: s.name,
+            as: s.as,
+            npc: s.npc ? 1 : 0,
+            bet: s.bet,
+            hand: s.hand.slice(),
+            state: s.state,
+            net: s.net,
+          })),
       };
     }
   }
@@ -280,6 +290,8 @@ const CARDS = (() => {
       seats.push({
         id: s.id,
         name: H.clean(s.name, 16) || "A friend",
+        as: s.id === me() ? H.me() : H.has(s.as) ? s.as : "bear",
+        npc: s.npc === 1 ? 1 : 0,
         bet: s.bet,
         hand: s.hand,
         state: s.state,
@@ -296,10 +308,16 @@ const CARDS = (() => {
       seats,
     };
   };
+  const said = c => (c === "?" ? "a covered card" : (RANK[rank(c)] || rank(c)) + " of " + SUIT[suit(c)]);
   const mine = () => (V && V.seats.find(s => s.id === me())) || null;
   // what a round came to goes into one's own purse, once
   const show = v => {
     V = v;
+    // (a table where everybody had got up counts its rounds from the start again)
+    if (v.round < paid) {
+      paid = 0;
+      wordAt = "";
+    }
     const s = mine(),
       W = H.words.cards;
     if (v.word && wordAt !== v.round + v.word) {
@@ -332,7 +350,23 @@ const CARDS = (() => {
       S().shells = n;
       H.keep();
     }
-    redraw();
+    const e = document.getElementById("cardsay"),
+      n = s && s.hand.length ? count(s.hand).n : 0;
+    if (e)
+      e.textContent = [
+        v.dealer.length ? "The dealer shows " + v.dealer.map(said).join(", ") + "." : "",
+        n ? "You have " + s.hand.map(said).join(", ") + ": " + n + "." : "",
+        v.turn === me() ? "Your turn." : "",
+        v.phase === "done" && s && s.bet
+          ? s.net > 0
+            ? "You won " + s.net + "."
+            : s.net < 0
+              ? "You lost " + -s.net + "."
+              : "Evens."
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
   };
   const share = () => {
     const v = T.view(dealer ? dealer.name : "duke");
@@ -341,8 +375,18 @@ const CARDS = (() => {
   };
   const host = (i, a, n, name) => {
     if (!T) T = new Table();
-    if (a === "sit") T.sit(i, name);
-    else if (a === "up") T.up(i);
+    if (a === "sit") {
+      // (a friend who lives here makes room for one who has come over)
+      const s = T.seat(i);
+      if (s && s.npc) T.up(i);
+      else if (!s && T.seats.filter(q => !q.gone).length >= 4) {
+        const q = T.seats.find(q => q.npc && !q.gone);
+        if (q) T.up(q.id);
+      }
+      T.sit(i, name);
+      const q = T.seat(i);
+      if (q) q.as = i === me() ? H.me() : H.over(i) || "bear";
+    } else if (a === "up") T.up(i);
     else if (a === "bet") T.bet(i, n);
     else if (a === "hit") T.hit(i);
     else if (a === "stand") T.stand(i);
@@ -372,7 +416,8 @@ const CARDS = (() => {
       T = V = null;
       paid = 0;
       wordAt = line = "";
-      redraw();
+      // (whoever sat at it as a visit began or ended would be left looking at no table, without a button)
+      CARDTABLE.up();
     };
   // ---- who deals: he comes over, and stays while anybody sits there
   let dealer = null;
@@ -382,10 +427,17 @@ const CARDS = (() => {
       dealer = null;
       return;
     }
-    if (T.tick(dt)) share();
-    if (T.phase === "done" && T.seats.every(s => s.gone)) {
-      T.clear();
+    if (!people()) {
+      // (nobody left to play with: the others get up as well)
+      T = null;
+      dealer = null;
       return;
+    }
+    // what has happened is seen to happen before anything more does
+    if (!CARDTABLE.busy) {
+      const was = T.phase + T.round;
+      if (T.tick(dt) || plays() || company()) share();
+      if (was !== T.phase + T.round) T.t = 0;
     }
     const was = dealer && dealer.name;
     if (!dealer || !H.here(dealer)) dealer = H.fetch();
@@ -394,143 +446,46 @@ const CARDS = (() => {
       if (was !== dealer.name) share();
     }
   };
-  // ---- the page
-  const said = c => (c === "?" ? "a covered card" : (RANK[rank(c)] || rank(c)) + " of " + SUIT[suit(c)]);
-  // (drawn anew, it keeps the keyboard where the buttons are)
-  const redraw = () => {
-    if (!H || !H.showing("cards")) return;
-    const p = document.getElementById("page"),
-      had = p.contains(document.activeElement);
-    H.show("cards");
-    if (had) {
-      const b = p.querySelector(".row button:not(:disabled)");
-      if (b) b.focus();
-    }
+  // ---- the friends in the other chairs. They sit down when somebody does, make room for whoever comes over, and each plays as they are: stop: what they stand on (nobody waits for them, and they wait for the cards to land)
+  const WAYS = {
+      rince: { stop: 18, stake: [10, 10, 4], slow: 0.5, double: 1 },
+      vroku: { stop: 17, stake: [4, 10], slow: 1, double: 1 },
+      slowbrow: { stop: 15, stake: [2, 2, 4], slow: 2.2 },
+      bobobson: { stop: 16, stake: [10, 2], slow: 0.7 },
+      furry: { stop: 17, stake: [4, 4, 10], slow: 0.6, double: 1 },
+      duke: { stop: 17, stake: [4], slow: 1.4 },
+      wingnut: { stop: 17, stake: [2, 4], slow: 1.1, double: 1 },
+      cog: { stop: 17, stake: [4], slow: 0.8, double: 1 },
+    },
+    CHAIRS = 3,
+    any1 = L => L[any(L.length)];
+  const people = () => T.seats.filter(s => !s.npc && !s.gone).length;
+  const company = () => {
+    if (!people()) return;
+    const here = T.seats.filter(s => !s.gone);
+    if (here.length >= CHAIRS || (T.phase !== "bets" && T.phase !== "done")) return;
+    const id = [3, 2, 1, 0].find(i => i !== me() && !T.seat(i) && !(N.on() && H.over(i))),
+      who = H.company().find(n => !(dealer && dealer.name === n) && !here.some(s => s.as === n));
+    if (id === undefined || !who) return;
+    T.sit(id, H.cap(H.name(who)));
+    Object.assign(T.seat(id), { npc: 1, as: who });
+    return true;
   };
-  const page = p => {
-    const el = H.el,
-      b = (t, f, off) => {
-        const e = el("button", "", t);
-        e.onclick = f;
-        e.disabled = !!off;
-        return e;
-      },
-      hand = (L, n) => {
-        const e = el(
-          "div",
-          "hand",
-          ...L.map(c => {
-            const q = el(
-              "span",
-              "card" + (c === "?" ? " back" : /[♥♦]/.test(c) ? " red" : ""),
-              ...(c === "?" ? [] : [el("b", "", rank(c)), suit(c)]),
-            );
-            return q;
-          }),
-        );
-        e.setAttribute("role", "img");
-        e.setAttribute("aria-label", L.length ? L.map(said).join(", ") + (n ? ". " + n : "") : "No cards yet");
-        return e;
-      };
-    const s = mine();
-    if (!V || !s) {
-      p.append(el("p", "dim", N.visiting() ? "Asking for a chair…" : "Pulling up a chair…"));
-      return;
+  const plays = () => {
+    const s = T.at;
+    if (T.phase === "bets" && T.t > 0.3 && T.seats.some(q => !q.npc && q.bet)) {
+      const q = T.seats.find(q => q.npc && !q.bet);
+      if (q) return T.bet(q.id, any1((WAYS[q.as] || WAYS.duke).stake));
     }
-    const n = shells(),
-      sum = L => {
-        const q = count(L.filter(c => c !== "?"));
-        return L.length ? (q.soft && q.n < 21 ? "soft " : "") + q.n : "";
-      },
-      name = H.cap(H.name(V.by));
-    const end = { blackjack: "Twenty-one!", bust: "Bust", stand: "Stands", out: "Next round" },
-      how = q =>
-        V.phase === "done" && q.bet
-          ? q.net > 0
-            ? "Won " + q.net
-            : q.net < 0
-              ? "Lost " + -q.net
-              : "Evens"
-          : V.turn === q.id
-            ? q.id === me()
-              ? "Your turn"
-              : "Thinking"
-            : q.state
-              ? end[q.state]
-              : q.bet
-                ? "In"
-                : "Choosing";
-    const row = (who, L, note, k) => {
-      const t = sum(L),
-        e = el(
-          "div",
-          "player" + (k || ""),
-          el("div", "", el("b", "", who), el("span", "dim", [t, note].filter(Boolean).join(" · "))),
-          hand(L, t),
-        );
-      return e;
-    };
-    p.append(
-      row(name + ", dealing", V.dealer, V.phase === "dealer" ? "Draws to 17" : ""),
-      el("p", "banter", line ? "“" + line + "”" : ""),
-      ...V.seats.map(q =>
-        row(
-          q.id === me() ? "You" : q.name,
-          q.hand,
-          (q.bet ? q.bet + " shells · " : "") + how(q),
-          V.turn === q.id ? " now" : "",
-        ),
-      ),
-    );
-    const say = el("p", "purse", "You have " + n + " shell" + (n === 1 ? "" : "s") + ".");
-    let acts = [];
-    if (V.phase === "play" && V.turn === me())
-      acts = [
-        b("Hit", () => act("hit")),
-        b("Stand", () => act("stand")),
-        ...(s.hand.length === 2 ? [b("Double", () => act("double"), s.bet * 2 > n)] : []),
-      ];
-    else if (V.phase === "done" || (V.phase === "bets" && !s.bet))
-      acts = STAKES.map(k => b("Bet " + k, () => act("bet", k), k > n));
-    else
-      acts = [
-        el(
-          "span",
-          "dim",
-          V.phase === "dealer"
-            ? name + " draws…"
-            : V.phase === "bets"
-              ? "Waiting for the others…"
-              : s.state === "out"
-                ? "You're in from the next round."
-                : "Waiting for the others…",
-        ),
-      ];
-    p.append(el("div", "row", ...acts), say);
-    if (n >= SWAP + STAKES[0] && H.gifts() && (V.phase === "done" || V.phase === "bets"))
-      p.append(
-        el(
-          "div",
-          "row",
-          b("Swap " + SWAP + " shells for something to put out", () => {
-            const t = H.gift();
-            if (!t) return;
-            S().shells = shells() - SWAP;
-            line = H.pick(H.words.cards.swap);
-            H.log("Swapped " + SWAP + " shells at the card table for: " + t.name.toLowerCase() + ".");
-            H.toast("It's under Create.", "Yours now: " + t.name.toLowerCase());
-            H.keep();
-            redraw();
-          }),
-        ),
-      );
-    const live = el(
-      "p",
-      "hear",
-      [line, s.hand.length ? "You: " + sum(s.hand) + ", " + how(s) : ""].filter(Boolean).join(" "),
-    );
-    live.setAttribute("role", "status");
-    p.append(live);
+    if (!s || !s.npc) return;
+    const w = WAYS[s.as] || WAYS.duke,
+      q = count(s.hand),
+      up = count([T.dealer[0]]).n;
+    if (T.t < 0.35 + w.slow * 0.45) return;
+    // (against a poor card of the dealer's one stops sooner, but for those who never do)
+    const stop = q.soft ? 18 : up >= 4 && up <= 6 && w.stop < 18 ? 13 : w.stop;
+    if (w.double && s.hand.length === 2 && (q.n === 11 || q.n === 10) && up < 10) return T.double(s.id);
+    return q.n < stop ? T.hit(s.id) : T.stand(s.id);
   };
   const start = h => {
     H = h;
@@ -538,13 +493,25 @@ const CARDS = (() => {
   };
   // sitting down and getting up again
   const sit = () => {
-      line = line || H.pick(H.words.cards.hello);
+      line = H.pick(H.words.cards.hello);
+      if (N.visiting()) V = null;
+      CARDTABLE.sit(H.cam());
       act("sit");
-      H.show("cards");
     },
     up = () => {
       if (V) act("up");
       if (!N.on() || N.visiting()) V = null;
+      CARDTABLE.up();
+    },
+    // forty shells for something to put out
+    swaps = () => (shells() >= SWAP + STAKES[0] && H.gifts() ? SWAP : 0),
+    swap = () => {
+      const t = swaps() && H.gift();
+      if (!t) return;
+      S().shells = shells() - SWAP;
+      H.log("Swapped " + SWAP + " shells at the card table for: " + t.name.toLowerCase() + ".");
+      H.toast("It's under Create.", "Yours now: " + t.name.toLowerCase());
+      H.keep();
     };
   return {
     // so many more in the purse
@@ -557,7 +524,12 @@ const CARDS = (() => {
     STAKES,
     start,
     tick,
-    page,
+    me,
+    swaps,
+    swap,
+    get line() {
+      return line;
+    },
     sit,
     up,
     act,
