@@ -1,0 +1,724 @@
+// The insides of the three houses. The furniture is always there, built into the land; whoever walks in at a door has the roof taken off for them and the walls on the near side cut down to the knee (S.cut, src/b3dgl.js), so nothing is swapped and nothing loads. To the friends who live here a house is one solid thing, but for whoever has seen that somebody is in and comes to sit with them (inn).
+// HOUSES is the one table of where they stand: land.js builds from it, isles.js puts the houses there. In a room everything is said in its own measure: a across, b toward the door, from the middle. isles.js calls start, tick, scene, offer; area.js asks hollow. Author: wingnut.
+"use strict";
+const INDOORS = (() => {
+  const TAU = Math.PI * 2;
+  // [name of the model, which island, x, z, size, yaw; of its drawing: width, depth, the door's middle and half its width, how high the eaves are]
+  let LIST = null;
+  const HOUSES = I => {
+    if (LIST) return LIST;
+    const loose = I.L.find(i => i.id === "loose"),
+      [lx, lz] = I.from(loose, [-9, 20]);
+    LIST = [
+      { key: "home", name: "timber4", x: -28, z: -28, size: 0.56, yaw: 0.7, W: 64, D: 50, door: 24, half: 7 },
+      { key: "cottage", name: "little5", x: 27, z: -24, size: 0.48, yaw: -0.8, W: 80, D: 54, door: 56, half: 7 },
+      {
+        key: "shop",
+        name: "little5",
+        x: lx,
+        z: lz,
+        size: 0.42,
+        yaw: loose.dock - 0.7,
+        W: 80,
+        D: 54,
+        door: 56,
+        half: 7,
+      },
+    ].map(h => {
+      const c = Math.cos(h.yaw),
+        s = Math.sin(h.yaw),
+        u = (h.W / 2) * h.size,
+        v = (-h.D / 2) * h.size;
+      h.cx = h.x + c * u + s * v;
+      h.cz = h.z - s * u + c * v;
+      h.at = (a, b) => [h.cx + c * a + s * b, h.cz - s * a + c * b];
+      h.to = (x, z) => [c * (x - h.cx) - s * (z - h.cz), s * (x - h.cx) + c * (z - h.cz)];
+      // the inner face of the walls, and the outer edge of the eaves
+      h.iw = (h.W / 2 - 2) * h.size - 1.1;
+      h.id = (h.D / 2) * h.size - 1.1;
+      h.ow = (h.W / 2 + 7) * h.size;
+      h.od = (h.D / 2 + 9) * h.size;
+      h.da = (h.door - h.W / 2) * h.size;
+      h.dw = h.half * h.size;
+      h.E = 25 * h.size;
+      let top = I.h(h.x, h.z) + 0.55;
+      for (let a = -1; a <= 1; a += 0.25)
+        for (let b = -1; b <= 1; b += 0.25) top = Math.max(top, I.h(...h.at(a * h.iw, b * h.id)) + 0.12);
+      h.y = top;
+      h.do = [];
+      h.lamps = [];
+      return h;
+    });
+    return LIST;
+  };
+  const within = (h, x, z, by = 0) => {
+    const [a, b] = h.to(x, z);
+    return Math.abs(a) < h.iw + by && Math.abs(b) < h.id + by;
+  };
+
+  // ---- what stands in them, built once with the land
+  const LOOK = {
+    home: {
+      wall: 0xe9dcc0,
+      low: 0x4a5a78,
+      floor: 0xa8774a,
+      rug: 0x2f6fb4,
+      rug2: 0xcfe8ff,
+      bed: 0x2b2f3a,
+      quilt: 0x4fa8e8,
+    },
+    cottage: {
+      wall: 0xf0dfb8,
+      low: 0x7a9a6a,
+      floor: 0xb98a58,
+      rug: 0xc8503c,
+      rug2: 0xf6d9a0,
+      bed: 0x8a5a36,
+      quilt: 0xe08a3a,
+    },
+    shop: {
+      wall: 0xd8cdb4,
+      low: 0x3e7a78,
+      floor: 0x8e7452,
+      rug: 0x3e7a78,
+      rug2: 0xe8c86a,
+      bed: 0x7a5a34,
+      quilt: 0x4aa89a,
+    },
+  };
+  const build = (M, I) => {
+    const H = b3.hex,
+      mix = b3.mix;
+    for (const h of HOUSES(I)) {
+      const L = LOOK[h.key],
+        { iw, id, y, E, da, dw } = h;
+      h.do.length = h.lamps.length = 0;
+      // whatever had grown where the house stands goes (its corners are drawn together: the pieces keep their numbers)
+      for (let k = 0; k < M.v.length; k += 33) {
+        if (M.v[k + 9] > 2.5 && M.v[k + 9] < 4.5) continue;
+        const x = (M.v[k] + M.v[k + 11] + M.v[k + 22]) / 3,
+          z = (M.v[k + 2] + M.v[k + 13] + M.v[k + 24]) / 3;
+        if (M.v[k + 9] > 5.5 && M.v[k + 9] < 6.5) continue;
+        if (within(h, x, z, 1))
+          for (let j = 0; j < 3; j++) for (let a = 0; a < 3; a++) M.v[k + j * 11 + a] = a === 1 ? -40 : 0;
+      }
+      M.stands = M.stands.filter(q => !within(h, q[0], q[1], 1));
+      const kept = M.stands.length;
+      const box = (a, b, up, w, t, d, col, kind = 0, num = 0, turn = 0, cap) => {
+          const [x, z] = h.at(a, b);
+          M.box(x, y + up, z, w, t, d, col, kind, num, h.yaw + turn, cap);
+        },
+        lathe = (x, z, R, col, o) => M.lathe(x, z, R, o.seg || 8, col, o),
+        ball = (a, b, up, rx, ry, col, o) => {
+          const [x, z] = h.at(a, b);
+          M.ball(x, y + up, z, rx, ry, rx, col, o);
+        },
+        solid = (a, b, r) => solids.push([...h.at(a, b), r]),
+        lamp = (a, b, up, c, k, far = 34) => {
+          const [x, z] = h.at(a, b);
+          h.lamps.push([[x, y + up, z], far, c, k]);
+        },
+        thing = (a, b, r, say, fn, o = {}) => {
+          const [x, z] = h.at(a, b);
+          h.do.push(Object.assign({ x, z, r, say, fn, y }, o));
+        },
+        solids = [];
+      // the floor in boards, and the four walls: planks below, plaster over them, a rail between
+      const n = 9;
+      for (let k = 0; k < n; k++) {
+        const w = (id * 2) / n;
+        box(
+          0,
+          -id + w * (k + 0.5),
+          -0.5,
+          iw * 2 + 0.6,
+          0.5,
+          w - 0.12,
+          mix(H(L.floor), k % 2 ? H(0x5a3a22) : H(0xf0d0a0), 0.08 + (k % 3) * 0.05),
+        );
+      }
+      box(0, 0, -0.7, iw * 2 + 0.8, 0.55, id * 2 + 0.8, mix(H(L.floor), [0, 0, 0], 0.55));
+      const wall = (a0, b0, a1, b1) => {
+        const l = Math.hypot(a1 - a0, b1 - b0),
+          a = (a0 + a1) / 2,
+          b = (b0 + b1) / 2,
+          side = Math.abs(a1 - a0) < 0.01,
+          put = (o, t, up, high, col) =>
+            side
+              ? box(a + Math.sign(a) * o, b, up, t, high, l, col)
+              : box(a, b + Math.sign(b) * o, up, l, high, t, col);
+        put(0.5, 0.9, -0.6, 2.5, mix(H(L.low), [0, 0, 0], 0.35));
+        put(0.45, 0.7, 1.9, E * 0.34 - 1.9, H(L.low));
+        put(0.4, 0.9, E * 0.34, 0.5, mix(H(L.low), [1, 1, 1], 0.35));
+        put(0.5, 0.6, E * 0.34 + 0.5, E * 0.66 - 1.1, H(L.wall));
+        put(0.4, 0.9, E - 0.6, 0.6, H(0x6a4528));
+      };
+      wall(-iw, -id, iw, -id);
+      wall(-iw, -id, -iw, id);
+      wall(iw, -id, iw, id);
+      wall(-iw, id, da - dw, id);
+      wall(da + dw, id, iw, id);
+      // a mat at the door, a rug, windows with the light in them
+      box(da, id - 2.1, 0, dw * 1.5, 0.16, 2.6, H(0x8a6a3c));
+      box(0, 0.6, 0, iw * 0.95, 0.12, id * 0.85, H(L.rug));
+      box(0, 0.6, 0.06, iw * 0.95 - 1.2, 0.12, id * 0.85 - 1.2, H(L.rug2));
+      box(0, 0.6, 0.12, iw * 0.95 - 2, 0.12, id * 0.85 - 2, H(L.rug));
+      for (const s of [-1, 1]) {
+        box(s * (iw - 0.02), 0, E * 0.42, 0.3, E * 0.36, 5.4, H(0x6a4528));
+        for (const q of [-1.2, 1.2]) box(s * (iw - 0.14), q, E * 0.42 + 0.5, 0.3, E * 0.36 - 1, 2.0, H(0x8fc4dc), 0);
+        // (curtains, drawn back)
+        for (const q of [-3, 3]) box(s * (iw - 0.35), q, E * 0.36, 0.5, E * 0.46, 1.1, H(L.quilt));
+      }
+      const bed = (a, b, col, turn = 0) => {
+        const d = 11.5,
+          w = 6.4,
+          c = Math.cos(turn),
+          s = Math.sin(turn),
+          P = (u, v) => [a + c * u + s * v, b - s * u + c * v],
+          put = (u, v, up, x, t, z, k) => box(...P(u, v), up, x, t, z, k, 0, 0, turn);
+        put(0, 0, 0, w, 1.5, d, H(L.bed));
+        put(0, 0, 1.5, w - 0.5, 0.75, d - 0.5, H(0xf4efe4));
+        put(0, 2, 2.2, w - 0.1, 0.35, d * 0.62, col);
+        put(0, -1.4, 2.3, w, 0.4, 1.5, mix(col, [1, 1, 1], 0.55));
+        put(0, -d / 2 + 1.6, 2.2, w - 1.8, 0.8, 2.3, H(0xffffff));
+        put(0, -d / 2 - 0.2, 0, w + 0.5, 4.8, 0.7, mix(H(L.bed), [0, 0, 0], 0.15));
+        for (const v of [-3.6, 0, 3.6]) solid(...P(0, v), 2.5);
+        return P;
+      };
+      const cushion = (a, b, col) => {
+        ball(a, b, 0.45, 1.9, 0.6, col, { seg: 10, rows: 5 });
+        thing(a, b, 4.6, "Sit down", "sit", { seat: h.at(a, b) });
+      };
+      const shelf = (a, b, turn, w = 7) => {
+        const c = Math.cos(turn),
+          s = Math.sin(turn);
+        box(a, b, 0, w, 9, 1.8, H(0x7a5030), 0, 0, turn);
+        const COL = [0xc8503c, 0x3c78b4, 0xe8c04a, 0x5a9a5a, 0x8a5aa8, 0xe8e0d0];
+        for (let r = 0; r < 3; r++) {
+          const up = 1 + r * 2.7;
+          box(a + s * 0.75, b + c * 0.75, up, w - 0.8, 2.2, 0.7, H(0x3a2416), 0, 0, turn);
+          for (let k = 0; k < 9; k++) {
+            const u = -w / 2 + 0.9 + (k * (w - 1.8)) / 8,
+              t = 1.3 + ((k * 7 + r * 5) % 4) * 0.2;
+            if ((k + r * 3) % 7 === 5) continue;
+            box(a + c * u + s * 1.0, b - s * u + c * 1.0, up, 0.55, t, 0.6, H(COL[(k * 5 + r * 2) % 6]), 0, 0, turn);
+          }
+        }
+        solid(a - c * w * 0.28, b + s * w * 0.28, 1.6);
+        solid(a + c * w * 0.28, b - s * w * 0.28, 1.6);
+        thing(a + s * 2.5, b + c * 2.5, 5, "Read a book", "read");
+      };
+      const stove = (a, b) => {
+        box(a, b, 0, 4.6, 4.6, 3.6, H(0x34343c));
+        box(a, b, 4.6, 5, 0.4, 4, H(0x4a4a54));
+        box(a, b + 1.75, 1.0, 2.9, 2.1, 0.3, H(0xffa040), 1);
+        for (const q of [-0.8, 0, 0.8]) box(a + q, b + 1.95, 0.9, 0.25, 2.3, 0.25, H(0x26262c));
+        const [x, z] = h.at(a, b - 0.9);
+        lathe(
+          x,
+          z,
+          [
+            [0.75, y + 5],
+            [0.75, y + E + 1],
+          ],
+          H(0x3a3a42),
+          { seg: 8 },
+        );
+        ball(a + 1, b + 0.6, 5.7, 1, 0.8, H(0xc84a3a));
+        box(a + 1, b + 0.6, 6.4, 0.4, 0.4, 0.4, H(0x26262c));
+        solid(a, b, 2.5);
+        lamp(a, b + 4, 3.4, [1.35, 0.62, 0.22], 1.0, 26);
+        thing(a, b + 3, 5.4, "Put the kettle on", "kettle", { spout: [...h.at(a + 1, b + 0.6), y + 7] });
+      };
+      const table = (a, b, r = 3.4) => {
+        const [x, z] = h.at(a, b);
+        lathe(
+          x,
+          z,
+          [
+            [1.2, y],
+            [0.7, y + 0.5],
+            [0.7, y + 2],
+          ],
+          H(0x6a4528),
+          { seg: 8 },
+        );
+        lathe(
+          x,
+          z,
+          [
+            [r, y + 2],
+            [r, y + 2.5],
+          ],
+          H(0xb07a48),
+          { seg: 14, cap: true },
+        );
+        solid(a, b, r - 0.7);
+        // a mug, and something on a plate
+        lathe(
+          ...h.at(a + 1.3, b + 0.6),
+          [
+            [0.42, y + 2.5],
+            [0.46, y + 3.3],
+          ],
+          H(0xf0e8dc),
+          { seg: 8, cap: true },
+        );
+        lathe(
+          ...h.at(a - 1, b - 0.6),
+          [
+            [1, y + 2.5],
+            [1.1, y + 2.62],
+          ],
+          H(0xe8f0f4),
+          { seg: 10, cap: true },
+        );
+        ball(a - 1, b - 0.6, 2.85, 0.6, 0.35, H(0xc88a48), { seg: 7, rows: 4 });
+      };
+      const plant = (a, b, k = 1) => {
+        lathe(
+          ...h.at(a, b),
+          [
+            [0.9 * k, y],
+            [1.25 * k, y + 2 * k],
+          ],
+          H(0xb8603c),
+          { seg: 8, cap: true },
+        );
+        for (let q = 0; q < 7; q++)
+          ball(
+            a + Math.cos(q * 2.4) * (0.4 + q * 0.12),
+            b + Math.sin(q * 2.4) * (0.4 + q * 0.12),
+            2.7 * k + (q % 3) * 0.7,
+            0.85 * k,
+            0.85 * k,
+            mix(H(0x3f8a48), H(0x7cc060), (q % 4) / 4),
+            { seg: 6, rows: 4, flat: true },
+          );
+        solid(a, b, 1.1);
+      };
+      const lantern = (a, b, up, c = [1.3, 0.92, 0.55], k = 1) => {
+        ball(a, b, up, 0.8, 0.9, H(0xffe0a0), { seg: 8, rows: 6, kind: 1 });
+        box(a, b, up + 0.8, 0.9, 0.35, 0.9, H(0x4a3020));
+        lamp(a, b, up, c, k);
+      };
+      // a picture on the back wall
+      const picture = (a, w, t, up, cols) => {
+        box(a, -id + 0.35, up, w, t, 0.4, H(0x4a3020));
+        const q = cols.length,
+          r = cols[0].length;
+        for (let j = 0; j < q; j++)
+          for (let k = 0; k < r; k++)
+            box(
+              a - w / 2 + 0.4 + ((w - 0.8) * (k + 0.5)) / r,
+              -id + 0.58,
+              up + 0.4 + ((t - 0.8) * (q - 1 - j)) / q,
+              (w - 0.8) / r,
+              (t - 0.8) / q,
+              0.1,
+              H(cols[j][k]),
+            );
+      };
+      const N = 0x15171c,
+        B = 0x4fa8e8,
+        W = 0xf0f4f8;
+      if (h.key === "home") {
+        bed(-iw + 4, -id + 6.6, H(L.quilt));
+        thing(-iw + 7.5, -id + 6, 6.5, "Lie down", "bed", { seat: h.at(-iw + 4, -id + 6.9), turn: h.yaw + Math.PI });
+        // the swirl, in a frame
+        picture(-1.5, 6.6, 5.4, E * 0.44, [
+          [N, B, B, B, N, N],
+          [B, N, N, N, B, N],
+          [B, N, W, N, B, N],
+          [B, N, B, B, B, N],
+          [N, B, N, N, N, B],
+        ]);
+        stove(6, -id + 2.6);
+        shelf(iw - 1.3, -id + 5.2, -Math.PI / 2, 7);
+        table(1.5, 1);
+        cushion(-3.4, 1.4, H(0x2f6fb4));
+        cushion(6.4, 1.8, H(0xe8e8f0));
+        plant(iw - 2, id - 2.4, 1.1);
+        // hooks by the door, with a hoodie on one
+        box(-iw + 0.6, id - 3.4, E * 0.6, 0.4, 0.4, 4.5, H(0x4a3020));
+        box(-iw + 1.1, id - 3.6, E * 0.25, 0.9, E * 0.36, 2.6, H(0xe8e8ee));
+        box(-iw + 1.3, id - 3.6, E * 0.25 + 1, 0.8, E * 0.36 - 1.6, 0.5, H(0x15171c));
+        lantern(-iw + 8.6, -id + 1.6, 6.2);
+        box(-iw + 8.6, -id + 1.6, 0, 2.2, 5, 2.2, H(0x7a5030));
+        solid(-iw + 8.6, -id + 1.6, 1.3);
+      } else if (h.key === "cottage") {
+        bed(-iw + 4, -id + 6.6, H(0xe08a3a));
+        bed(-iw + 11.6, -id + 6.6, H(0x7a4ac0));
+        thing(-iw + 7.8, -id + 12, 7, "Lie down", "bed", { seat: h.at(-iw + 4, -id + 6.9), turn: h.yaw + Math.PI });
+        stove(iw - 4, -id + 2.6);
+        // a dresser, with plates
+        box(iw - 10.5, -id + 1.6, 0, 6.4, 4.4, 2.6, H(0x9a6a40), 0, 0, 0, H(0xc89a64));
+        for (let k = 0; k < 4; k++) {
+          const [x, z] = h.at(iw - 12.9 + k * 1.6, -id + 1.4);
+          lathe(
+            x,
+            z,
+            [
+              [0.45, y + 4.4],
+              [0.5, y + 5.2 + (k % 2) * 0.4],
+            ],
+            H([0xf0e8dc, 0x5a9ac8, 0xe8b04a, 0xc8503c][k]),
+            { seg: 8, cap: true },
+          );
+        }
+        solid(iw - 12, -id + 1.6, 1.8);
+        solid(iw - 9, -id + 1.6, 1.8);
+        table(iw - 8.5, 2.2, 3.7);
+        cushion(iw - 13.8, 2.4, H(0xc8503c));
+        cushion(iw - 8.6, 7.3, H(0xf0c04a));
+        cushion(iw - 3, 2.2, H(0x5a9a5a));
+        shelf(-iw + 1.3, id - 4.6, Math.PI / 2, 6);
+        plant(-iw + 9, id - 2, 1);
+        picture(-iw + 15.8, 3.8, 4.4, E * 0.46, [
+          [0x8fd0f0, 0x8fd0f0, 0xffe08a],
+          [0x8fd0f0, 0xf0f0f0, 0x8fd0f0],
+          [0x2f8ac0, 0x7a4a2a, 0x2f8ac0],
+          [0x2f8ac0, 0x2f8ac0, 0x2f8ac0],
+        ]);
+        lantern(iw - 10.5, -id + 1.5, 7.2);
+        box(iw - 10.5, -id + 1.5, 4.8, 0.5, 1.9, 0.5, H(0x4a3020));
+      } else {
+        // the bench along the back, and what is on it
+        box(2.5, -id + 2.2, 0, 14, 4.6, 3.8, H(0x7a5a34), 0, 0, 0, H(0xb88a54));
+        for (const a of [-3, 0.5, 4, 7.5]) solid(a, -id + 2.2, 2.4);
+        const GEAR = (a, b, up, r, col) => {
+          for (let q = 0; q < 8; q++)
+            box(a + Math.cos((q / 8) * TAU) * r, b, up + Math.sin((q / 8) * TAU) * r - 0.3, 0.7, 0.7, 0.5, col);
+          for (let q = 0; q < 10; q++)
+            box(
+              a + Math.cos((q / 10) * TAU) * r * 0.7,
+              b,
+              up + Math.sin((q / 10) * TAU) * r * 0.7 - 0.35,
+              r * 0.55,
+              0.75,
+              0.4,
+              mix(col, [1, 1, 1], 0.12),
+            );
+        };
+        GEAR(-3.4, -id + 0.7, E * 0.7, 1.7, H(0xc89038));
+        GEAR(-0.2, -id + 0.7, E * 0.62, 1.1, H(0x9a9aa6));
+        GEAR(2.6, -id + 0.7, E * 0.74, 1.4, H(0xb86a3a));
+        // tools, each on its nail
+        for (let k = 0; k < 5; k++) {
+          box(5 + k * 1.5, -id + 0.5, E * 0.56, 0.4, 2.4 + (k % 2) * 0.6, 0.3, H(0x8a5a34));
+          box(5 + k * 1.5, -id + 0.5, E * 0.56 + 2.2, 1, 0.8, 0.35, H(k % 2 ? 0x9a9aa6 : 0xc8503c));
+        }
+        // jars of what may still come in useful
+        for (let k = 0; k < 4; k++)
+          lathe(
+            ...h.at(5.4 + k * 1.3, -id + 1.6),
+            [
+              [0.45, y + 4.6],
+              [0.5, y + 5.8],
+            ],
+            H([0xe8c04a, 0x6ac0b0, 0xc86a4a, 0x9aa0c8][k]),
+            { seg: 8, cap: true },
+          );
+        thing(-0.4, -id + 5, 5.6, "Wind up the cod", "wind", { cod: [...h.at(-0.4, -id + 2.4), y + 6] });
+        lantern(-iw + 2.6, -id + 2, 6.4, [1.3, 0.95, 0.5], 1);
+        box(-iw + 2.6, -id + 2, 0, 2.2, 5.2, 2.2, H(0x5a5a64));
+        solid(-iw + 2.6, -id + 2, 1.3);
+        bed(-iw + 6.6, 3.6, H(L.quilt), Math.PI / 2);
+        thing(-iw + 7, 0, 5.4, "Lie down", "bed", { seat: h.at(-iw + 6.9, 3.6), turn: h.yaw - Math.PI / 2 });
+        stove(iw - 3, -1.8);
+        cushion(2.4, 0.6, H(0xe8a83a));
+        // a coil that hums
+        const [cx, cz] = h.at(iw - 2.6, 5.6);
+        lathe(
+          cx,
+          cz,
+          [
+            [1.6, y],
+            [1.6, y + 1],
+            [0.8, y + 1.2],
+            [0.8, y + 5],
+          ],
+          H(0xb86a3a),
+          { seg: 10, cap: true },
+        );
+        ball(iw - 2.6, 5.6, 5.8, 1.2, 1.1, H(0xb8c0cc), { seg: 10, rows: 6 });
+        solid(iw - 2.6, 5.6, 1.6);
+        h.coil = [cx, y + 5.8, cz];
+      }
+      M.stands.length = kept;
+      M.stands.push(...solids);
+    }
+  };
+
+  // ---- being in one
+  let H = null,
+    A = null,
+    at = null, // the house I am in, or at the door of
+    k = 0, // how far its roof is off
+    inside = false,
+    T = 0,
+    kettle = 0,
+    spout = null,
+    wound = 0,
+    cod = null,
+    rest = null;
+  const start = h => {
+    H = h;
+    A = h.api;
+    HOUSES(H.isles);
+  };
+  // may somebody go from b to (x, z), as far as this house has a say in it? undefined: it isn't one of ours
+  const hollow = (p, b, x, z) => {
+    const h = LIST && LIST.find(h => h.x === p.x && h.z === p.z && h.name === p.name);
+    if (!h) return undefined;
+    const r = b.r * 0.8,
+      stop = (x, z) => {
+        const [a, c] = h.to(x, z);
+        if (Math.abs(a) > h.iw + 1.6 + r || Math.abs(c) > h.id + 1.6 + r) return 0;
+        if (Math.abs(a) < h.iw - r && Math.abs(c) < h.id - r) return 0;
+        if (c > 0 && Math.abs(a - h.da) < h.dw - 0.5) return 0;
+        // (how deep in the wall)
+        return Math.min(h.iw + 1.6 + r - Math.abs(a), h.id + 1.6 + r - Math.abs(c)) + 0.01;
+      },
+      n = stop(x, z);
+    return n > 0 && n >= stop(b.x, b.z);
+  };
+  // ---- company. A friend from the same island sees that I am in, comes round to the door, finds a cushion and stays a while
+  const inn = () => A.st.herd.filter(b => b.inn);
+  const seats = () =>
+    at.do.filter(
+      q =>
+        q.fn === "sit" &&
+        ![A.st.me, ...inn()].some(b => Math.hypot(b.x - q.x, b.z - q.z) < 4 || (b.cushion && b.cushion === q)),
+    );
+  const ask = () => {
+    const m = A.st.me,
+      L = A.st.herd.filter(
+        b =>
+          !b.guest && !b.inn && !b.fishing && b.act !== "sleep" && H.free(b) && Math.hypot(b.x - m.x, b.z - m.z) < 95,
+      ),
+      Q = seats();
+    if (!L.length || !Q.length) return false;
+    const h = at,
+      b = H.pick(L),
+      q = H.pick(Q);
+    b.inn = h;
+    b.cushion = q;
+    b.job = "in";
+    b.t = 50;
+    b.seat = undefined;
+    H.send(b, h.at(h.da, h.id + 6), () =>
+      H.send(b, h.at(h.da, h.id - 3.4), () => {
+        if (inside && at === h) H.say(b, H.pick(H.words.lines.knock));
+        H.send(b, q.seat, () => {
+          b.look = Math.atan2(h.cx - b.x, h.cz - b.z);
+          H.pose(b, "sit");
+          b.t = 45 + Math.random() * 60;
+        });
+      }),
+    );
+    return true;
+  };
+  // his time is up, or he has lost his way: out by the door. False: he is out
+  const out = b => {
+    const h = b.inn;
+    if (!h) return false;
+    b.cushion = null;
+    if (!within(h, b.x, b.z, 2.2)) {
+      b.inn = null;
+      return false;
+    }
+    b.job = "in";
+    b.t = 0;
+    H.send(b, h.at(h.da, h.id - 3.4), () => H.send(b, h.at(h.da, h.id + 6.5), () => (b.inn = b.job = null)));
+    return true;
+  };
+  let bell = 7;
+  const tick = dt => {
+    T += dt;
+    // (nobody comes to see somebody who sleeps, nor while others are over: there a guest may be sitting)
+    if (!inside || rest) bell = Math.max(bell, 5);
+    else if ((bell -= dt) < 0) bell = !H.alone() || inn().length > 1 || !ask() ? 9 : 16 + Math.random() * 20;
+    const m = A.st.me,
+      off = H.g.aboard || WYRM.up || m.up > 6;
+    let near = null;
+    inside = false;
+    if (!off)
+      for (const h of LIST) {
+        const [a, b] = h.to(m.x, m.z);
+        if (Math.abs(a) < h.iw + 0.8 && Math.abs(b) < h.id + 0.8) {
+          near = h;
+          inside = true;
+        } else if (Math.abs(a - h.da) < h.dw + 1 && b > 0 && b < h.id + 7) near = h;
+      }
+    if (near && near !== at) {
+      at = near;
+      k = 0;
+    }
+    k += ((near ? 1 : 0) - k) * (1 - Math.exp(-dt * 7));
+    if (!near && k < 0.02) at = null;
+    A.st.indoor = (A.st.indoor || 0) + ((inside ? 1 : 0) - (A.st.indoor || 0)) * (1 - Math.exp(-dt * 4));
+    for (const p of A.st.props)
+      if (p.fixed && LIST.some(h => h.x === p.x && h.z === p.z)) p.open = !!at && at.x === p.x && at.z === p.z;
+    if (inside && !H.S.firsts["in_" + at.key]) {
+      H.S.firsts["in_" + at.key] = 1;
+      H.log(
+        {
+          home: "Went in and shut the door. It was still open.",
+          cottage: "Had a look round the cottage.",
+          shop: "Saw Wingnut's workshop. Touched nothing. Touched one thing.",
+        }[at.key],
+      );
+      H.wish("In out of the wind");
+    }
+    if (kettle > 0 && (kettle -= dt) <= 0) {
+      SOUND.whistle(m.x, m.z);
+      if (inside)
+        H.say(
+          m,
+          H.pick([
+            "Tea!",
+            "*pours, blows, sips*",
+            "Two sugars. Three. Don't look at me.",
+            "It's a cup of warm. That's all it is, and it's plenty.",
+          ]),
+        );
+    }
+    if (wound > 0) wound -= dt;
+    // whoever lay down and has got up again
+    if (rest && (m.act !== "sleep" || Math.hypot(m.x - rest.seat[0], m.z - rest.seat[1]) > 1)) rest = null;
+  };
+  const settle = (q, act) => {
+    const m = A.st.me;
+    m.x = q.seat[0];
+    m.z = q.seat[1];
+    m.y = A.high(m.x, m.z, q.y + 4);
+    if (q.turn !== undefined) m.yaw = m.want = q.turn;
+    else m.yaw = m.want = Math.atan2(at.cx - m.x, at.cz - m.z);
+    m.act = "";
+    m.actK = 0;
+    A.strike(m, act);
+  };
+  const DO = {
+    sit: q => settle(q, "sit"),
+    bed: q => {
+      settle(q, "sleep");
+      rest = q;
+    },
+    read: () => {
+      A.strike(A.st.me, "think");
+      H.toast(H.pick(H.words.books), null, "You read a page");
+    },
+    kettle: q => {
+      kettle = 6;
+      spout = q.spout;
+      SOUND.plop(q.x, q.z, 0.6);
+    },
+    wind: q => {
+      wound = 5;
+      cod = q.cod;
+      SOUND.plop(q.x, q.z, 0.8);
+      H.say(A.st.me, H.pick(["*click click click click*", "Go on, little fish.", "It's off!"]));
+    },
+  };
+  const offer = () => {
+    const m = A.st.me;
+    if (!inside || !at) return null;
+    if (rest) {
+      const t = H.later();
+      return t ? ["Sleep till " + t[1], () => H.sleep(t[0])] : null;
+    }
+    if (m.act) return null;
+    const d = q => Math.hypot(q.x - m.x, q.z - m.z) / q.r,
+      q = at.do
+        .filter(q => d(q) < 1 && !(q.fn === "kettle" && kettle > 0) && !(q.fn === "wind" && wound > 0))
+        .sort((a, b) => d(a) - d(b))[0];
+    return q ? [q.say, () => DO[q.fn](q)] : null;
+  };
+  // the cut, the lamps, the steam. The rest of what flies about (rain, fireflies) stays outside
+  const scene = (s, out) => {
+    if (!at || k < 0.01) return;
+    const h = at,
+      p = [];
+    let n = 0;
+    for (let i = 0; i < out.n; i++) {
+      const q = out.p.slice(i * 16, i * 16 + 16);
+      if (within(h, q[0], q[2], 1.5) && q[1] < h.y + 40) continue;
+      p.push(...q);
+      n++;
+    }
+    out.p.length = 0;
+    out.p.push(...p);
+    out.n = n;
+    s.cut = {
+      c: [h.cx, h.cz, Math.cos(h.yaw), Math.sin(h.yaw)],
+      a: [h.iw - 0.12, h.id - 0.12, h.ow, h.od],
+      b: [h.y, h.E, k, h.da],
+      d: h.dw,
+    };
+    if (k > 0.3) {
+      const mine = h.lamps.map(([c, r, col, f]) => ({ c, r, col, f }));
+      const had = out.lamps.splice(0);
+      for (const q of mine) out.lamp(q.c, q.r, q.col, q.f * k * (0.94 + 0.06 * Math.sin(T * 7 + q.c[0])));
+      out.lamps.push(...had);
+    }
+    if (kettle > 0 && kettle < 5)
+      for (let i = 0; i < 9; i++) {
+        const u = (T * 0.7 + i / 9) % 1;
+        out.dot(
+          [spout[0] + Math.sin(i * 2 + T) * u, spout[2] + u * 6, spout[1] + Math.cos(i * 3 + T) * u],
+          0.5 + u * 1.6,
+          [1, 1, 1],
+          0.5 * (1 - u),
+          { s: 0, add: 0 },
+        );
+      }
+    if (h.coil && Math.sin(T * 1.7) > 0.2)
+      for (let i = 0; i < 5; i++) {
+        const a = Math.floor(T * 14) * 2.4 + i;
+        out.dot(
+          [
+            h.coil[0] + Math.cos(a) * (1 + i * 0.35),
+            h.coil[1] + Math.sin(a * 1.7) * 1.2,
+            h.coil[2] + Math.sin(a) * (1 + i * 0.35),
+          ],
+          0.35,
+          [0.6, 0.9, 1],
+          0.9,
+          { s: 0, add: 1 },
+        );
+      }
+    if (h.key === "shop") {
+      const q = h.do.find(q => q.cod).cod,
+        go = Math.max(0, wound);
+      s.mons.push(
+        H.fish(
+          "f_cog",
+          [
+            q[0] + Math.sin(T * 5) * go * 0.25,
+            q[2] + Math.abs(Math.sin(T * 11)) * Math.min(1, go) * 1.2,
+            q[1] + Math.cos(T * 5) * go * 0.25,
+          ],
+          h.yaw + (go ? T * 4 : 1.2),
+          4.4,
+        ),
+      );
+    }
+  };
+  return {
+    out,
+    HOUSES,
+    build,
+    start,
+    hollow,
+    tick,
+    scene,
+    offer,
+    get inside() {
+      return inside;
+    },
+    get at() {
+      return at;
+    },
+  };
+})();

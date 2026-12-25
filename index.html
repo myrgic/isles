@@ -41,6 +41,6 @@ dialog header{display:flex;gap:6px;padding:14px 16px 10px;align-items:center;fle
 <dialog id="book" aria-labelledby="title"><header><h2 id="title"></h2><span id="tabs" role="tablist"></span><button id="shut" aria-label="Close">Close</button></header><div class="body" id="page"></div></dialog>
 <div id="pad" aria-hidden="true"><div id="nub"></div></div><div id="veil"></div><div id="sorry" hidden style="position:fixed;inset:0;display:grid;place-items:center;color:#fff">This page needs WebGL 2, and this browser has it switched off or lacks it.</div>
 <div id="loading" role="status" style="position:fixed;inset:0;display:grid;place-items:center;background:#0b1020;color:#fff7e8">Rowing over…</div>
-<script src="engine/engine.js?393a46bb0de9"></script>
+<script src="engine/engine.js?b9217c20a981"></script>
 <script>{const l=document.getElementById("loading"),t=l.textContent;ENGINE.run("pack/",k=>l.textContent=t+" "+Math.round(k*100)+"%").then(()=>l.remove(),e=>{console.error(e);l.textContent="The isles didn't load"+" ("+e.message+"). Reload the page to try again."})}</script>
 </body></html>

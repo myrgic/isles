@@ -67,6 +67,7 @@ const TOUR = (() => {
       );
     },
     me: () => {
+      if (INDOORS.inside) return null;
       const m = A.st.me,
         o = H.g.aboard ? H.ship() : null,
         at = () => (m.deck ? [m.deck[12], m.deck[13], m.deck[14]] : [m.x, m.y, m.z]);

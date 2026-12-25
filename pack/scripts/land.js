@@ -1326,6 +1326,8 @@ const B3_ISLES = (() => {
         }
         M.stands.push(...big);
       }
+      if (typeof INDOORS !== "undefined") INDOORS.build(M, B3_ISLES);
+      if (typeof WINTER !== "undefined") WINTER.build(M, B3_ISLES);
       return {
         env: Object.assign(
           K.env(t, {

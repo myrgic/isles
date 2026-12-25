@@ -220,6 +220,12 @@ const ISLES = (() => {
   const TOD = () => {
       const theirs = N.hour();
       if (theirs) return theirs;
+      const t = outside();
+      // (slept through some of it: till the hour outside goes on by itself)
+      if (g.slept && g.slept[0] !== t) g.slept = null;
+      return g.slept ? g.slept[1] : t;
+    },
+    outside = () => {
       const q = S.clock === "quick" ? ((T / 900) * 24 + 9) % 24 : new Date().getHours() + new Date().getMinutes() / 60;
       return q < 5.5 || q >= 21.5 ? "night" : q < 7.5 || q >= 19.5 ? "dusk" : q >= 17 ? "eve" : "day";
     },
@@ -257,7 +263,8 @@ const ISLES = (() => {
       ];
     if (ctx && W.lines[ctx]) L.push([W.lines[ctx], 5]);
     if (dark() && ctx !== "boat") L.push([W.lines.night, 1.5]);
-    if (WEATHER.wet > 0.4) L.push([W.lines.rain, 9]);
+    if (WEATHER.wet > 0.4) L.push([WINTER.on() ? W.lines.snow : W.lines.rain, 9]);
+    else if (WINTER.on()) L.push([W.lines.snow, 2.5]);
     let r = rnd(L.reduce((s, l) => s + l[1], 0));
     for (const [l, w] of L) if ((r -= w) <= 0) return fresh1(l);
     return fresh1(W.lines.any);
@@ -614,7 +621,7 @@ const ISLES = (() => {
       if (b.mut < 0) {
         b.mut = rnd(24, 70);
         if (b.act !== "sleep" && dist(b, A.st.me) < 90 && g.says.length < 3)
-          say(b, lineOf(b, b.job === "sit" && b.isle === HOME ? "fire" : ""));
+          say(b, lineOf(b, b.inn ? "indoors" : b.job === "sit" && b.isle === HOME ? "fire" : ""));
       }
       return;
     }
@@ -626,7 +633,7 @@ const ISLES = (() => {
       return;
     }
     b.seat = undefined;
-    begin(b);
+    if (!INDOORS.out(b)) begin(b);
   };
   // ---- visitors: for whoever puts things out
   const putOn = i => A.st.props.filter(p => !p.fixed && I.at(p.x, p.z) === i).length,
@@ -941,6 +948,7 @@ const ISLES = (() => {
       c.a.talk = c.b.talk = null;
     }
     o.path = o.then = o.talk = null;
+    o.inn = o.cushion = null;
     o.job = null;
     o.seat = undefined;
     o.hold = 0;
@@ -1312,6 +1320,11 @@ const ISLES = (() => {
       else if (!g.line && !(DECK.at && (DECK.at.climb || DECK.at.nest)) && ashore()) o.act = ["Go ashore", alight];
       o.fish = !g.line && ship().v < 26 && !(DECK.at && (DECK.at.climb || DECK.at.nest)) ? ["Fish", fishing] : null;
       o.deck = DECK.offer();
+    } else if (INDOORS.inside) {
+      const f = A.st.herd
+        .filter(b => b.inn && b.act !== "sleep" && dist(b, m) < 14)
+        .sort((a, b) => dist(a, m) - dist(b, m))[0];
+      o.act = INDOORS.offer() || (f ? ["Talk to " + name(f.name), () => hello(f)] : null);
     } else {
       const f = A.st.herd
         .filter(b => dist(b, m) < (b.guest ? 19 + b.r : 13) && !(b.act === "sleep"))
@@ -1319,6 +1332,7 @@ const ISLES = (() => {
       if (g.dig && dist(g.dig, m) < 9) o.act = ["Dig here", dig];
       else if (w && !(f && dist(f, m) < dist(WYRM.b, m) * 0.5)) o.act = w;
       else if (!g.line && SHELLS.offer()) o.act = SHELLS.offer();
+      else if (!g.line && WINTER.offer()) o.act = WINTER.offer();
       else if (!g.line && atTable()) o.act = ["Play cards", CARDS.sit];
       else if (!g.line && N.seat()) {
         const p = N.seat();
@@ -1437,11 +1451,11 @@ const ISLES = (() => {
         cv = A.cv,
         w = cv.width,
         h = cv.height,
-        wd = Math.max(K.hi, (K.fr - K.bk) * 1.02, K.wd * 2),
+        wd = Math.max(K.hi + K.up, (K.fr - K.bk) * 1.02, K.wd * 2),
         fish = /^f_/.test(n) && !/boot|bottle|moon/.test(n),
         yaw = fish ? -1.15 : -0.5,
         d = (wd / 2 / Math.tan(0.1)) * 1.08,
-        to = [(Math.sin(yaw) * (K.fr + K.bk)) / 2, K.hi / 2, (Math.cos(yaw) * (K.fr + K.bk)) / 2];
+        to = [(Math.sin(yaw) * (K.fr + K.bk)) / 2, K.hi / 2 + K.up, (Math.cos(yaw) * (K.fr + K.bk)) / 2];
       cv.width = cv.height = px;
       if (!g.env) g.env = b3Arena("plain", { tod: "day" }).env;
       A.R.draw(
@@ -1477,12 +1491,16 @@ const ISLES = (() => {
       seen = new Uint8Array(n * n),
       q = [];
     for (let i = 0; i < n; i++) q.push(i, n * (n - 1) + i, i * n, i * n + n - 1);
-    const r = [p[0], p[1], p[2]];
+    const r = [p[0], p[1], p[2]],
+      off = i => Math.abs(p[i * 4] - r[0]) + Math.abs(p[i * 4 + 1] - r[1]) + Math.abs(p[i * 4 + 2] - r[2]);
+    // (and what is seen of it through a ring: a patch of its very colour, and not a dot)
+    for (let i = 0; i < n * (n - 2); i++)
+      if ([0, 1, 2, 3].every(k => (i % n) + k < n && off(i + k) < 5 && off(i + n + k) < 5)) q.push(i);
     while (q.length) {
       const i = q.pop();
       if (seen[i]) continue;
       seen[i] = 1;
-      if (Math.abs(p[i * 4] - r[0]) + Math.abs(p[i * 4 + 1] - r[1]) + Math.abs(p[i * 4 + 2] - r[2]) > 36) continue;
+      if (off(i) > 36) continue;
       p[i * 4 + 3] = 0;
       const u = i % n;
       if (u) q.push(i - 1);
@@ -1758,6 +1776,7 @@ const ISLES = (() => {
       }
     }
     WEATHER.scene(s, out);
+    WINTER.scene(s, out);
     WILD.scene(s, out);
     SHELLS.scene(s, out);
     // no sea inside the nearest rowboats
@@ -1915,7 +1934,7 @@ const ISLES = (() => {
         );
       }
     }
-    if (dark()) {
+    if (dark() && !(WINTER.on() && !(g.isle && g.isle.id === "lantern"))) {
       const F = new B3FX.Out();
       B3FX.ambient(F, g.isle && g.isle.id === "lantern" ? "wisp" : "firefly", T);
       if (!g.aboard)
@@ -1927,6 +1946,7 @@ const ISLES = (() => {
           out.n++;
         }
     }
+    INDOORS.scene(s, out);
     const fx = s.fx || { p: new Float32Array(0), n: 0, solids: [] },
       p = new Float32Array((fx.n + out.n) * 16);
     p.set(fx.p.subarray(0, fx.n * 16));
@@ -1977,7 +1997,17 @@ const ISLES = (() => {
         y =
           (b.deck ? b.deck[13] : b.y + b.up) +
           (b.size || 0) *
-            (s.tag ? -0.12 : b.act === "sit" ? 0.68 : b.act === "bench" ? 0.84 : b.act === "sleep" ? 0.4 : 1.04),
+            (s.tag
+              ? -0.12
+              : b.K && !b.K.legs
+                ? 1.04
+                : b.act === "sit"
+                  ? 0.68
+                  : b.act === "bench"
+                    ? 0.84
+                    : b.act === "sleep"
+                      ? 0.4
+                      : 1.04),
         d = V.sub([b.deck ? b.deck[12] : b.x, y, b.deck ? b.deck[14] : b.z], E.eye),
         z = V.dot(d, f),
         x = (0.5 + V.dot(d, r) / ((z * t * w) / h) / 2) * w,
@@ -2041,6 +2071,8 @@ const ISLES = (() => {
     CARDS.tick(dt);
     ROOMS.tick(dt);
     WYRM.tick(dt);
+    INDOORS.tick(dt);
+    WINTER.tick(dt);
     if (!N.visiting())
       for (const b of st.herd.slice()) {
         if (b.guest) guest(b, dt);
@@ -2569,6 +2601,21 @@ const ISLES = (() => {
             },
           ),
           ...pick(
+            "Winter",
+            [
+              ["0", "In its season"],
+              ["1", "All year"],
+              ["-1", "Never"],
+            ],
+            String(S.winter || 0),
+            v => {
+              S.winter = +v;
+              keep();
+              // (the land is built with it or without it)
+              if (!N.people.size) location.reload();
+            },
+          ),
+          ...pick(
             "Sound",
             [
               ["1", "On"],
@@ -3007,10 +3054,8 @@ const ISLES = (() => {
     st.zoom = 1.15;
     A.enter("isles", g.tod);
     for (const p of [
-      ["timber4", -28, -28, 0.56, 0.7],
-      ["little5", 27, -24, 0.48, -0.8],
+      ...INDOORS.HOUSES(I).map(h => [h.name, h.x, h.z, h.size, h.yaw]),
       ["signw", 13, 43, 0.5, 0.35],
-      ["little5", ...I.from(I.L[5], [-9, 20]), 0.42, I.L[5].dock - 0.7],
       ["crafts", ...I.from(I.L[5], [9, 20]), 0.62, 0.6],
       ["tub", ...I.from(I.L[5], [-5, -28]), 0.8, 0],
       ["log", 17, 13, 0.9, 0.9],
@@ -3225,7 +3270,62 @@ const ISLES = (() => {
       // somebody notices
       word: () => {
         const b = A.st.herd.filter(b => !b.guest && b.act !== "sleep" && dist(b, A.st.me) < 70)[0];
-        if (b && !N.visiting()) say(b, fresh1(W.lines.rain));
+        if (b && !N.visiting()) say(b, fresh1(WINTER.on() ? W.lines.snow : W.lines.rain));
+      },
+    });
+    WINTER.start({
+      api: A,
+      isles: I,
+      ember: I.L.find(i => i.id === "ember"),
+      words: W,
+      S,
+      log,
+      wish,
+      toast,
+      keep,
+      gift,
+      dark,
+      pick: one,
+      away: () => N.visiting(),
+    });
+    INDOORS.start({
+      free,
+      send,
+      pose,
+      alone: () => !N.people.size,
+      api: A,
+      g,
+      isles: I,
+      words: W,
+      S,
+      say,
+      log,
+      wish,
+      toast,
+      pick: one,
+      fish: (n, p, yaw, k) => {
+        const K = A.kindOf(n);
+        return thing("in" + n, n, A.b3.trs(p, yaw, [k / K.hi, k / K.hi, k / K.hi]));
+      },
+      // what comes after this part of the day, and to sleep till then
+      later: () =>
+        N.visiting()
+          ? null
+          : {
+              day: ["eve", "the evening"],
+              eve: ["night", "the night"],
+              dusk: ["night", "the night"],
+              night: ["day", "the morning"],
+            }[g.tod],
+      sleep: t => {
+        g.slept = [outside(), t];
+        hourT = 0;
+        S.firsts.slept || log("Slept through a good bit of the day.");
+        S.firsts.slept = 1;
+        setTimeout(() => {
+          rest(A.st.me);
+          say(A.st.me, one(W.woke));
+        }, 900);
       },
     });
     TOUR.start({ api: A, g, isles: I, ship, hull: toHull, fleet: () => [boat, ...fleet] });
@@ -3327,6 +3427,7 @@ const ISLES = (() => {
     start,
     tick,
     drive,
+    hollow: INDOORS.hollow,
     scene,
     after,
     key,

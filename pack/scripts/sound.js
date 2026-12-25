@@ -140,6 +140,7 @@ const SOUND = (() => {
     note(1175, 0.16, 0.09, { at: 0.22, type: "triangle" });
   };
   const prize = () => [523, 659, 784, 1047].forEach((f, i) => N && pluck(f, 0.2, i * 0.09));
+  const chime = () => [784, 988, 1175, 1568].forEach((f, k) => note(f, 1.4, 0.07, { type: "triangle", at: k * 0.11 }));
   const whistle = (x, z) => {
     const v = 0.05 * (0.25 + far(x, z, 420));
     note(620, 1.35, v, { bend: 2.6, soft: 0.2 });
@@ -272,8 +273,8 @@ const SOUND = (() => {
     }
     const e = I.L.find(i => i.id === "ember");
     ease(N.rumble.g, 0.5 * far(e.x, e.z, 150), dt);
-    ease(N.rain.g, 0.075 * WEATHER.wet, dt);
-    ease(N.rain2.g, 0.05 * WEATHER.wet, dt);
+    ease(N.rain.g, 0.075 * WEATHER.wet * (WINTER.on() ? 0 : 1), dt);
+    ease(N.rain2.g, 0.05 * WEATHER.wet * (WINTER.on() ? 0 : 1), dt);
     // the line: a bite, and what comes up
     const p = g.line ? g.line.phase : "";
     if (p !== phase) {
@@ -369,6 +370,7 @@ const SOUND = (() => {
     find: safe(find),
     fire: safe(fire),
     whistle: safe(whistle),
+    chime: safe(chime),
     boom: safe(boom),
     step: safe(step),
     // for a script: play into any context, and see what comes out

@@ -227,6 +227,7 @@ const WILD = (() => {
                 : e < 0.76 && i.id !== "palm"
                   ? "grass"
                   : "sand";
+        WINTER.foot(m);
         SOUND.step(kind, m.run > 0.5);
         if (wet) {
           H.ring(m.x, m.z);
@@ -241,7 +242,7 @@ const WILD = (() => {
               t: 0,
               s: rnd(0.6, 0.3),
             });
-        } else if (m.run > 0.6 && (kind === "sand" || kind === "rock"))
+        } else if (m.run > 0.6 && (WINTER.on() || kind === "sand" || kind === "rock"))
           for (let n = 0; n < 3; n++)
             dust.push({
               x: m.x - Math.sin(m.yaw) * 1.6 + rnd(0.8, -0.8),
@@ -250,7 +251,7 @@ const WILD = (() => {
               u: -Math.sin(m.yaw) * rnd(5, 1) + rnd(1.5, -1.5),
               w: -Math.cos(m.yaw) * rnd(5, 1) + rnd(1.5, -1.5),
               t: 0,
-              c: kind === "rock" ? [0.42, 0.36, 0.36] : [0.96, 0.88, 0.68],
+              c: WINTER.on() ? [0.95, 0.97, 1] : kind === "rock" ? [0.42, 0.36, 0.36] : [0.96, 0.88, 0.68],
             });
       }
     }

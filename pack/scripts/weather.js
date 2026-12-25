@@ -37,9 +37,27 @@ const WEATHER = (() => {
     bow = Math.max(0, bow - dt);
   };
   const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+  // in midwinter: a few flakes always, and many when it would have rained
+  const flakes = out => {
+    const m = A.st.me,
+      n = Math.round((matchMedia("(pointer:coarse)").matches ? 90 : 190) * (0.35 + 0.65 * wet)),
+      R = 56;
+    for (let i = 0; i < n; i++) {
+      const v = 0.085 + hash(i) * 0.06,
+        q = T * v + hash(i + 900),
+        f = q % 1,
+        l = Math.floor(q),
+        x = m.x + (hash(i * 3.1 + l * 7.7) - 0.5) * 2 * R + Math.sin(T * 0.8 + i) * 2.2,
+        z = m.z + (hash(i * 5.3 + l * 3.3) - 0.5) * 2 * R + Math.cos(T * 0.6 + i * 1.7) * 2.2,
+        y = Math.max(H.isles.h(x, z), H.isles.SEA) + (1 - f) * 50;
+      out.dot([x, y, z], 0.26 + hash(i + 40) * 0.2, [1, 1, 1], Math.min(1, f * 6) * 0.92, { s: 0, add: 0 });
+    }
+  };
   const scene = (s, out) => {
     const m = A.st.me,
       tod = H.g.tod;
+    const snow = WINTER.on();
+    if (snow) flakes(out);
     if (wet > 0.01) {
       const E = s.env,
         dim = tod === "night" ? 0.6 : 1,
@@ -63,7 +81,7 @@ const WEATHER = (() => {
         wind: (E.wind === undefined ? 1 : E.wind) * (1 + 0.9 * wet),
       });
       s.flashW = [...grey, k];
-      const n = Math.round((matchMedia("(pointer:coarse)").matches ? 110 : 230) * wet),
+      const n = snow ? 0 : Math.round((matchMedia("(pointer:coarse)").matches ? 110 : 230) * wet),
         e = s.cam.eye,
         c = [(e[0] + m.x * 2) / 3, 0, (e[2] + m.z * 2) / 3],
         R = 62;
@@ -92,7 +110,11 @@ const WEATHER = (() => {
       }
     }
     // the sun comes out on the last of it
-    const b = Math.min(1, bow / 25, (100 - bow) / 8) * (tod === "day" || tod === "eve" ? 1 : 0) * (1 - wet * 2);
+    const b =
+      (snow ? 0 : 1) *
+      Math.min(1, bow / 25, (100 - bow) / 8) *
+      (tod === "day" || tod === "eve" ? 1 : 0) *
+      (1 - wet * 2);
     if (b > 0.02) {
       const d = s.env.sun,
         w = Math.atan2(-d[2], -d[0]),
