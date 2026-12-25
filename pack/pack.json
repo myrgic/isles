@@ -2,13 +2,17 @@
  "apiVersion": "pack.oracle-modeller/v0",
  "kind": "Pack",
  "name": "isles",
- "version": "0.4.0",
+ "version": "0.5.0",
  "type": "game",
  "engine": ">=0.2.0 <0.3.0",
  "description": "The Isles: six islands in one sea",
  "annotations": {
   "loading": "Rowing over…",
   "failed": "The isles didn't load"
+ },
+ "build": {
+  "release": true,
+  "commit": "339d050"
  },
  "files": [
   {
@@ -62,8 +66,8 @@
   {
    "path": "scripts/indoors.js",
    "mediaType": "text/javascript",
-   "bytes": 25731,
-   "sha256": "16dfb5284c02af86c88892d4644a8ca568eaa746eb99f6a6cb128ce55e433838",
+   "bytes": 29447,
+   "sha256": "0f6dc779bf6882a72df64d1a8c8fbdc935eb70d2a40377091482b976044589be",
    "annotations": {
     "order": 6
    }
@@ -71,8 +75,8 @@
   {
    "path": "scripts/isles.js",
    "mediaType": "text/javascript",
-   "bytes": 116455,
-   "sha256": "c579cda58fccf59c041873318cf580111395ab5f264f41c487fac4f1459658af",
+   "bytes": 117675,
+   "sha256": "e24e2e122b811a2c33dc372ddb445646e5e2ba46dd0554f1fd1bca2a4b5211e8",
    "annotations": {
     "order": 18
    }
@@ -80,8 +84,8 @@
   {
    "path": "scripts/land.js",
    "mediaType": "text/javascript",
-   "bytes": 55932,
-   "sha256": "94df066ad6b25863a2601e7f3f0c0e552f28e900246c470f1b7811aced1b289f",
+   "bytes": 56592,
+   "sha256": "87b7714218366a3132bad0f97667278ce93483a984b46c14cedc090f6990c6ed",
    "annotations": {
     "order": 4
    }
@@ -89,8 +93,8 @@
   {
    "path": "scripts/made.js",
    "mediaType": "text/javascript",
-   "bytes": 32181,
-   "sha256": "7b7dcdc511cc4c28f596a98f03f9acf4dbf28dd9fa6da04fd96658347da3542a",
+   "bytes": 32463,
+   "sha256": "da58efea2fac928a22baa872629925c35699cf8706d6cede6974476a6cc79676",
    "annotations": {
     "order": 5
    }
@@ -116,8 +120,8 @@
   {
    "path": "scripts/sound.js",
    "mediaType": "text/javascript",
-   "bytes": 13573,
-   "sha256": "1a259ec5a9de7c7aaa7d1dc16fc9fb7ad9a8feb0b5feb8f3bb961cbd05354d6b",
+   "bytes": 14216,
+   "sha256": "221ed3a9a3244a701dcca014ef3f2b4cd2b08d0904c39c6b142ef714af6ad625",
    "annotations": {
     "order": 17
    }
@@ -125,8 +129,8 @@
   {
    "path": "scripts/together.js",
    "mediaType": "text/javascript",
-   "bytes": 39304,
-   "sha256": "3ce6fabbbe79509320715bc0eabe4f69ab04ef1b8404f4a198c47f59c35dc14e",
+   "bytes": 40460,
+   "sha256": "478e3ba2c4e9a06e530dcab7d61bc5387d53b056c5744791cceaa23e5704b8c9",
    "annotations": {
     "order": 10
    }
@@ -161,8 +165,8 @@
   {
    "path": "scripts/winter.js",
    "mediaType": "text/javascript",
-   "bytes": 12150,
-   "sha256": "4dbbc8bc04c77ac51498f1e6ca7419fef246a6d35eaf210ed240529d7fe949f7",
+   "bytes": 13614,
+   "sha256": "bd655d111fd897fcaaef63a7f91c2a03cbe96ac5f1b46370d6ad2233f3b9cd38",
    "annotations": {
     "order": 7
    }

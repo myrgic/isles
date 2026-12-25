@@ -4,9 +4,14 @@
 const INDOORS = (() => {
   const TAU = Math.PI * 2;
   // [name of the model, which island, x, z, size, yaw; of its drawing: width, depth, the door's middle and half its width, how high the eaves are]
-  let LIST = null;
+  let LIST = null,
+    now = "";
+  // (islands that players raise may have one as well, and come and go)
   const HOUSES = I => {
-    if (LIST) return LIST;
+    const own = I.L.filter(i => i.made && i.made.grow.cabin),
+      k = own.map(i => [i.id, i.x, i.z, i.r, i.dock, i.made.hill, i.made.grow.cabin].join()).join(";");
+    if (LIST && k === now) return LIST;
+    now = k;
     const loose = I.L.find(i => i.id === "loose"),
       [lx, lz] = I.from(loose, [-9, 20]);
     LIST = [
@@ -24,6 +29,30 @@ const INDOORS = (() => {
         door: 56,
         half: 7,
       },
+      ...own.map(i => {
+        const two = i.made.grow.cabin === 2,
+          size = Math.min(two ? 0.48 : 0.54, (two ? 0.4 : 0.47) + (i.r - 36) * 0.004),
+          [a, b] = I.plot(i.made),
+          W = two ? 80 : 64,
+          D = two ? 54 : 50,
+          c = Math.cos(i.dock),
+          s = Math.sin(i.dock),
+          u = (W / 2) * size,
+          v = (-D / 2) * size;
+        return {
+          key: "own",
+          of: i,
+          name: two ? "little5" : "timber4",
+          x: i.x + a - c * u - s * v,
+          z: i.z + b + s * u - c * v,
+          size,
+          yaw: i.dock,
+          W,
+          D,
+          door: two ? 56 : 24,
+          half: 7,
+        };
+      }),
     ].map(h => {
       const c = Math.cos(h.yaw),
         s = Math.sin(h.yaw),
@@ -86,11 +115,18 @@ const INDOORS = (() => {
       quilt: 0x4aa89a,
     },
   };
+  // and for one on an island somebody raised, one of these
+  const OWN = [
+    { wall: 0xefe4cc, low: 0x9a5a48, floor: 0xb08454, rug: 0xb84a40, rug2: 0xf4e0b8, bed: 0x6a4028, quilt: 0xd86a4a },
+    { wall: 0xe2e6da, low: 0x5a7a6a, floor: 0x9c7a50, rug: 0x4a8a6a, rug2: 0xe8f0d0, bed: 0x5a4a38, quilt: 0x6ab088 },
+    { wall: 0xe8dfee, low: 0x6a5a8a, floor: 0xa07a5a, rug: 0x7a5ab0, rug2: 0xf0e0ff, bed: 0x4a3a50, quilt: 0xa080d8 },
+    { wall: 0xf4ecd4, low: 0x3e7a98, floor: 0xb89060, rug: 0xe0a83a, rug2: 0xfff4d0, bed: 0x7a5a34, quilt: 0x4a98c0 },
+  ];
   const build = (M, I) => {
     const H = b3.hex,
       mix = b3.mix;
     for (const h of HOUSES(I)) {
-      const L = LOOK[h.key],
+      const L = LOOK[h.key] || OWN[Math.floor(h.of.p * 1.7) % OWN.length],
         { iw, id, y, E, da, dw } = h;
       h.do.length = h.lamps.length = 0;
       // whatever had grown where the house stands goes (its corners are drawn together: the pieces keep their numbers)
@@ -319,6 +355,35 @@ const INDOORS = (() => {
               H(cols[j][k]),
             );
       };
+      // in midwinter: little lights along the back, sagging from nail to nail, and a wreath by the window
+      if (typeof WINTER !== "undefined" && WINTER.on()) {
+        const n = 25;
+        for (let k = 0; k < n; k++) {
+          const u = k / (n - 1),
+            sag = Math.abs(Math.sin(u * Math.PI * 4)) * 1.1;
+          ball(
+            (u * 2 - 1) * (iw - 0.6),
+            -id + 0.5,
+            E * 0.93 - sag,
+            0.34,
+            0.4,
+            H([0xff5a4a, 0xffd050, 0x5ac8ff, 0x80f080, 0xff80d0][k % 5]),
+            { seg: 6, rows: 4, kind: 1 },
+          );
+        }
+        for (let k = 0; k < 14; k++) {
+          const a = (k / 14) * TAU;
+          ball(
+            -iw + 0.5,
+            id * 0.62 + Math.cos(a) * 1.7,
+            E * 0.66 + Math.sin(a) * 1.7,
+            0.62,
+            0.62,
+            k % 4 ? mix(H(0x2f7a48), H(0x4fa85c), (k % 3) / 3) : H(0xd84038),
+            { seg: 6, rows: 4, flat: true },
+          );
+        }
+      }
       const N = 0x15171c,
         B = 0x4fa8e8,
         W = 0xf0f4f8;
@@ -382,6 +447,30 @@ const INDOORS = (() => {
         ]);
         lantern(iw - 10.5, -id + 1.5, 7.2);
         box(iw - 10.5, -id + 1.5, 4.8, 0.5, 1.9, 0.5, H(0x4a3020));
+      } else if (h.key === "own") {
+        bed(-iw + 3.8, -id + 6.5, H(L.quilt));
+        thing(-iw + 7.4, -id + 6, 6.5, "Lie down", "bed", { seat: h.at(-iw + 3.8, -id + 6.8), turn: h.yaw + Math.PI });
+        lantern(-iw + 8.3, -id + 1.5, 6.2);
+        box(-iw + 8.3, -id + 1.5, 0, 2.2, 5, 2.2, H(0x7a5030));
+        solid(-iw + 8.3, -id + 1.5, 1.3);
+        stove(iw - 6.6, -id + 2.6);
+        shelf(iw - 1.3, 0.4, -Math.PI / 2, 6);
+        table(1.6, 2.2, 3);
+        cushion(-3, 2.8, H(L.rug));
+        cushion(4.6, 6, H(L.rug2));
+        plant(-iw + 2, id - 2.2, 1);
+        // the island itself, as somebody painted it
+        const S0 = h.of.sand,
+          G0 = h.of.land,
+          W0 = 0x3a9ac8,
+          Y0 = 0xbfe4f4;
+        picture(-0.4, 5, 4.4, E * 0.46, [
+          [Y0, Y0, Y0, 0xffe08a, Y0],
+          [Y0, Y0, G0, Y0, Y0],
+          [W0, G0, G0, G0, W0],
+          [W0, S0, S0, S0, W0],
+          [W0, W0, W0, W0, W0],
+        ]);
       } else {
         // the bench along the back, and what is on it
         box(2.5, -id + 2.2, 0, 14, 4.6, 3.8, H(0x7a5a34), 0, 0, 0, H(0xb88a54));
@@ -456,6 +545,7 @@ const INDOORS = (() => {
     at = null, // the house I am in, or at the door of
     k = 0, // how far its roof is off
     inside = false,
+    was = false,
     T = 0,
     kettle = 0,
     spout = null,
@@ -555,6 +645,8 @@ const INDOORS = (() => {
       at = near;
       k = 0;
     }
+    if (inside !== was) SOUND.door();
+    was = inside;
     k += ((near ? 1 : 0) - k) * (1 - Math.exp(-dt * 7));
     if (!near && k < 0.02) at = null;
     A.st.indoor = (A.st.indoor || 0) + ((inside ? 1 : 0) - (A.st.indoor || 0)) * (1 - Math.exp(-dt * 4));
@@ -567,6 +659,8 @@ const INDOORS = (() => {
           home: "Went in and shut the door. It was still open.",
           cottage: "Had a look round the cottage.",
           shop: "Saw Wingnut's workshop. Touched nothing. Touched one thing.",
+          own: "Went into a house on an island that wasn't there before.",
+          own: "Went into a house on an island of our own.",
         }[at.key],
       );
       H.wish("In out of the wind");

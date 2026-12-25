@@ -417,7 +417,9 @@ const TOGETHER = (() => {
     if (!was || links.get(l.id) !== l) return;
     links.delete(l.id);
     if (visiting()) {
-      home("The connection went, and you're on your own isles again. To go back over, press Visit.");
+      const c = asked;
+      home("The connection went, and you're on your own isles again. Knocking at their door once more…");
+      back(c);
       return;
     }
     gone(l.id);
@@ -428,6 +430,30 @@ const TOGETHER = (() => {
       MADE.home();
     }
     redraw();
+  };
+  // a visit that ended with nobody saying goodbye (a phone was put away for a moment, a train went into a tunnel) is taken up again, if their door is still open: three times in five minutes at the most, and never while the page is out of sight
+  let tries = [];
+  const back = c => {
+    tries = tries.filter(t => clock - t < 300);
+    if (!c || tries.length > 2) return;
+    tries.push(clock);
+    const knockAgain = async () => {
+      if (document.hidden) {
+        document.addEventListener("visibilitychange", knockAgain, { once: true });
+        return;
+      }
+      if (on() || going || room || asked !== c) return;
+      trouble = "";
+      const t = (going = setTimeout(() => {
+        if (on() || going !== t) return;
+        leave();
+        H.toast("Nobody answered. If their door is open, press Visit to try again.", null, "Home");
+      }, PATIENCE));
+      redraw();
+      await leaving;
+      if (going === t && !room) enter(c);
+    };
+    setTimeout(knockAgain, 1500);
   };
   // a visitor's own isles are put by while away, and brought out again after
   const away = () => {
@@ -912,7 +938,10 @@ const TOGETHER = (() => {
     trouble = "";
     asked = c;
     const t = (going = setTimeout(
-      () => sorry("Nobody has answered yet. Is their door open, and the page in front? This goes on knocking."),
+      () =>
+        sorry(
+          "Nobody has answered yet. Is their door open, and the page in front? If it has been open for long, ask them to reload it: an old version can't meet a new one. This goes on knocking.",
+        ),
       PATIENCE,
     ));
     redraw();

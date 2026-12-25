@@ -140,6 +140,16 @@ const SOUND = (() => {
     note(1175, 0.16, 0.09, { at: 0.22, type: "triangle" });
   };
   const prize = () => [523, 659, 784, 1047].forEach((f, i) => N && pluck(f, 0.2, i * 0.09));
+  const door = () => {
+    note(150, 0.2, 0.05, {
+      type: "sawtooth",
+      bend: 1.5,
+      soft: 0.05,
+      to: N && (N.wood || (N.wood = filter(C, "bandpass", 420, 3, N.near))),
+    });
+    note(92, 0.16, 0.16, { bend: 0.6, at: 0.2 });
+    puff(700, 0.8, 0.09, 0.08, "bandpass", null, 0.2);
+  };
   const chime = () => [784, 988, 1175, 1568].forEach((f, k) => note(f, 1.4, 0.07, { type: "triangle", at: k * 0.11 }));
   const whistle = (x, z) => {
     const v = 0.05 * (0.25 + far(x, z, 420));
@@ -258,14 +268,17 @@ const SOUND = (() => {
     const high = clamp((m.y - 12) / 45),
       beach = clamp(1 - shore / 62),
       wave = (w, p) => Math.max(0, Math.sin(T * w + p)) ** 2;
-    ease(N.swell.g, (0.2 + 0.1 * Math.sin(T * 0.7)) * (1 - high * 0.6), dt);
-    ease(N.wash.g, 0.17 * beach * (0.12 + wave(0.83, 0)) * (1 - high), dt, 4);
-    ease(N.wash2.g, 0.12 * beach * (0.1 + wave(0.61, 2)) * (1 - high), dt, 4);
+    // (in a house the sea and the wind are outside, and there is a stove)
+    const room = INDOORS.inside,
+      out = room ? 0.28 : 1;
+    ease(N.swell.g, (0.2 + 0.1 * Math.sin(T * 0.7)) * (1 - high * 0.6) * out, dt);
+    ease(N.wash.g, 0.17 * beach * (0.12 + wave(0.83, 0)) * (1 - high) * out, dt, 4);
+    ease(N.wash2.g, 0.12 * beach * (0.1 + wave(0.61, 2)) * (1 - high) * out, dt, 4);
     const speed = WYRM.up ? 0.5 + 0.5 * high : o ? clamp(o.v / 60) * 0.55 : 0;
     ease(N.wind.g, 0.015 + 0.11 * speed + 0.05 * high, dt);
     ease(N.wind.f, 420 + 420 * speed + 90 * Math.sin(T * 0.9), dt);
     // the fire, and the mountain
-    const f = far(0, 0, 60) * (o ? 0 : 1);
+    const f = room ? 0.5 : far(0, 0, 60) * (o ? 0 : 1);
     ease(N.fire.g, 0.13 * f, dt);
     if (f > 0.02 && (crack -= dt) < 0) {
       crack = rnd(0.32, 0.03);
@@ -273,8 +286,8 @@ const SOUND = (() => {
     }
     const e = I.L.find(i => i.id === "ember");
     ease(N.rumble.g, 0.5 * far(e.x, e.z, 150), dt);
-    ease(N.rain.g, 0.075 * WEATHER.wet * (WINTER.on() ? 0 : 1), dt);
-    ease(N.rain2.g, 0.05 * WEATHER.wet * (WINTER.on() ? 0 : 1), dt);
+    ease(N.rain.g, 0.075 * WEATHER.wet * (WINTER.on() ? 0 : 1) * out, dt);
+    ease(N.rain2.g, 0.05 * WEATHER.wet * (WINTER.on() ? 0 : room ? 1.4 : 1), dt);
     // the line: a bite, and what comes up
     const p = g.line ? g.line.phase : "";
     if (p !== phase) {
@@ -283,7 +296,9 @@ const SOUND = (() => {
       phase = p;
     }
     // by day a gull now and then, by night the crickets
-    if (g.tod === "night" || g.tod === "dusk") {
+    if (room || (WINTER.on() && g.tod !== "day" && g.tod !== "eve")) {
+      // (nothing: snow is quiet, and so is a room)
+    } else if (g.tod === "night" || g.tod === "dusk") {
       const v = clamp(1 - shore / 40) < 1 && I.at(m.x, m.z, 0.95) && !o ? 0.03 : 0;
       if (v && (cricket -= dt) < 0) {
         cricket = rnd(1.6, 0.55);
@@ -371,6 +386,7 @@ const SOUND = (() => {
     fire: safe(fire),
     whistle: safe(whistle),
     chime: safe(chime),
+    door: safe(door),
     boom: safe(boom),
     step: safe(step),
     // for a script: play into any context, and see what comes out

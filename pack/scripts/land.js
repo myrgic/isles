@@ -165,6 +165,19 @@ const B3_ISLES = (() => {
       r * 0.176 * sm(0.72, 0.05, d) + 0.9 * Math.sin(x * 0.09) * Math.cos(z * 0.1) * sm(0.8, 0.5, d),
     peak: r => d => r * 0.33 * sm(0.66, 0.08, d),
   };
+  // where a house stands the ground is level, and slopes to meet the rest round about. A little way back from the middle, its door to the landing stage
+  const plot = q => [-Math.sin(q.dock) * q.r * 0.16, -Math.cos(q.dock) * q.r * 0.16];
+  const level = (q, up) => {
+    if (!q.grow.cabin) return up;
+    const [a, b] = plot(q),
+      // (nobody builds on a mountain top: that one is a tableland then)
+      y0 = Math.min(6.5, up(Math.hypot(a, b) / q.r, a, b));
+    return (d, x, z) => {
+      const k = sm(q.r * 0.68, q.r * 0.46, Math.hypot(x - a, z - b)),
+        y = Math.min(up(d, x, z), 9);
+      return y + (y0 - y) * k;
+    };
+  };
   // q: the island as it is kept; K: its kind, one of LOOKS in made.js
   const raise = (q, K) => {
     const dx = Math.sin(q.dock),
@@ -182,7 +195,7 @@ const B3_ISLES = (() => {
       num: K.num,
       like: K.like,
       top: { flat: 27, low: 29, high: 30 + q.r * 0.2, peak: 30 + q.r * 0.3 }[q.hill],
-      rise: HILL[q.hill](q.r),
+      rise: level(q, HILL[q.hill](q.r)),
       dx,
       dz,
       end: q.r + 19,
@@ -1544,6 +1557,7 @@ const B3_ISLES = (() => {
     BENCH,
     HUB,
     from: placeOn,
+    plot,
     // where to sit down or lie down on the other islands: [x, z, what to look at, how]
     SPOTS: i => {
       if (i.id === "pine") {

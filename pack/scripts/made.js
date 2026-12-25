@@ -93,6 +93,7 @@ const MADE = (() => {
       crystals: "Crystals",
       rocks: "Rocks",
       lamps: "Lamps",
+      cabin: "A house", // (1 a cabin, 2 a cottage, to be gone into: indoors.js)
     },
     SIZES = [
       [36, "Small"],
@@ -968,11 +969,17 @@ const MADE = (() => {
             "pick",
             ...pickOne(
               GROWS[k],
-              [
-                ["0", "None"],
-                ["1", "Some"],
-                ["2", "Lots"],
-              ],
+              k === "cabin"
+                ? [
+                    ["0", "None"],
+                    ["1", "A cabin"],
+                    ["2", "A cottage"],
+                  ]
+                : [
+                    ["0", "None"],
+                    ["1", "Some"],
+                    ["2", "Lots"],
+                  ],
               String(q.grow[k] || 0),
               v => (q.grow[k] = +v),
             ),

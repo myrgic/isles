@@ -2085,7 +2085,7 @@ const ISLES = (() => {
     if (T - A.touch() < 0.1) quiet = 0;
     const away = quiet > 50 && !$("book").open;
     document.body.classList.toggle("idle", away);
-    TOUR.tick(dt, quiet, away && !WYRM.up);
+    TOUR.tick(dt, quiet, away && !WYRM.up && !INDOORS.inside && !g.line);
     if (away && !g.aboard && !TOUR.on) st.yaw += dt * 0.018;
     if ((hourT -= dt) < 0) {
       hourT = 1;
@@ -2776,6 +2776,7 @@ const ISLES = (() => {
       p.append(
         L,
         el("div", "row", save, file, wipe),
+        el("p", "dim", version().long),
         el(
           "p",
           "dim",
@@ -2786,7 +2787,7 @@ const ISLES = (() => {
         el(
           "p",
           "keys dim",
-          "W A S D or arrows walk and steer, Shift hurries, Space jumps, E does what the green button says, F fishes, J opens the journal, M the map, B puts things out, P takes a photo. R leaves the wheel and climbs the mast. G calls the dragon, once she knows you. 1 to 5 cheer, wave, sit, think and nap. Drag to look round. On a phone, a tap jumps.",
+          "W A S D or arrows walk and steer, Shift hurries, Space jumps, E does what the green button says, F fishes, J opens the journal, M the map, B puts things out, P takes a photo. R leaves the wheel and climbs the mast. G calls the dragon, once she knows you. 1 to 5 cheer, wave, sit, think and nap. Drag to look round. On a phone, a tap jumps. With a controller: A is the green button, X the other one, B jumps, Y leaves the wheel or calls the dragon, the triggers climb and dive, the cross waves and sits.",
         ),
       );
     },
@@ -3048,6 +3049,14 @@ const ISLES = (() => {
     b.seat = b.look = undefined;
   };
   // the land laid out anew. Nobody is left standing in the water, and no boat on land
+  // ours, and those on islands that players raised
+  const houses = () => {
+    A.st.props = A.st.props.filter(p => !p.house);
+    for (const h of INDOORS.HOUSES(I)) {
+      const q = A.place(h.name, h.x, h.z, h.size, h.yaw);
+      if (q) q.fixed = q.house = 1;
+    }
+  };
   const again = () => {
     const st = A.st,
       m = st.me,
@@ -3063,6 +3072,7 @@ const ISLES = (() => {
         [b.x, b.z] = some(b, b.isle, 0.5);
       }
     A.enter("isles" + sea, st.tod);
+    houses();
     if (was !== "isles") delete B3_ARENAS.A[was];
     A.replant();
     for (const o of [boat, ...fleet])
@@ -3295,8 +3305,27 @@ const ISLES = (() => {
     out.forEach(log);
     return out;
   };
+  // which version this is: a release by its number, and anything else as what it was built from (build in area/pack.js)
+  const version = () => {
+    const { version: v, build: b = {} } = ENGINE.pack;
+    if (b.release) return { short: "v" + v, long: "The Isles, version " + v + "." };
+    const from = [b.of, b.commit && b.commit + (b.changed ? " with edits" : "")].filter(Boolean);
+    return {
+      dev: true,
+      short: ["dev", ...from].join(" · "),
+      long:
+        "The Isles, a dev version" +
+        (from.length ? " (" + from.join(", ") + ")" : "") +
+        ". The last release was " +
+        v +
+        ".",
+    };
+  };
   const start = a => {
     A = a;
+    const v = version();
+    $("version").textContent = v.short;
+    $("version").classList.toggle("dev", !!v.dev);
     A.st.name = "isles";
     load();
     MADE.load(maker);
@@ -3310,13 +3339,12 @@ const ISLES = (() => {
     m.r = 1.8;
     st.herd = [];
     st.props = [];
-    st.yaw = 0.35;
+    st.yaw = -0.3;
     st.pitch = 0.3;
     st.zoom = 1.15;
     A.enter("isles", g.tod);
     sea = 0;
     for (const p of [
-      ...INDOORS.HOUSES(I).map(h => [h.name, h.x, h.z, h.size, h.yaw]),
       ["signw", 13, 43, 0.5, 0.35],
       ["crafts", ...I.from(I.L[5], [9, 20]), 0.62, 0.6],
       ["tub", ...I.from(I.L[5], [-5, -28]), 0.8, 0],
@@ -3328,6 +3356,7 @@ const ISLES = (() => {
       const q = A.place(...p);
       if (q) q.fixed = 1;
     }
+    houses();
     const news = back();
     for (const p of S.put) {
       A.place(...p);
