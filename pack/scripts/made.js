@@ -1,0 +1,1026 @@
+// What players make: characters and islands, put together in the game and there at once, with nothing to build. A made thing is data and never code: a few names out of our own lists, numbers within a range, colours and short text. So it can be kept with the rest, sent to a friend and taken from one. Author: Cog.
+//   a character  {id: "c_…", name, body, head: whose they are, tall, pal: {"b3": "#rrggbb"} (b: a colour of the body's model, h: of the head's), quirk, isle: where they live, says: [lines]}
+//   an island    {id: "i_…", name, x, z, r, p: how its shore runs, dock, look: one of LOOKS, hill: one of HILLS, sand, land: "#rrggbb", grow: {one of GROWS: 0 to 2}}
+// A character's model is worked out here from two of ours: the body of one, and the head of another set on its neck. land.js raises the islands.
+const MADE = (() => {
+  let A = null,
+    H = null,
+    W = null,
+    I = null,
+    base = 0; // (how many islands are ours)
+  const MOST = { isles: 6, folk: 8, strange: 24, says: 6 },
+    folk = new Map(), // mine: they live here
+    strange = new Map(), // a friend's, while they are over or I am
+    models = new Map();
+
+  // ---- the kinds there are. `like`: which of our islands the fish and the visitors take it for
+  const LOOKS = {
+    meadow: {
+      name: "Meadow",
+      like: "hearth",
+      num: 0,
+      sand: "#f0dca4",
+      land: "#86cc60",
+      hill: "low",
+      grow: { trees: 1, bushes: 1, flowers: 2, grass: 2 },
+    },
+    beach: {
+      name: "Beach",
+      like: "palm",
+      num: 1,
+      sand: "#f8e6b4",
+      land: "#eedc9c",
+      hill: "flat",
+      grow: { palms: 2, grass: 1, rocks: 1 },
+    },
+    forest: {
+      name: "Forest",
+      like: "pine",
+      num: 0,
+      sand: "#d8c49c",
+      land: "#5c9c58",
+      hill: "high",
+      grow: { pines: 2, mushrooms: 1, grass: 2 },
+    },
+    autumn: {
+      name: "Autumn",
+      like: "loose",
+      num: 0,
+      sand: "#ecc8a0",
+      land: "#c8a858",
+      hill: "low",
+      grow: { autumn: 2, bushes: 1, grass: 2 },
+    },
+    snow: {
+      name: "Snow",
+      like: "pine",
+      num: 1,
+      sand: "#b8c8dc",
+      land: "#e4ecf4",
+      hill: "high",
+      grow: { snowy: 2, rocks: 1, crystals: 1 },
+    },
+    ash: {
+      name: "Ash",
+      like: "ember",
+      num: 2,
+      sand: "#6c5a58",
+      land: "#4c3e42",
+      hill: "peak",
+      grow: { rocks: 2, crystals: 1 },
+    },
+    reef: {
+      name: "Reef",
+      like: "lantern",
+      num: 0,
+      sand: "#e4d8f0",
+      land: "#5a9a98",
+      hill: "low",
+      grow: { crystals: 2, mushrooms: 2, grass: 1 },
+    },
+  };
+  const HILLS = { flat: "Flat", low: "Rolling", high: "A hill", peak: "A mountain" },
+    GROWS = {
+      trees: "Leafy trees",
+      autumn: "Autumn trees",
+      pines: "Pines",
+      snowy: "Snowy pines",
+      palms: "Palms",
+      bushes: "Bushes",
+      flowers: "Flowers",
+      grass: "Long grass",
+      mushrooms: "Mushrooms",
+      crystals: "Crystals",
+      rocks: "Rocks",
+      lamps: "Lamps",
+    },
+    SIZES = [
+      [36, "Small"],
+      [46, "Middling"],
+      [56, "Large"],
+    ];
+
+  // ---- what may be in one: whatever isn't, is left out or put right. This is where a save and a friend's page both come in
+  const has = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k),
+    num = (v, lo, hi, or) => (typeof v === "number" && v >= lo && v <= hi ? v : or),
+    ink = (v, or) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : or),
+    text = (v, n) => N().clean(v, n),
+    N = () => TOGETHER,
+    fresh = k => k + "_" + Array.from(crypto.getRandomValues(new Uint8Array(8)), v => (v % 36).toString(36)).join("");
+  const upright = n => {
+      const D = HD_ANIMALS[n];
+      return !!D && !!D.gait.acts && ["leg", "head"].every(k => D.rig.some(r => r[5] === k));
+    },
+    // ours alone, never one that is made already
+    bodies = () => Object.keys(HD_ANIMALS).filter(upright),
+    // (a trunk down to the ground, a neck as long as a tree, a frill that looks at the sky: these look wrong on two legs)
+    NOT = new Set(["elephant", "brachiosaurus", "triceratops"]),
+    heads = () => [
+      ...bodies(),
+      ...[...Object.keys(W.names), ...W.guests.map(g => g.id)].filter(n => !NOT.has(n) && headed(n)),
+    ],
+    headed = n => {
+      const D = HD_ANIMALS[n],
+        i = D ? D.rig.findIndex(r => r[5] === "head") : -1;
+      return i > 0 && !upright(n) && D.rig[D.rig[i][1]][5] !== "head" && (D.st || []).some(s => under(D, i).has(s[0]));
+    };
+  const cleanFolk = q => {
+    if (!q || typeof q !== "object" || !/^c_[a-z0-9]{4,12}$/.test(q.id)) return null;
+    if (!bodies().includes(q.body) || !heads().includes(q.head)) return null;
+    const pal = {};
+    if (q.pal && typeof q.pal === "object")
+      for (const k of Object.keys(q.pal).slice(0, 48))
+        if (/^[bh]\d{1,2}$/.test(k) && ink(q.pal[k])) pal[k] = ink(q.pal[k]);
+    return {
+      id: q.id,
+      name: text(q.name, 16) || "Somebody",
+      body: q.body,
+      head: q.head,
+      tall: num(q.tall, 8, 26, 15),
+      pal,
+      quirk: has(W.likes, q.quirk) ? q.quirk : "dreamy",
+      isle: typeof q.isle === "string" && /^[a-z0-9_]{1,16}$/.test(q.isle) ? q.isle : "hearth",
+      says: (Array.isArray(q.says) ? q.says : [])
+        .slice(0, MOST.says)
+        .map(t => text(t, 90))
+        .filter(Boolean),
+    };
+  };
+  const cleanIsle = q => {
+    if (!q || typeof q !== "object" || !/^i_[a-z0-9]{4,12}$/.test(q.id) || !has(LOOKS, q.look)) return null;
+    const x = num(q.x, -430, 430, null),
+      z = num(q.z, -430, 430, null),
+      K = LOOKS[q.look],
+      grow = {};
+    if (x === null || z === null) return null;
+    for (const k in GROWS) if (q.grow && has(q.grow, k) && [1, 2].includes(q.grow[k])) grow[k] = q.grow[k];
+    return {
+      id: q.id,
+      name: text(q.name, 20) || "An island",
+      x: Math.round(x),
+      z: Math.round(z),
+      r: num(q.r, 30, 60, 46),
+      p: num(q.p, 0, 7, 1),
+      dock: num(q.dock, -7, 7, 0),
+      look: q.look,
+      hill: has(HILLS, q.hill) ? q.hill : K.hill,
+      sand: ink(q.sand, K.sand),
+      land: ink(q.land, K.land),
+      grow,
+    };
+  };
+  const list = (L, f, n) => {
+    const seen = new Set();
+    return (Array.isArray(L) ? L.slice(0, n) : []).map(f).filter(q => q && !seen.has(q.id) && seen.add(q.id));
+  };
+
+  // ---- a character's model
+  // a part of a model and all that hangs on it
+  const under = (D, i) => {
+    const S = new Set([i]);
+    D.rig.forEach((r, k) => {
+      if (S.has(r[1])) S.add(k);
+    });
+    return S;
+  };
+  const neck = D => D.rig.findIndex(r => r[5] === "head");
+  // how high a head is, ears and hats left out
+  const headSize = n => {
+    const M = monModel(n),
+      p = M.parts[neck(M.D)].p;
+    let lo = 1e9,
+      hi = -1e9;
+    for (let v = 1; v < p.length; v += 3) {
+      lo = Math.min(lo, p[v]);
+      hi = Math.max(hi, p[v]);
+    }
+    return hi - lo;
+  };
+  // the strokes a face is drawn with, made larger or smaller: [kind, numbers, letter]
+  const strokes = (L, s) => L.map(([k, v, c]) => [k, v.map(q => q * s), c]);
+  // one of ours as it is, or the body of one with another's head. The head's colours come first, for its face names them by letter; b, h: which colour of whose each is now
+  const mix = (body, head) => {
+    const key = body + "+" + head;
+    let G = models.get(key);
+    if (G) return G;
+    const B = monModel(body);
+    if (body === head) {
+      G = { D: B.D, parts: B.parts, front: B.front, face: B.D.face, from: B.D.mats.map((_, i) => "b" + i) };
+      models.set(key, G);
+      return G;
+    }
+    const Q = monModel(head),
+      b = B.D,
+      h = Q.D,
+      bi = neck(b),
+      hi = neck(h),
+      off = under(b, bi),
+      on = under(h, hi),
+      s = Math.max(0.6, Math.min(1.7, headSize(body) / headSize(head))),
+      J = b.rig[bi].slice(2, 5),
+      K = h.rig[hi].slice(2, 5),
+      put = p => [0, 1, 2].map(a => (p[a] - K[a]) * s + J[a]),
+      nm = h.mats.length,
+      np = h.pal.length,
+      idx = e => (Array.isArray(e) ? [e[0] + np, e[1] + np, e[2]] : e + np),
+      letter = (t, n) => t.replace(/[^./]/g, c => String.fromCharCode(c.charCodeAt(0) + n)),
+      toB = new Map(),
+      toH = new Map(),
+      rig = [],
+      parts = [];
+    b.rig.forEach((r, i) => {
+      if (off.has(i)) return;
+      toB.set(i, rig.length);
+      rig.push([r[0], r[1] < 0 ? -1 : toB.get(r[1]), ...r.slice(2)]);
+      const P = B.parts[i];
+      parts.push(Object.assign({}, P, { c: P.c.map(c => c + nm) }));
+    });
+    h.rig.forEach((r, i) => {
+      if (!on.has(i)) return;
+      toH.set(i, rig.length);
+      rig.push([r[0], i === hi ? toB.get(b.rig[bi][1]) : toH.get(r[1]), ...put(r.slice(2, 5)), ...r.slice(5)]);
+      const P = Q.parts[i],
+        p = new Float32Array(P.p.length);
+      for (let v = 0; v < p.length; v += 3) p.set(put([P.p[v], P.p[v + 1], P.p[v + 2]]), v);
+      parts.push(Object.assign({}, P, { p, q: new Float32Array(P.q.length) }));
+    });
+    // eyes and mouths: the head's own, then whatever is drawn on the body
+    const st = [],
+      face = [],
+      stH = new Map(),
+      stB = new Map();
+    (h.st || []).forEach((q, i) => {
+      if (!on.has(q[0])) return;
+      stH.set(i, st.length);
+      st.push([toH.get(q[0]), ...put(q.slice(1, 4)), ...q.slice(4)]);
+    });
+    (b.st || []).forEach((q, i) => {
+      if (off.has(q[0])) return;
+      stB.set(i, st.length);
+      st.push([toB.get(q[0]), ...q.slice(1, 7), letter(q[7], nm), q[8] ? letter(q[8], nm) : q[8]]);
+    });
+    for (const [who, L, at] of h.face || []) {
+      if (who === "+") {
+        if (on.has(at[0])) face.push(["+", strokes(L, s), [toH.get(at[0]), ...put(at.slice(1, 4)), ...at.slice(4)]]);
+        continue;
+      }
+      const t = [...String(who)].map(c => stH.get(+c));
+      if (!t.includes(undefined))
+        face.push([t.join(""), strokes(L, s), ...(at ? [[...put(at.slice(0, 3)), ...at.slice(3)]] : [])]);
+    }
+    for (const [who, L, at] of b.face || []) {
+      if (who === "+") continue;
+      const t = [...String(who)].map(c => stB.get(+c));
+      if (!t.includes(undefined))
+        face.push([t.join(""), L.map(([k, v, c]) => [k, v, letter(c, nm)]), ...(at ? [at] : [])]);
+    }
+    const looks = {};
+    for (const k in h.looks || {})
+      looks[k] = h.looks[k].filter(q => stH.has(q[0])).map(q => [stH.get(q[0]), q[1], strokes(q[2], s), ...q.slice(3)]);
+    const D = Object.assign({}, b, {
+      rig,
+      st,
+      face,
+      looks,
+      ln: [
+        ...(h.ln || [])
+          .filter(q => on.has(q[0]))
+          .map(([k, c, p]) => {
+            const o = [];
+            for (let v = 0; v < p.length; v += 3) o.push(...put(p.slice(v, v + 3)));
+            return [toH.get(k), c, o];
+          }),
+        ...(b.ln || []).filter(q => !off.has(q[0])).map(([k, c, p]) => [toB.get(k), c + nm, p]),
+      ],
+      mats: [...h.mats, ...b.mats.map(r => r.map(idx))],
+      pal: [...h.pal, ...b.pal],
+      ink: b.ink.map(idx),
+      glow: [...(h.glow || []), ...(b.glow || []).map(v => v + nm)],
+    });
+    G = {
+      D,
+      parts,
+      front: B.front,
+      face,
+      from: [...h.mats.map((_, i) => "h" + i), ...b.mats.map((_, i) => "b" + i)],
+    };
+    models.set(key, G);
+    return G;
+  };
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)),
+    hex = c =>
+      "#" +
+      c
+        .map(v =>
+          Math.max(0, Math.min(255, Math.round(v)))
+            .toString(16)
+            .padStart(2, "0"),
+        )
+        .join("");
+  // the four tones of a colour: light, itself, and two that go toward the blue of a shade
+  const tones = c => {
+    const a = rgb(c),
+      to = (b, k) => a.map((v, i) => v + (b[i] - v) * k),
+      lit = to([255, 252, 240], 0.28),
+      dim = to([44, 28, 84], 0.3).map(v => v * 0.92),
+      deep = to([34, 20, 66], 0.58).map(v => v * 0.86);
+    return [lit, a, dim, deep].map(hex);
+  };
+  // the colours one may choose: every one that is more than a speck, the most seen first, by where it is
+  const PLACE = {
+    head: "Head",
+    ear: "Ears",
+    hair: "Hair",
+    hang: "Hair",
+    leg: "Legs",
+    shin: "Legs",
+    foot: "Feet",
+    arm: "Arms",
+    fin: "Arms",
+    elbow: "Arms",
+    fingers: "Hands",
+    tail: "Tail",
+    prop: "Cane",
+    jaw: "Mouth",
+  };
+  const paints = (body, head) => {
+    const G = mix(body, head);
+    if (G.paints) return G.paints;
+    const n = G.D.mats.map(() => ({ all: 0, at: {} }));
+    let all = 0;
+    G.parts.forEach((P, k) => {
+      const role = G.D.rig[k][5],
+        at = PLACE[role] || (k ? "Trimmings" : "Body");
+      // (by how much skin it covers, and not by how finely that is made)
+      for (let t = 0; t < P.I.length; t += 3) {
+        const [a, b, c] = [P.I[t] * 3, P.I[t + 1] * 3, P.I[t + 2] * 3],
+          p = P.p,
+          u = [0, 1, 2].map(i => p[b + i] - p[a + i]),
+          v = [0, 1, 2].map(i => p[c + i] - p[a + i]),
+          w = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]),
+          q = n[P.c[P.I[t]]];
+        q.all += w;
+        q.at[at] = (q.at[at] || 0) + w;
+        all += w;
+      }
+    });
+    const used = {};
+    G.paints = n
+      .map((q, i) => ({ q, i }))
+      .filter(({ q }) => q.all > all * 0.008)
+      .sort((a, b) => b.q.all - a.q.all)
+      .slice(0, 12)
+      .map(({ q, i }) => {
+        const name = Object.keys(q.at).sort((a, b) => q.at[b] - q.at[a])[0],
+          k = (used[name] = (used[name] || 0) + 1),
+          e = G.D.mats[i][1];
+        return { key: G.from[i], name: name + (k > 1 ? " " + k : ""), was: G.D.pal[Array.isArray(e) ? e[0] : e] };
+      });
+    return G.paints;
+  };
+  // the model in somebody's own colours
+  const dress = q => {
+    const G = mix(q.body, q.head),
+      pal = G.D.pal.slice(),
+      mats = G.D.mats.map((r, i) => {
+        const c = q.pal[G.from[i]];
+        if (!c) return r;
+        pal.push(...tones(c));
+        return [4, 3, 2, 1].map(v => pal.length - v);
+      });
+    return { G, D: Object.assign({}, G.D, { pal, mats, tall: q.tall }) };
+  };
+  // from now on there is somebody of that name, for the engine and for everything here
+  const know = q => {
+    if (Object.hasOwn(HD_MONS, q.id)) return;
+    const { G, D } = dress(q);
+    HD_MONS[q.id] = D;
+    MON_M[q.id] = { D, front: G.front, parts: G.parts };
+    MON_FACE[q.id] = G.face;
+    MON_STANCE[q.id] = D.stance;
+  };
+  // the same for one who isn't kept yet: {name: whose shape, pal, ink, key}
+  let drafts = 0;
+  const draft = q => {
+    const { G, D } = dress(q),
+      name = "draft_" + q.body + "_" + q.head;
+    if (!Object.hasOwn(HD_MONS, name)) {
+      HD_MONS[name] = G.D;
+      MON_M[name] = { D: G.D, front: G.front, parts: G.parts };
+      MON_FACE[name] = G.face;
+      MON_STANCE[name] = G.D.stance;
+    }
+    const at = e => {
+      const f = i => rgb(D.pal[i]),
+        c = Array.isArray(e) ? f(e[0]).map((v, i) => v + (f(e[1])[i] - v) * e[2]) : f(e);
+      return Math.round(c[0]) | (Math.round(c[1]) << 8) | (Math.round(c[2]) << 16);
+    };
+    return { name, pal: D.mats.map(r => r.map(at)), key: "draft" + ++drafts };
+  };
+
+  // ---- who and what there is
+  const live = q => {
+      know(q);
+      folk.set(q.id, q);
+      W.names[q.id] = q.name;
+      W.quirk[q.id] = q.quirk;
+      W.homes[q.id] = q.isle;
+    },
+    unlive = id => {
+      folk.delete(id);
+      delete W.names[id];
+      delete W.quirk[id];
+      delete W.homes[id];
+    };
+  // a friend's character: known by its name and drawn, but nobody who lives here or whom I could be
+  const meet = q => {
+    const c = cleanFolk(q);
+    if (!c) return null;
+    if (!folk.has(c.id) && !strange.has(c.id)) {
+      if (strange.size >= MOST.strange) return null;
+      know(c);
+      strange.set(c.id, c);
+    }
+    return c;
+  };
+  const who = id => folk.get(id) || strange.get(id) || null;
+  // the islands there are now: ours, and these
+  const raised = q => I.raise(q, LOOKS[q.look]);
+  const sea = L => {
+    const was = new Map(I.L.slice(base).map(i => [i.id, i]));
+    I.L.length = base;
+    // (the same object for the same island: whoever lives there holds on to it)
+    for (const q of L) I.L.push(Object.assign(was.get(q.id) || {}, raised(q)));
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const now = () => I.L.slice(base).map(i => i.made);
+  const kept = () => H.S.made || (H.S.made = { isles: [], folk: [] });
+  // at the start: what the save has. An island that lies in the way of a new one of ours drifts to the nearest open water
+  const load = h => {
+    H = h;
+    A = h.api;
+    W = h.words;
+    I = h.isles;
+    base = I.L.length;
+    const q = H.S.made || {};
+    H.S.made = { isles: list(q.isles, cleanIsle, MOST.isles), folk: list(q.folk, cleanFolk, MOST.folk) };
+    H.S.made.folk.forEach(live);
+    const L = [];
+    for (const i of kept().isles) {
+      const others = [...I.L, ...L.map(raised)];
+      if (!I.room(i.x, i.z, i.r, others)) {
+        const to = I.free(i.r, i.x, i.z, others)[0];
+        if (!to) continue;
+        for (const p of H.S.put || [])
+          if (Math.hypot(p[1] - i.x, p[2] - i.z) < i.r) {
+            p[1] += to[0] - i.x;
+            p[2] += to[1] - i.z;
+          }
+        // (and I, if that is where I was: off the landing stage, for that may lie on another side now)
+        const m = H.S.at,
+          d = m ? Math.hypot(m[0] - i.x, m[1] - i.z) : 1e9;
+        if (d < i.r + 30) {
+          const k = Math.min(1, (i.r * 0.7) / d);
+          H.S.at = [to[0] + (m[0] - i.x) * k, to[1] + (m[1] - i.z) * k];
+        }
+        [i.x, i.z] = to;
+        i.dock = I.berth(i, others);
+      }
+      L.push(i);
+    }
+    sea(L);
+  };
+  // the host's, while I am over; and mine again
+  const visit = m => {
+      const away = [];
+      list(m.folk, cleanFolk, MOST.folk).forEach(meet);
+      for (const i of list(m.isles, cleanIsle, MOST.isles))
+        if (I.room(i.x, i.z, i.r, [...I.L.slice(0, base), ...away.map(raised)])) away.push(i);
+      if (same(now(), away)) return;
+      sea(away);
+      H.again();
+    },
+    home = () => {
+      strange.clear();
+      if (same(now(), kept().isles)) return;
+      sea(kept().isles);
+      H.again();
+    };
+
+  // ---- the pages
+  let at = null, // what is being made: {kind, q, was}
+    turn = -0.5;
+  const surprise = () => {
+    const one = L => L[(Math.random() * L.length) | 0],
+      body = one(bodies()),
+      head = one(heads()),
+      pal = {},
+      h0 = Math.random() * 360;
+    paints(body, head).forEach((p, i) => {
+      if (Math.random() < 0.25) return;
+      const h = (h0 + [0, 28, 180, 205, 120][i % 5] + Math.random() * 16) % 360,
+        s = 0.3 + Math.random() * 0.45,
+        l = 0.32 + Math.random() * 0.5,
+        f = n => {
+          const k = (n + h / 30) % 12;
+          return (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255;
+        };
+      pal[p.key] = hex([f(0), f(8), f(4)]);
+    });
+    return { body, head, pal, tall: Math.round(11 + Math.random() * 9) };
+  };
+  const pickOne = (label, L, v, f) => {
+    const { el } = H,
+      s = el(
+        "select",
+        "",
+        ...L.map(([k, t]) => {
+          const o = el("option", "", t);
+          o.value = k;
+          return o;
+        }),
+      ),
+      l = el("label", "", label);
+    s.value = v;
+    s.id = "made-" + label.replace(/\W+/g, "-");
+    l.htmlFor = s.id;
+    s.onchange = () => f(s.value);
+    return [l, s];
+  };
+  const field = (label, v, n, f, hint) => {
+    const { el } = H,
+      i = el("input", ""),
+      l = el("label", "", label);
+    i.id = "made-" + label.replace(/\W+/g, "-");
+    l.htmlFor = i.id;
+    i.maxLength = n;
+    i.value = v;
+    i.placeholder = hint || "";
+    i.autocomplete = "off";
+    i.oninput = () => f(i.value);
+    return [l, i];
+  };
+  const swatch = (label, v, f) => {
+    const { el } = H,
+      i = el("input", ""),
+      l = el("label", "swatch", i, el("span", "", label));
+    i.type = "color";
+    i.value = v;
+    i.oninput = () => f(i.value);
+    return l;
+  };
+  // a row of pictures to choose from
+  const faces = (label, L, v, f) => {
+    const { el } = H;
+    return el(
+      "fieldset",
+      "who small",
+      el("legend", "ask", label),
+      ...L.map(n => {
+        const i = el("input", "");
+        i.type = "radio";
+        i.name = "made-" + label.replace(/\W+/g, "-");
+        i.value = n;
+        i.checked = n === v;
+        i.onchange = () => f(n);
+        const im = H.pic(H.icon(n)),
+          l = el("label", "it", i, im);
+        i.setAttribute("aria-label", H.cap(titled(n)));
+        l.title = H.cap(titled(n));
+        return l;
+      }),
+    );
+  };
+  const titled = n => W.names[n] || (W.guests.find(g => g.id === n) || { name: n }).name;
+  const act = (t, f, c = "") => {
+    const b = H.el("button", c, t);
+    b.onclick = f;
+    return b;
+  };
+  // asked twice before anything goes
+  const sure = (t, f) => {
+    const b = act(t, () => {
+      if (b.dataset.sure) f();
+      else {
+        b.dataset.sure = 1;
+        b.textContent = "Sure? It can't be undone";
+      }
+    });
+    return b;
+  };
+  const off = p => {
+    if (!N().visiting()) return false;
+    p.append(
+      H.el("p", "", "You're on " + N().who(0) + "'s isles. What you make belongs on your own, so go home first."),
+    );
+    return true;
+  };
+
+  const folkPage = p => {
+    const { el } = H;
+    if (off(p)) return;
+    if (at && at.kind === "folk") return folkForm(p);
+    const L = [...folk.values()];
+    p.append(
+      el(
+        "p",
+        "dim",
+        L.length ? "They live here with the others." : "Make somebody new. They move in the moment you're done.",
+      ),
+      el(
+        "div",
+        "grid",
+        ...L.map(q => {
+          const b = act(
+            "",
+            () => {
+              at = { kind: "folk", q: structuredClone(q), was: q.id };
+              H.show("folk");
+            },
+            "it",
+          );
+          b.append(H.pic(H.icon(q.id)), el("b", "", H.cap(q.name)), el("span", "", "Change"));
+          return b;
+        }),
+      ),
+    );
+    const go = act(
+      "New character",
+      () => {
+        at = {
+          kind: "folk",
+          q: { id: "", name: "", quirk: "dreamy", isle: H.here().id, says: [], ...surprise() },
+          was: null,
+        };
+        H.show("folk");
+      },
+      "go",
+    );
+    go.disabled = L.length >= MOST.folk;
+    p.append(el("div", "row", go));
+    if (go.disabled) p.append(el("p", "dim", MOST.folk + " is as many as fit. Say goodbye to one to make another."));
+  };
+  const folkForm = p => {
+    const { el } = H,
+      q = at.q,
+      img = H.pic(""),
+      cols = el("div", "swatches");
+    let due = 0;
+    const draw = () => {
+        due = 0;
+        img.src = H.portrait(draft(q), 192, turn);
+      },
+      later = () => {
+        if (!due) due = setTimeout(draw, 40);
+      },
+      colours = () =>
+        cols.replaceChildren(
+          ...paints(q.body, q.head).map(c =>
+            swatch(c.name, q.pal[c.key] || c.was, v => {
+              q.pal[c.key] = v;
+              later();
+            }),
+          ),
+        );
+    img.alt = "How they look";
+    const shape = () => {
+        colours();
+        later();
+      },
+      high = el("input", "");
+    high.type = "range";
+    high.min = 8;
+    high.max = 26;
+    high.value = q.tall;
+    high.id = "made-tall";
+    high.oninput = () => (q.tall = +high.value);
+    const hl = el("label", "", "How tall");
+    hl.htmlFor = high.id;
+    const says = el("textarea", "");
+    says.id = "made-says";
+    says.rows = 3;
+    says.value = q.says.join("\n");
+    says.placeholder = "One line each, up to " + MOST.says;
+    says.oninput = () => (q.says = says.value.split("\n"));
+    const sl = el("label", "", "Things they say");
+    sl.htmlFor = says.id;
+    colours();
+    draw();
+    const done = act(
+      at.was ? "Keep the changes" : "Move them in",
+      () => {
+        const c = cleanFolk(Object.assign({}, q, { id: fresh("c") }));
+        if (!c) return;
+        const was = at.was;
+        at = null;
+        const L = kept().folk,
+          k = L.findIndex(o => o.id === was);
+        if (k >= 0) L[k] = c;
+        else L.push(c);
+        live(c);
+        // (whoever is changed is somebody new to the engine, so what they had goes over to the new one)
+        if (was) {
+          H.swap(was, c.id);
+          unlive(was);
+        }
+        H.arrive(c.id, !was);
+      },
+      "go",
+    );
+    p.append(
+      el(
+        "div",
+        "maker",
+        el(
+          "div",
+          "look",
+          img,
+          el(
+            "div",
+            "row",
+            act("Turn", () => {
+              turn += Math.PI / 4;
+              draw();
+            }),
+            act("Surprise me", () => {
+              Object.assign(q, surprise());
+              H.show("folk");
+            }),
+          ),
+        ),
+        el(
+          "div",
+          "",
+          el(
+            "div",
+            "set",
+            ...field("Name", q.name, 16, v => (q.name = v), "Somebody"),
+            hl,
+            high,
+            ...pickOne(
+              "Temper",
+              Object.keys(W.likes).map(k => [k, H.cap(k)]),
+              q.quirk,
+              v => (q.quirk = v),
+            ),
+            ...pickOne(
+              "Lives on",
+              I.L.map(i => [i.id, i.name]),
+              I.L.some(i => i.id === q.isle) ? q.isle : I.L[0].id,
+              v => (q.isle = v),
+            ),
+          ),
+          sl,
+          says,
+        ),
+      ),
+      faces("Head", heads(), q.head, n => {
+        q.head = n;
+        shape();
+      }),
+      faces("Body", bodies(), q.body, n => {
+        q.body = n;
+        shape();
+      }),
+      el("p", "ask", "Colours"),
+      cols,
+    );
+    const row = el(
+      "div",
+      "row last",
+      done,
+      act("Never mind", () => ((at = null), H.show("folk"))),
+    );
+    if (at.was) {
+      const id = at.was;
+      row.append(
+        sure("Say goodbye", () => {
+          at = null;
+          kept().folk = kept().folk.filter(o => o.id !== id);
+          H.goodbye(id);
+          unlive(id);
+          H.keep();
+          H.show("folk");
+        }),
+      );
+    }
+    p.append(row);
+  };
+
+  const islePage = p => {
+    const { el } = H;
+    if (off(p)) return;
+    if (H.busy()) {
+      p.append(el("p", "", "Go ashore first. New land and a boat under way don't mix."));
+      return;
+    }
+    if (at && at.kind === "isle") return isleForm(p);
+    const L = kept().isles;
+    p.append(
+      el(
+        "p",
+        "dim",
+        L.length ? "Yours, out there with the rest." : "Raise an island of your own, wherever there's open water.",
+      ),
+      ...L.map(q => {
+        const row = el("div", "row");
+        row.append(
+          act("Go there", () => H.go(q.id)),
+          act("Change", () => {
+            at = { kind: "isle", q: structuredClone(q), was: q.id };
+            H.show("lands");
+          }),
+        );
+        return el("div", "pair", el("b", "", q.name), row);
+      }),
+    );
+    const go = act(
+      "New island",
+      () => {
+        const q = { id: fresh("i"), name: "", r: 46, p: Math.random() * 6.28, look: "meadow", ...plain("meadow") };
+        place(q, H.me());
+        at = { kind: "isle", q, was: null };
+        H.show("lands");
+      },
+      "go",
+    );
+    go.disabled = L.length >= MOST.isles;
+    p.append(el("div", "row", go));
+    if (go.disabled) p.append(el("p", "dim", MOST.isles + " is as many as the sea will hold."));
+  };
+  const plain = k => ({
+      hill: LOOKS[k].hill,
+      sand: LOOKS[k].sand,
+      land: LOOKS[k].land,
+      grow: Object.assign({}, LOOKS[k].grow),
+    }),
+    others = q => I.L.filter(i => i.id !== q.id);
+  // the nearest open water to a place, for an island of that size; false: there is none
+  const place = (q, to) => {
+    const s = I.room(to.x, to.z, q.r, others(q))
+      ? [Math.round(to.x), Math.round(to.z)]
+      : I.free(q.r, to.x, to.z, others(q))[0];
+    if (!s) return false;
+    [q.x, q.z] = s;
+    q.dock = I.berth(q, others(q));
+    return true;
+  };
+  const isleForm = p => {
+    const { el } = H,
+      q = at.q,
+      map = el("div", "sea"),
+      note = el("p", "dim"),
+      done = act(
+        at.was ? "Change it" : "Raise it",
+        () => {
+          const c = cleanIsle(q);
+          if (!c || !I.room(c.x, c.z, c.r, others(c))) return;
+          const was = at.was;
+          at = null;
+          const L = kept().isles,
+            k = L.findIndex(o => o.id === was),
+            old = L[k];
+          if (k >= 0) L[k] = c;
+          else L.push(c);
+          H.move(old, c, () => sea(L));
+        },
+        "go",
+      );
+    const draw = () => {
+      const c = q.x === undefined ? null : cleanIsle(q),
+        ok = !!c;
+      map.replaceChildren(H.chart(others(q).concat(c ? [raised(c)] : []), c && c.id, go));
+      note.textContent = ok
+        ? "Tap the map to move it. It goes to the nearest water with room enough."
+        : "There's no room left for one that size. Try a smaller one.";
+      done.disabled = !ok;
+    };
+    const go = to => {
+      place(q, to);
+      draw();
+    };
+    const spots = () => I.free(q.r, 0, 0, others(q));
+    if (q.x === undefined) place(q, H.me());
+    draw();
+    p.append(
+      el(
+        "div",
+        "maker",
+        el(
+          "div",
+          "look",
+          map,
+          note,
+          el(
+            "div",
+            "row",
+            act("Another place", () => {
+              const L = spots();
+              if (L.length) {
+                const s = L[(Math.random() * L.length) | 0];
+                go({ x: s[0], z: s[1] });
+              }
+            }),
+            act("Another shape", () => {
+              q.p = Math.random() * 6.28;
+              draw();
+            }),
+          ),
+        ),
+        el(
+          "div",
+          "",
+          el(
+            "div",
+            "set",
+            ...field("Name", q.name, 20, v => ((q.name = v), draw()), "An island"),
+            ...pickOne(
+              "Kind",
+              Object.keys(LOOKS).map(k => [k, LOOKS[k].name]),
+              q.look,
+              v => {
+                Object.assign(q, { look: v }, plain(v));
+                H.show("lands");
+              },
+            ),
+            ...pickOne("Size", SIZES, q.r, v => {
+              q.r = +v;
+              if (q.x === undefined || !place(q, q)) delete q.x;
+              draw();
+            }),
+            ...pickOne("Ground", Object.entries(HILLS), q.hill, v => (q.hill = v)),
+          ),
+          el(
+            "div",
+            "swatches",
+            swatch("Beach", q.sand, v => ((q.sand = v), draw())),
+            swatch("Inland", q.land, v => ((q.land = v), draw())),
+          ),
+        ),
+      ),
+      el("p", "ask", "What grows there"),
+      el(
+        "div",
+        "set grows",
+        ...Object.keys(GROWS).map(k =>
+          el(
+            "div",
+            "pick",
+            ...pickOne(
+              GROWS[k],
+              [
+                ["0", "None"],
+                ["1", "Some"],
+                ["2", "Lots"],
+              ],
+              String(q.grow[k] || 0),
+              v => (q.grow[k] = +v),
+            ),
+          ),
+        ),
+      ),
+    );
+    const row = el(
+      "div",
+      "row last",
+      done,
+      act("Never mind", () => ((at = null), H.show("lands"))),
+    );
+    if (at.was) {
+      const id = at.was;
+      row.append(
+        sure("Let it sink", () => {
+          at = null;
+          const old = kept().isles.find(o => o.id === id);
+          kept().isles = kept().isles.filter(o => o.id !== id);
+          H.move(old, null, () => sea(kept().isles));
+        }),
+      );
+    }
+    p.append(row);
+  };
+
+  return {
+    load,
+    visit,
+    home,
+    meet,
+    folkPage,
+    islePage,
+    cleanFolk,
+    cleanIsle,
+    bodies,
+    heads,
+    paints,
+    draft,
+    LOOKS,
+    GROWS,
+    MOST,
+    knows: id => typeof id === "string" && (folk.has(id) || strange.has(id)),
+    called: id => (who(id) || {}).name,
+    says: id => (who(id) || { says: [] }).says,
+    // what goes to a friend: mine as they are kept
+    ours: () => ({ isles: now(), folk: [...folk.values()] }),
+    of: who,
+  };
+})();

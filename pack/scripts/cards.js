@@ -518,7 +518,7 @@ const CARDS = (() => {
             S().shells = shells() - SWAP;
             line = H.pick(H.words.cards.swap);
             H.log("Swapped " + SWAP + " shells at the card table for: " + t.name.toLowerCase() + ".");
-            H.toast("It's under Put things out.", "Yours now: " + t.name.toLowerCase());
+            H.toast("It's under Create.", "Yours now: " + t.name.toLowerCase());
             H.keep();
             redraw();
           }),

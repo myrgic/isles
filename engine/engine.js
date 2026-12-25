@@ -2944,7 +2944,7 @@ const G=typeof GAME==="undefined"?null:GAME;if(G){const usual={land(){},soft:()=
 Object.assign(HD_MONS,HD_ANIMALS);for(const n in HD_ANIMALS){MON_FACE[n]=HD_ANIMALS[n].face;MON_STANCE[n]=HD_ANIMALS[n].stance}
 const PHONE=matchMedia("(pointer:coarse)").matches,R=b3Renderer(cv,{shadow:PHONE?1024:2048});if(!R){$("sorry").hidden=false;return}
 // how high each stands, in the arena's units (a person: about 14); who is not here gets 11
-const TALL={fox:7,bear:15,stag:20,owl:6,mallard:5,elephant:26,furry:15,horror:24,angel:26,duke:20,bobobson:14,rince:19,slowbrow:14,vroku:17,wingnut:15,cog:13,dragon:36,trex:26,triceratops:17,stegosaurus:20,brachiosaurus:42,velociraptor:8};
+const TALL={fox:7,bear:15,stag:20,owl:6,mallard:5,penguin:8,elephant:26,furry:15,horror:24,angel:26,duke:20,bobobson:14,rince:19,slowbrow:14,vroku:17,wingnut:15,cog:13,dragon:36,trex:26,triceratops:17,stegosaurus:20,brachiosaurus:42,velociraptor:8};
 // ---- a model, measured once
 const COL=new Map();let rom=null,speciesOf={};
 const coloursOf=n=>HD_MONS[n].pal?HD_MONS[n].pal.map(c=>parseInt(c.slice(5,7)+c.slice(3,5)+c.slice(1,3),16)):rom&&speciesOf[n]?emMonPalette(rom,speciesOf[n]).map(q=>q[0]|q[1]<<8|q[2]<<16):null;
@@ -2952,7 +2952,7 @@ const kindOf=n=>{let k=COL.get(n);if(k)return k;const P=coloursOf(n),D=HD_MONS[n
   let hi=0,wd=0,fr=0,bk=0;for(const q of monModel(n).parts)for(let j=0;j<q.c.length;j++){hi=Math.max(hi,q.p[j*3+1]);wd=Math.max(wd,Math.abs(q.p[j*3]));fr=Math.max(fr,q.p[j*3+2]);bk=Math.min(bk,q.p[j*3+2])}
   const w=D.gait.walk?Object.assign({},WALK,D.gait.walk):null,leg=D.rig.find(r=>r[5]==="leg"),foot=D.rig.find(r=>r[5]==="foot"),step=w=>2*Math.sin(w.stride)*(leg[3]-(foot?foot[3]:0))/w.duty,go=w&&leg?step(w):hi*.85,acts=!!D.gait.acts,far=w&&leg&&D.gait.run?step(Object.assign({},WALK,D.gait.run)):go*1.25; // (how far one stride carries it, in its own units)
   COL.set(n,k={hi,wd,fr,bk,go,far,acts,flies:!!D.gait.air,legs:!!leg,up:D.gait.up||0,seat:!!D.seat,rate:.95*(D.gait.quick||1),pal:D.mats.map(r=>r.map(g)),ink:[0,8,16].map(s=>(i>>s&255)/255*.7)});return k};
-let ids=0;const being=(name,x=0,z=0,size)=>{const k=kindOf(name);if(!k)return null;const s=size||TALL[name]||11;return{id:ids++,name,x,z,y:10,yaw:0,want:0,ph:Math.random()*TAU,amp:0,run:0,fly:false,air:0,v:0,vy:0,tr:0,tip:0,roll:0,glide:0,rider:null,up:0,uv:0,crouch:0,live:{},act:"",actK:0,size:s,k:s/k.hi,K:k,r:Math.min(k.wd,6/(s/k.hi),k.flies?5:99)*(s/k.hi)*.8+.4,rest:0}};
+let ids=0;const being=(name,x=0,z=0,size)=>{const k=kindOf(name);if(!k)return null;const s=size||TALL[name]||HD_MONS[name].tall||11;return{id:ids++,name,x,z,y:10,yaw:0,want:0,ph:Math.random()*TAU,amp:0,run:0,fly:false,air:0,v:0,vy:0,tr:0,tip:0,roll:0,glide:0,rider:null,up:0,uv:0,crouch:0,live:{},act:"",actK:0,size:s,k:s/k.hi,K:k,r:Math.min(k.wd,6/(s/k.hi),k.flies?5:99)*(s/k.hi)*.8+.4,rest:0}};
 // ---- the area
 const st={arena:"grass",tod:"day",me:HD_MONS.fox?being("fox",0,16):null,herd:[],props:[],parts:null,land:null,yaw:.5,pitch:.34,zoom:1,free:null,pick:-1,name:"meadow"},D=b3Director();
 const enter=(arena,tod)=>{st.arena=arena;st.tod=tod;st.land=b3Arena(arena,{tod});if(G)G.land(st.land);st.foot=footing(st.land);st.land.v=st.land.mid=null;if(G)G.land(st.land);st.edge=st.land.edge?st.land.edge:st.land.room?st.land.room-7:st.land.cam?st.land.cam:150;st.vis=0;for(const b of [st.me,...st.herd])settleIn(b)};

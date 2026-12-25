@@ -113,7 +113,7 @@ const ROOMS = (() => {
     redraw();
   };
   const size = t => {
-    if (t.isle) return Math.PI * H.isles.L.find(i => i.id === t.isle).r ** 2 * 1.8;
+    if (t.isle) return Math.PI * (H.isles.L.find(i => i.id === t.isle) || { r: 0 }).r ** 2 * 1.8;
     if (t.at) return Math.PI * t.r * t.r;
     let a = 0;
     t.pts.forEach((p, i) => {

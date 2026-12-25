@@ -159,6 +159,7 @@ const WINTER = (() => {
   const tick = dt => {
     T += dt;
     open = Math.max(0, open - dt);
+    fly(dt);
     for (let k = prints.length - 1; k >= 0; k--) if ((prints[k].t += dt) > 50) prints.splice(k, 1);
   };
   // a foot came down here, facing there
@@ -180,6 +181,109 @@ const WINTER = (() => {
       t: 0,
     });
     if (prints.length > 70) prints.shift();
+  };
+  // ---- snowballs. One goes where whoever throws it looks, and a little toward the nearest one there; whoever is hit throws back
+  const balls = [],
+    bits = [],
+    owed = [];
+  const toss = (b, at) => {
+    const s = b.size,
+      p = [b.x + Math.sin(b.yaw) * 2.5, b.y + b.up + s * 0.72, b.z + Math.cos(b.yaw) * 2.5],
+      q = at
+        ? [at.x, at.y + at.up + at.size * 0.6, at.z]
+        : [b.x + Math.sin(b.yaw) * 42, b.y + 3, b.z + Math.cos(b.yaw) * 42],
+      d = Math.hypot(q[0] - p[0], q[2] - p[2]),
+      t = Math.max(0.28, d / 62);
+    balls.push({ p, v: [(q[0] - p[0]) / t, (q[1] - p[1]) / t + 26 * t, (q[2] - p[2]) / t], by: b, t: 0 });
+    SOUND.pop();
+  };
+  const mark = b =>
+    [A.st.me, ...A.st.herd]
+      .filter(
+        o =>
+          o !== b &&
+          Math.hypot(o.x - b.x, o.z - b.z) < 66 &&
+          Math.abs(A.turn(Math.atan2(o.x - b.x, o.z - b.z) - b.yaw)) < 0.65,
+      )
+      .sort((o, q) => Math.hypot(o.x - b.x, o.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z))[0];
+  let arm = 0;
+  const cast = () => {
+    if (arm > 0) return;
+    arm = 0.45;
+    toss(A.st.me, mark(A.st.me));
+    if (!H.S.firsts.snowball) {
+      H.S.firsts.snowball = 1;
+      H.log("Threw the first snowball.");
+    }
+  };
+  const splat = (p, n = 14) => {
+    for (let k = 0; k < n; k++)
+      bits.push({
+        p: p.slice(),
+        v: [(Math.random() - 0.5) * 16, Math.random() * 11, (Math.random() - 0.5) * 16],
+        t: 0,
+      });
+    SOUND.plop(p[0], p[2], 0.35);
+  };
+  const fly = dt => {
+    arm = Math.max(0, arm - dt);
+    for (let k = balls.length - 1; k >= 0; k--) {
+      const b = balls[k];
+      b.t += dt;
+      b.v[1] -= 52 * dt;
+      for (let a = 0; a < 3; a++) b.p[a] += b.v[a] * dt;
+      const o = [A.st.me, ...A.st.herd].find(
+        o =>
+          o !== b.by &&
+          Math.hypot(o.x - b.p[0], o.z - b.p[2]) < Math.max(2.4, o.r) + 0.6 &&
+          b.p[1] > o.y + o.up - 0.5 &&
+          b.p[1] < o.y + o.up + o.size + 1,
+      );
+      if (o) {
+        splat(b.p);
+        if (o === A.st.me) {
+          if (Math.random() < 0.5) H.say(o, H.fresh(H.words.lines.snowhit));
+        } else {
+          H.say(o, o.guest ? H.pick(o.guest.say) : H.fresh(H.words.lines.snowhit));
+          H.face(o, b.by);
+          if (o.act === "sleep") o.stop = true;
+          // (nobody who fishes puts the rod down for it, nor does the owl)
+          if (!o.guest && !o.fishing && b.by === A.st.me && owed.length < 3) {
+            o.hold = 2.6;
+            owed.push({ o, t: 1.1 + Math.random() * 0.8 });
+          }
+        }
+      }
+      const g = Math.max(H.isles.h(b.p[0], b.p[2]), H.isles.SEA);
+      if (!o && b.p[1] < g) splat([b.p[0], g + 0.2, b.p[2]], 8);
+      if (o || b.p[1] < g || b.t > 4) balls.splice(k, 1);
+    }
+    for (let k = owed.length - 1; k >= 0; k--)
+      if ((owed[k].t -= dt) < 0) {
+        const { o } = owed.splice(k, 1)[0],
+          m = A.st.me;
+        if (H.g.aboard || WYRM.up || INDOORS.inside || !A.st.herd.includes(o) || Math.hypot(o.x - m.x, o.z - m.z) > 90)
+          continue;
+        o.yaw = o.want = Math.atan2(m.x - o.x, m.z - o.z);
+        // (one in three is a bad shot)
+        toss(o, Math.random() < 0.35 ? { x: m.x + 5, y: m.y, z: m.z + 4, up: 0, size: 4 } : m);
+      }
+    for (let k = bits.length - 1; k >= 0; k--) {
+      const q = bits[k];
+      if ((q.t += dt) > 0.6) {
+        bits.splice(k, 1);
+        continue;
+      }
+      q.v[1] -= 40 * dt;
+      for (let a = 0; a < 3; a++) q.p[a] += q.v[a] * dt;
+    }
+  };
+  // to throw from: ashore, out in the snow
+  const throws = () => {
+    const m = A.st.me;
+    return on() && !m.act && H.isles.h(m.x, m.z) > 0.2 && Math.hypot(m.x - H.ember.x, m.z - H.ember.z) > H.ember.r + 6
+      ? ["Throw a snowball", cast]
+      : null;
   };
   const offer = () => (on() && near() < 17 && H.S.present !== day() && !H.away() ? ["Open a present", unwrap] : null);
   const unwrap = () => {
@@ -207,6 +311,11 @@ const WINTER = (() => {
           0.8 * Math.min(1, (50 - p.t) / 15),
           { s: 1, add: 0, lie: 1 },
         );
+    for (const b of balls) {
+      out.dot(b.p, 1.75, [0.5, 0.6, 0.85], 1, { s: 0, add: 0 });
+      out.dot([b.p[0], b.p[1] + 0.2, b.p[2]], 1.3, [0.98, 0.99, 1], 1, { s: 0, add: 0 });
+    }
+    for (const q of bits) out.dot(q.p, 0.55 * (1 - q.t), [0.97, 0.98, 1], 1 - q.t / 0.6, { s: 0, add: 0 });
     const d = near();
     if (d > 330) return;
     const [x, z] = TREE,
@@ -231,5 +340,5 @@ const WINTER = (() => {
         );
       }
   };
-  return { on, build, start, tick, foot, offer, scene, TREE, prints };
+  return { on, build, start, tick, foot, offer, throws, scene, TREE, prints, balls };
 })();

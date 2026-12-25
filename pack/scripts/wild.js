@@ -34,22 +34,25 @@ const WILD = (() => {
     H = h;
     A = h.api;
     I = h.isles;
+    if (!gulls.length) flock();
+  };
+  const flock = () => {
+    gulls.length = 0;
     // two to an island, but none over the volcano, where the dragon lives
-    if (!gulls.length)
-      I.L.forEach((i, n) => {
-        if (i.id !== "ember")
-          for (let k = 0; k < 2; k++)
-            gulls.push({
-              i,
-              r: i.r * (0.62 + k * 0.42),
-              y: 31 + ((n * 7 + k * 5) % 13),
-              w: (k ? -1 : 1) * (0.16 + ((n * 3 + k) % 4) * 0.02),
-              a: n * 1.7 + k * 2.6,
-              ph: n + k,
-              amp: 0,
-              live: {},
-            });
-      });
+    I.L.forEach((i, n) => {
+      if (i.id !== "ember")
+        for (let k = 0; k < 2; k++)
+          gulls.push({
+            i,
+            r: i.r * (0.62 + k * 0.42),
+            y: 31 + ((n * 7 + k * 5) % 13),
+            w: (k ? -1 : 1) * (0.16 + ((n * 3 + k) % 4) * 0.02),
+            a: n * 1.7 + k * 2.6,
+            ph: n + k,
+            amp: 0,
+            live: {},
+          });
+    });
   };
   const splash = (x, z, n, up) => {
     for (let k = 0; k < n && drops.length < 160; k++) {
@@ -438,6 +441,7 @@ const WILD = (() => {
     for (const p of drops) out.dot([p.x, p.y, p.z], p.s, [0.93, 0.98, 1], 0.85 * Math.min(1, 1.6 - p.t), { s: 0 });
   };
   return {
+    flock,
     start,
     tick,
     scene,

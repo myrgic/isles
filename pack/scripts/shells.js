@@ -113,5 +113,7 @@ const SHELLS = (() => {
     scene,
     offer,
     left: () => (wash(), left()),
+    // (the islands are others than they were)
+    again: () => (tide = -1),
   };
 })();

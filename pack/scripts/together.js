@@ -4,7 +4,7 @@
 // For a script: TOGETHER.open() (the link), .visit(link), .end(). isles.js calls start, tick, scene, said; what this needs of it comes in start. Author: Cog.
 "use strict";
 const TOGETHER = (() => {
-  const V = 3,
+  const V = 4,
     APP = "myrgic.com/isles/" + V,
     HOMEPAGE = "https://myrgic.com/isles/",
     MOST = 3,
@@ -27,6 +27,10 @@ const TOGETHER = (() => {
     putT = 0,
     putWas = "",
     roomWas = "",
+    madeWas = "",
+    madeT = -9,
+    made = null,
+    cardWas = "",
     typed = false,
     clock = 0,
     hearing = false,
@@ -52,6 +56,8 @@ const TOGETHER = (() => {
           .trim()
           .slice(0, n)
       : "";
+  // (somebody who lives here, or whom a player made)
+  const somebody = n => known(H.words.names, n) || MADE.knows(n);
   const known = (L, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(L, k);
   // somebody's place: [x, z, y, yaw, amp, run, up, act]
   const placeIn = q => {
@@ -344,8 +350,10 @@ const TOGETHER = (() => {
       try {
         localStorage.setItem(KEY, who);
       } catch (e) {}
-      if (on()) all({ t: "hi", i: myId, n: myName(), l: ROOMS.line ? 1 : 0 });
+      if (on()) all(hi());
     };
+  // who I am, and what I look like if I am somebody I made
+  const hi = () => ({ t: "hi", i: myId, n: myName(), l: ROOMS.line ? 1 : 0, c: MADE.of((cardWas = A.st.me.name)) });
   const person = (i, n) => {
     let p = people.get(i);
     if (!p) {
@@ -390,7 +398,7 @@ const TOGETHER = (() => {
     if (l.visit) {
       away();
       links.set(0, l);
-      l.send({ t: "hi", n: myName(), l: ROOMS.line ? 1 : 0 });
+      l.send(hi());
     } else {
       role = "host";
       myId = 0;
@@ -398,8 +406,10 @@ const TOGETHER = (() => {
       while (links.has(i)) i++;
       l.id = i;
       links.set(i, l);
-      l.send({ t: "welcome", id: i, n: myName(), with: [...people.values()].map(p => [p.id, p.who]) });
-      putWas = roomWas = "";
+      l.send({ t: "welcome", id: i, n: myName(), with: [...people.values()].map(p => [p.id, p.who, p.c]) });
+      // (what is made comes first: what is put out, the rooms and who lives there may be on it)
+      madeWas = putWas = roomWas = "";
+      putT = 0;
     }
     redraw();
   };
@@ -415,6 +425,7 @@ const TOGETHER = (() => {
     if (!links.size) {
       role = "";
       H.only(new Set());
+      MADE.home();
     }
     redraw();
   };
@@ -434,6 +445,8 @@ const TOGETHER = (() => {
       links.clear();
       herd.clear();
       hour = "";
+      made = null;
+      MADE.home();
       if (was) {
         H.comeHome();
         CARDS.reset();
@@ -465,9 +478,11 @@ const TOGETHER = (() => {
       const i = l.id;
       if (m.t === "hi") {
         const n = text(m.n, 16) || "A friend",
-          is = people.has(i);
-        person(i, n).line = m.l === 1;
-        all({ t: "hi", i, n }, false, l);
+          is = people.has(i),
+          p = person(i, n);
+        p.line = m.l === 1;
+        p.c = MADE.meet(m.c);
+        all({ t: "hi", i, n, c: p.c }, false, l);
         if (!is) H.toast("Walking up the dock now.", n + " is here");
         news();
       } else if (m.t === "p" && people.has(i)) {
@@ -496,15 +511,22 @@ const TOGETHER = (() => {
         person(0, n);
         if (Array.isArray(m.with))
           for (const q of m.with.slice(0, MOST))
-            if (Array.isArray(q) && whole(q[0], 1, MOST) !== null && q[0] !== myId) person(q[0], text(q[1], 16));
+            if (Array.isArray(q) && whole(q[0], 1, MOST) !== null && q[0] !== myId) {
+              person(q[0], text(q[1], 16));
+              MADE.meet(q[2]);
+            }
         H.toast("Everything here is theirs, and you're welcome to all of it.", "On " + n + "'s isles");
         redraw();
       } else if (m.t === "hi" && whole(m.i, 0, MOST) !== null && m.i !== myId) {
         person(m.i, text(m.n, 16) || "A friend");
+        MADE.meet(m.c);
         news();
       } else if (m.t === "p") hears(m);
       else if (m.t === "h") lives(m);
-      else if (m.t === "rooms" || m.t === "irc") ROOMS.told(m);
+      else if (m.t === "made") {
+        made = m;
+        settle();
+      } else if (m.t === "rooms" || m.t === "irc") ROOMS.told(m);
       else if (m.t === "table") CARDS.told(m.T);
       else if (m.t === "put")
         H.lay(
@@ -534,6 +556,14 @@ const TOGETHER = (() => {
       }
     }
   };
+  // the host's islands and characters. Land takes a moment to lay out, so not more often than every few seconds, whatever is sent
+  const settle = () => {
+    if (!made || clock - madeT < 4) return;
+    madeT = clock;
+    const m = made;
+    made = null;
+    MADE.visit(m);
+  };
   const speaks = (b, x, bang) => {
     if (!b) return;
     hearing = true;
@@ -559,7 +589,7 @@ const TOGETHER = (() => {
   const hears = m => {
     const p = people.get(m.i),
       q = placeIn(m.q);
-    if (!p || !q || m.i === myId || !known(H.words.names, m.n)) return;
+    if (!p || !q || m.i === myId || !somebody(m.n)) return;
     p.at = clock;
     if (!p.b || p.b.name !== m.n) {
       const b = A.being(m.n, q.x, q.z);
@@ -595,7 +625,7 @@ const TOGETHER = (() => {
         if (first) [p.ship.x, p.ship.z, p.ship.yaw] = s;
       }
       const n = m.s[5];
-      if (!known(H.words.names, n)) {
+      if (!somebody(n)) {
         if (p.mate) {
           H.hush(p.mate);
           p.mate = null;
@@ -616,7 +646,7 @@ const TOGETHER = (() => {
       if (!Array.isArray(e) || whole(e[0], 0, 1e9) === null) continue;
       const q = placeIn(e[3]),
         guest = e[2] ? H.words.guests.find(g => g.id === e[1]) : null;
-      if (!q || !(guest || known(H.words.names, e[1]))) continue;
+      if (!q || !(guest || somebody(e[1]))) continue;
       let b = herd.get(e[0]);
       if (b && b.name !== e[1]) {
         H.drop(b);
@@ -692,6 +722,8 @@ const TOGETHER = (() => {
   const tick = dt => {
     clock += dt;
     if (!on()) return;
+    if (visiting()) settle();
+    if (A.st.me.name !== cardWas) all(hi());
     for (const p of people.values()) {
       const s = p.ship;
       if (s.to) {
@@ -765,6 +797,12 @@ const TOGETHER = (() => {
     }
     if (role === "host" && (putT -= dt) < 0) {
       putT = 0.5;
+      const M = MADE.ours(),
+        k = JSON.stringify(M);
+      if (k !== madeWas) {
+        madeWas = k;
+        all({ t: "made", isles: M.isles, folk: M.folk });
+      }
       const L = H.put(),
         s = JSON.stringify(L);
       if (s !== putWas) {

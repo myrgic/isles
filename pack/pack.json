@@ -2,7 +2,7 @@
  "apiVersion": "pack.oracle-modeller/v0",
  "kind": "Pack",
  "name": "isles",
- "version": "0.3.0",
+ "version": "0.4.0",
  "type": "game",
  "engine": ">=0.2.0 <0.3.0",
  "description": "The Isles: six islands in one sea",
@@ -14,8 +14,8 @@
   {
    "path": "models/animals.json",
    "mediaType": "application/json",
-   "bytes": 2192308,
-   "sha256": "fc8df687a42c22389c4780563970fb9d92de949b70bbce11f177d5651a3c0b1f",
+   "bytes": 2238023,
+   "sha256": "cb01c4a5b5d5fc5c572ea769c6da2c188fb4bf1696b6c6154ce3848e2662ed14",
    "annotations": {}
   },
   {
@@ -35,10 +35,10 @@
   {
    "path": "scripts/cards.js",
    "mediaType": "text/javascript",
-   "bytes": 17671,
-   "sha256": "efb73e9a128d9a8222b9f8e759164d055a1ca0674a5fd2f628c1918128e58013",
+   "bytes": 17663,
+   "sha256": "77a5b7d9eb965ade092bb42c4850d18967f19b567fa006344a86f88ead241d0f",
    "annotations": {
-    "order": 7
+    "order": 8
    }
   },
   {
@@ -47,7 +47,7 @@
    "bytes": 11122,
    "sha256": "ad2fc266f3cea47d281aa57aff47fdda2137a55f4eca2c262afe4e4b5c9b5f75",
    "annotations": {
-    "order": 11
+    "order": 12
    }
   },
   {
@@ -56,7 +56,7 @@
    "bytes": 13669,
    "sha256": "ee4d23301597182110edef67ea06418dbe7f37b745064885140196faabc2d6fd",
    "annotations": {
-    "order": 10
+    "order": 11
    }
   },
   {
@@ -65,43 +65,52 @@
    "bytes": 25731,
    "sha256": "16dfb5284c02af86c88892d4644a8ca568eaa746eb99f6a6cb128ce55e433838",
    "annotations": {
-    "order": 5
+    "order": 6
    }
   },
   {
    "path": "scripts/isles.js",
    "mediaType": "text/javascript",
-   "bytes": 107349,
-   "sha256": "9133f3f70f8193cbe001a0d73b9e9ebfc80cc1b59c38841330873545fbf3941c",
+   "bytes": 116455,
+   "sha256": "c579cda58fccf59c041873318cf580111395ab5f264f41c487fac4f1459658af",
    "annotations": {
-    "order": 17
+    "order": 18
    }
   },
   {
    "path": "scripts/land.js",
    "mediaType": "text/javascript",
-   "bytes": 49383,
-   "sha256": "e50f9a22d13d2bf487c9ef7142d14a6afffcf04d5d147b86698bb8f9a1beac02",
+   "bytes": 55932,
+   "sha256": "94df066ad6b25863a2601e7f3f0c0e552f28e900246c470f1b7811aced1b289f",
    "annotations": {
     "order": 4
    }
   },
   {
+   "path": "scripts/made.js",
+   "mediaType": "text/javascript",
+   "bytes": 32181,
+   "sha256": "7b7dcdc511cc4c28f596a98f03f9acf4dbf28dd9fa6da04fd96658347da3542a",
+   "annotations": {
+    "order": 5
+   }
+  },
+  {
    "path": "scripts/rooms.js",
    "mediaType": "text/javascript",
-   "bytes": 25329,
-   "sha256": "c61928a7b36f2fac2335914dc4836c1c093582b7c2c5291d77c1be1684742a20",
+   "bytes": 25343,
+   "sha256": "43d17d5d153f665038fdf127daca5cda1ae424ceeec6e51367ebae7ec148abf6",
    "annotations": {
-    "order": 8
+    "order": 9
    }
   },
   {
    "path": "scripts/shells.js",
    "mediaType": "text/javascript",
-   "bytes": 3949,
-   "sha256": "08340cca1ae71f353eca08341d54083f1e3740357afb0ed9ee416f00d2ea46a7",
+   "bytes": 4026,
+   "sha256": "34c8f2c7dea6eac90ef555568a6b403090d66eb350315e645984f5d5bd6760a8",
    "annotations": {
-    "order": 15
+    "order": 16
    }
   },
   {
@@ -110,16 +119,16 @@
    "bytes": 13573,
    "sha256": "1a259ec5a9de7c7aaa7d1dc16fc9fb7ad9a8feb0b5feb8f3bb961cbd05354d6b",
    "annotations": {
-    "order": 16
+    "order": 17
    }
   },
   {
    "path": "scripts/together.js",
    "mediaType": "text/javascript",
-   "bytes": 38144,
-   "sha256": "0720fb2a5d09772f51cd0fb17f3943e0b3817ce7c82738d99f52b2e536d6c1b7",
+   "bytes": 39304,
+   "sha256": "3ce6fabbbe79509320715bc0eabe4f69ab04ef1b8404f4a198c47f59c35dc14e",
    "annotations": {
-    "order": 9
+    "order": 10
    }
   },
   {
@@ -128,7 +137,7 @@
    "bytes": 6780,
    "sha256": "00e0bfd72b26069ff58871b23ba786a32e183510ce3c343dc55b5a9efb11e81f",
    "annotations": {
-    "order": 13
+    "order": 14
    }
   },
   {
@@ -137,32 +146,32 @@
    "bytes": 5533,
    "sha256": "204b1d8622fa900725edf157d098998986e52aa52e900078b1c76568cf319855",
    "annotations": {
-    "order": 14
+    "order": 15
    }
   },
   {
    "path": "scripts/wild.js",
    "mediaType": "text/javascript",
-   "bytes": 14010,
-   "sha256": "8dac661bd7f28ec0d26f5dd8b594f76d149c399c177a3fdc6eaebac15e035809",
+   "bytes": 14053,
+   "sha256": "32393b2b3fb7005840ed371ceea42f1aa70e2c6d7bec0bd6c0ee41a53a2c9057",
    "annotations": {
-    "order": 12
+    "order": 13
    }
   },
   {
    "path": "scripts/winter.js",
    "mediaType": "text/javascript",
-   "bytes": 8057,
-   "sha256": "d3f5c0f928cb2352a5b5d7e338467cd70b53887e25853b92dcc6ccfc06732f85",
+   "bytes": 12150,
+   "sha256": "4dbbc8bc04c77ac51498f1e6ca7419fef246a6d35eaf210ed240529d7fe949f7",
    "annotations": {
-    "order": 6
+    "order": 7
    }
   },
   {
    "path": "text/words.json",
    "mediaType": "application/json",
-   "bytes": 18662,
-   "sha256": "9515d79f5e66ea08e84a6c3e6a0863561e084dd00eb00a9e9f4c99235cfa5e61",
+   "bytes": 19056,
+   "sha256": "a65a948f06be975713ddcfffcd9ea6a5cf566dc8672dc1c26af41cfdaee7131c",
    "annotations": {}
   }
  ]
