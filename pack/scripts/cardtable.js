@@ -57,7 +57,7 @@ const CARDTABLE = (() => {
       "Q♦": "owl",
       "Q♣": "stag",
       "J♠": "bobobson",
-      "J♥": "furry",
+      "J♥": "raccoon",
       "J♦": "wingnut",
       "J♣": "bear",
     },
@@ -473,27 +473,53 @@ const CARDTABLE = (() => {
   };
   const seatOf = id => X.seats.find(s => s.id === id);
 
-  // ---- the camera. Every shot is where from, where to, how wide; it goes there on a spring, or cuts
+  // ---- the camera. Every shot is where from, where to, how wide. It is one person's look at a table: always from over my own chair, above everybody's heads, turning to whoever is at it. (It used to go round behind people and back for each card, in straight lines, and so through their heads.) Only for what I win does it cut to the other side, to my own face, and it cuts back
   const shot = (eye, to, o = {}) => {
-    X.want = { eye, to, fov: o.fov || 0.62, pace: o.pace || 2.6, at: o.at || len(sub(to, eye)), pov: !!o.pov };
-    if (o.cut) X.cam = { eye: eye.slice(), to: to.slice(), fov: X.want.fov, at: X.want.at };
+    const cut = o.cut || !X.cam || !!(X.want && X.want.me) !== !!o.me;
+    X.want = { eye, to, fov: o.fov || 0.62, pace: o.pace || 2.6, at: o.at || len(sub(to, eye)), me: !!o.me };
+    if (cut) {
+      X.cam = { eye: eye.slice(), to: to.slice(), fov: X.want.fov, at: X.want.at };
+      X.go = null;
+    }
   };
   const SHOTS = {
-    wide: o => shot(at(0.6, 20, 11), at(DEAL, 1.5, 2.2), Object.assign({ fov: 0.7, pace: 1.6 }, o)),
-    mine: o => shot(at(0, 11.8, 9.2), at(0, 0, 3.1), Object.assign({ fov: 1.08, pace: 3, pov: 1 }, o)),
-    low: o => shot(at(-0.5, 8.2, 3.1), at(0.2, -1.4, 0.7), Object.assign({ fov: 0.66, pace: 2.6 }, o)),
-    // somebody's face, over their cards
-    face: (s, o) =>
-      shot(at(s.a + 2.75, 3.4, 4.4), add(s.b.home, [0, s.b.size * 0.52, 0]), Object.assign({ fov: 0.74, pace: 3 }, o)),
-    // two of them against each other: whoever plays, and the dealer beyond
-    across: (s, o) =>
+    wide: o => shot(at(0.16, 13.6, 11.6), at(DEAL, 1.2, 1.6), Object.assign({ fov: 0.86, pace: 2 }, o)),
+    mine: o => shot(at(0, 11.8, 9.4), at(0, 0, 2.6), Object.assign({ fov: 1.04, pace: 2.6 }, o)),
+    low: o => shot(at(-0.14, 10.4, 7.4), at(DEAL, 1.2, 0.9), Object.assign({ fov: 0.92, pace: 2.4 }, o)),
+    // somebody whose turn it is, with their cards in front of them
+    turn: (s, o) =>
       shot(
-        at(s.a + (s.a > 0 ? 0.55 : -0.55), 11.5, 8.8),
-        at(DEAL, 1.6, 0.4),
-        Object.assign({ fov: 0.66, pace: 2.4 }, o),
+        at(-s.a * 0.26, 10.8, 8.4),
+        mix(add(s.b.home, [0, s.b.size * 0.5, 0]), at(s.a, 4.6), 0.3),
+        Object.assign({ fov: 1.02, pace: 2.4 }, o),
       ),
-    card: (p, o) => shot(add(p, [2.6, 3.0, 4.6]), add(p, [0, 0.1, -0.2]), Object.assign({ fov: 0.5, pace: 4 }, o)),
-    hole: o => shot(at(-0.7, 1.9, 2.5), at(DEAL, 5.4, 1.9), Object.assign({ fov: 0.74, pace: 2.6, at: 5.5 }, o)),
+    card: o => shot(at(0.1, 10.2, 7), at(0, 4, 0.2), Object.assign({ fov: 0.74, pace: 2.6 }, o)),
+    hole: o => shot(at(-0.12, 7.4, 6.6), at(DEAL, 5.4, 2.4), Object.assign({ fov: 0.94, pace: 2.4 }, o)),
+    // my own face, over what I have won
+    won: s => shot(at(s.a + 2.75, 3.4, 4.4), add(s.b.home, [0, s.b.size * 0.52, 0]), { me: true, pace: 0.9, fov: 0.7 }),
+  };
+  // Towards the shot that is wanted, round the table and not across it, without a jolt: how fast it goes is carried from one shot to the next
+  const glide = d => {
+    const c = X.cam,
+      w = X.want,
+      pol = p => [Math.atan2(p[0] - C[0], p[2] - C[2]), Math.hypot(p[0] - C[0], p[2] - C[2]), p[1] - C[1]],
+      a = pol(c.eye),
+      b = pol(w.eye),
+      now = [...a, ...c.to, c.fov, c.at],
+      end = [a[0] + A.turn(b[0] - a[0]), b[1], b[2], ...w.to, w.fov, w.at],
+      v = X.go || (X.go = now.map(() => 0)),
+      k = w.pace * 1.25,
+      q = Math.exp(-k * d);
+    for (let i = 0; i < now.length; i++) {
+      const x = now[i] - end[i],
+        g = (v[i] + k * x) * d;
+      v[i] = (v[i] - k * g) * q;
+      now[i] = end[i] + (x + g) * q;
+    }
+    c.eye = at(now[0], now[1], now[2]);
+    c.to = now.slice(3, 6);
+    c.fov = now[6];
+    c.at = now[7];
   };
 
   // ---- one thing after another
@@ -657,7 +683,7 @@ const CARDTABLE = (() => {
       yield* wait(1);
       X.swept = V.round;
     }
-    SHOTS.wide({ pace: 2.2 });
+    SHOTS.wide();
     mood(X.dealer, "reach", 1, 0.5);
     const L = [...X.seats, X.dealer].flatMap(s => s.cards),
       g = GONE();
@@ -684,7 +710,6 @@ const CARDTABLE = (() => {
     const n = Math.min(q.bet - s.bet, 12),
       mine = s.a === 0,
       from = s.shells.length;
-    if (!mine) SHOTS.face(s, { pace: 3.4 });
     mood(s, "reach", 1, 0.45);
     const L = shells(n, i => at(s.a, 7.0, 0.1, ((i % 4) - 1.5) * 0.7));
     s.shells.push(...L);
@@ -713,7 +738,7 @@ const CARDTABLE = (() => {
       if (q.state === "blackjack") {
         const s = seatOf(q.id);
         s.state = q.state;
-        SHOTS.card(at(s.a, 4.6), { pace: 3 });
+        s.a ? SHOTS.turn(s) : SHOTS.card();
         mood(s, "glad", 1, 2.4);
         SOUND.chime();
         yield* wait(1.3);
@@ -727,9 +752,9 @@ const CARDTABLE = (() => {
       mood(s, "reach", 1, 0.3);
       SOUND.tap();
       yield* wait(0.18);
-      SHOTS.card(at(0, 4.6, 0, 0.8), { pace: 3.2, pov: 1 });
+      SHOTS.card();
     } else {
-      SHOTS.across(s);
+      SHOTS.turn(s);
       talk(s, "hit", 0.6);
     }
     yield* dealt(s, c, { secs: mine ? 0.6 : 0.42, spin: 1, high: mine ? 2.4 : 1.7, turn: mine ? 0.25 : 0 });
@@ -740,7 +765,6 @@ const CARDTABLE = (() => {
       mood(s, "low", 1, 2.2);
       SOUND.sad();
       yield* wait(0.5);
-      if (!mine) SHOTS.face(s);
       yield* wait(mine ? 0.7 : 0.9);
     } else yield* wait(mine ? 0.45 : 0.3);
     if (n === 21) {
@@ -768,7 +792,7 @@ const CARDTABLE = (() => {
     yield* wait(0.7);
   }
   function* more(V) {
-    SHOTS.hole({ pace: 1.6 });
+    SHOTS.hole();
     yield* wait(0.3);
     yield* dealt(X.dealer, V.dealer[X.dealer.cards.length], { secs: 0.45, spin: 1 });
     yield* wait(0.5);
@@ -791,19 +815,18 @@ const CARDTABLE = (() => {
     }
     if (me && me.net > 0) {
       const s = seatOf(me.id);
-      SHOTS.wide({ pace: 2.2 });
+      SHOTS.wide();
       const L = shells(Math.min(12, Math.ceil(me.net)), () => at(DEAL, 6.2, 0.2, rnd(-1, 1)));
       s.shells.push(...L);
       mood(X.dealer, "reach", 1, 0.6);
       yield* slide(L, heap(s, L.length, 3.7), 0.6);
       SOUND.prize();
       // round to one's own face, over what has been won
-      SHOTS.face(s, { cut: true, pace: 0.9, fov: 0.7 });
+      SHOTS.won(s);
       X.want.eye = add(X.want.eye, [-3, 0.6, 0]);
       yield* wait(1.9);
     } else {
-      if (me && me.net < 0) SHOTS.across(seatOf(me.id), { pace: 2 });
-      else SHOTS.wide({ pace: 2 });
+      SHOTS.wide();
       yield* wait(0.4);
     }
     const L = lost.flatMap(q => seatOf(q.id).shells);
@@ -913,6 +936,7 @@ const CARDTABLE = (() => {
     A.cv.focus();
   };
   const tick = d => {
+    const real = d;
     if (X && X.fast) {
       // (somebody can't wait)
       if (X.co) d *= 2.6;
@@ -941,20 +965,14 @@ const CARDTABLE = (() => {
         const s = V.seats.find(q => q.id === CARDS.me());
         if (V.phase === "play" && V.turn >= 0 && V.turn !== CARDS.me()) {
           const q = seatOf(V.turn);
-          if (X.look !== "p" + V.turn + V.round) ((X.look = "p" + V.turn + V.round), SHOTS.face(q));
+          if (X.look !== "p" + V.turn + V.round) ((X.look = "p" + V.turn + V.round), SHOTS.turn(q));
         } else if (V.phase !== "dealer") {
-          const k = s && s.bet && V.phase === "bets" ? "wait" : "mine";
-          if (X.look !== k) ((X.look = k), SHOTS[k === "wait" ? "wide" : "mine"]());
+          if (X.look !== "mine") ((X.look = "mine"), SHOTS.mine());
         }
       } else X.look = "";
     }
-    const c = X.cam,
-      w = X.want,
-      k = 1 - Math.exp(-d * w.pace);
-    c.eye = mix(c.eye, w.eye, k);
-    c.to = mix(c.to, w.to, k);
-    c.fov += (w.fov - c.fov) * k;
-    c.at += (w.at - c.at) * k;
+    // (by the clock on the wall, however much of a hurry the cards are in)
+    glide(real);
     for (const s of [...X.seats, X.dealer]) {
       const b = s.b;
       if (!b) continue;
@@ -1001,6 +1019,7 @@ const CARDTABLE = (() => {
     for (const a of at2) {
       const q = X && [...X.seats, X.dealer].find(q => q.a === a),
         k = q && q.b ? q.b.size * 0.25 : 3.9;
+      if (X && a === 0 && !X.want.me) continue; // (nor is my own stool)
       s.world.push({ m: stool().m, M: b3.trs(at(a, OUT + (X ? 0.4 : -0.6), -TOP), a, [1, k, 1]) });
     }
     // the pack, and those that have been
@@ -1054,11 +1073,13 @@ const CARDTABLE = (() => {
     s.mons = s.mons.filter(
       q =>
         !(names.has(q.name) && Math.hypot(q.M[12] - C[0], q.M[14] - C[2]) < 60) &&
-        Math.hypot(q.M[12] - C[0], q.M[14] - C[2]) > OUT + 1,
+        Math.hypot(q.M[12] - C[0], q.M[14] - C[2]) > OUT + 1 &&
+        // (nor does anybody stand behind my chair, in front of the lens)
+        !(X && Math.abs(q.M[12] - C[0]) < 9 && q.M[14] > C[2] + 6 && q.M[14] < C[2] + 24),
     );
     for (const q of all) {
       // (my own head is not in the way when it is I who look)
-      if (!q.b || (q.a === 0 && X.cam.eye[2] > C[2] + 5 && Math.abs(X.cam.eye[0] - C[0]) < 7)) continue;
+      if (!q.b || (q.a === 0 && !X.want.me)) continue;
       const w = A.bodyOf(q.b);
       w.soul = 0;
       w.whole = 1;

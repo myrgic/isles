@@ -1,4 +1,4 @@
-// The isles: a small game to leave running. Six islands in one sea (land.js), friends who live on the first, a boat, a line in the water, and visitors for whoever puts something nice out. Nothing is ever lost, hungry or late. The walking, the drawing and the camera are area.js's; this is what happens.
+// The isles: a small game to leave running. Eight islands in one sea (land.js), friends who live on the first, a boat, a line in the water, and visitors for whoever puts something nice out. Nothing is ever lost, hungry or late. The walking, the drawing and the camera are area.js's; this is what happens.
 // Everything said and everything there is stands in words.js. Kept in the browser (localStorage, "isles1"), or in a file. For a script: ISLES.g (what is going on), ISLES.api.sim(seconds). Author: wingnut.
 "use strict";
 const ISLES = (() => {
@@ -10,7 +10,8 @@ const ISLES = (() => {
     TAU = Math.PI * 2,
     rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a)),
     one = L => L[(Math.random() * L.length) | 0],
-    name = n => W.names[n] || AWAY.called(n) || MADE.called(n) || n,
+    TRADE = { mossy: "Mossy", raccoon: "Madam Tuppence" }, // (who have a counter, and are none of the friends)
+    name = n => W.names[n] || TRADE[n] || AWAY.called(n) || MADE.called(n) || n,
     cap = s => s.replace(/^./, c => c.toUpperCase()),
     dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   let A = null,
@@ -46,27 +47,63 @@ const ISLES = (() => {
       last: 0,
       letter: null,
       firsts: {},
-      wide: 1,
+      wide: 2,
     });
-  // a save from before the isles were wide: what I had put out goes along with its island, and the boats are at their moorings
+  // a save from before the isles were as wide as they are: what I had put out goes along with its island, beside whatever it stood by, and the boats are at their moorings. Once from when they were half as wide (no `wide`), and once from after that (1)
   const widen = q => {
-    if (q.wide) return q;
-    q.wide = 1;
+    if (q.wide > 1) return q;
+    const mine = (q.made && Array.isArray(q.made.isles) && q.made.isles) || [],
+      put = (Array.isArray(q.put) ? q.put : []).filter(
+        p => Array.isArray(p) && Number.isFinite(p[1]) && Number.isFinite(p[2]),
+      );
     q.at = q.boat = q.fleet = null;
-    const mine = (q.made && q.made.isles) || [],
-      L = [
-        ...I.L.slice(0, 6).map(i => [i.x / I.WIDE, i.z / I.WIDE, i.r / 1.5, I.ROOMY]),
+    // (which of them it stood on: [x, z, how wide, …])
+    const on = (p, L) => L.map(i => [Math.hypot(p[1] - i[0], p[2] - i[1]) - i[2], i]).sort((a, b) => a[0] - b[0])[0][1];
+    if (!q.wide) {
+      const L = [
+        ...["hearth", "palm", "pine", "ember", "lantern", "loose"]
+          .map(k => I.BEFORE[k])
+          .map(i => [i[0] / 1.3, i[1] / 1.3, i[2] / 1.5, 1.3]),
         ...mine.map(i => [i.x, i.z, i.r, 1]),
       ];
-    for (const p of q.put || []) {
-      const i = L.map(i => [Math.hypot(p[1] - i[0], p[2] - i[1]) - i[2], i]).sort((a, b) => a[0] - b[0])[0][1];
-      p[1] = i[0] * I.WIDE + (p[1] - i[0]) * i[3];
-      p[2] = i[1] * I.WIDE + (p[2] - i[1]) * i[3];
+      for (const p of put) {
+        const i = on(p, L);
+        p[1] = i[0] * 1.3 + (p[1] - i[0]) * i[3];
+        p[2] = i[1] * 1.3 + (p[2] - i[1]) * i[3];
+      }
+      for (const i of mine) {
+        i.x *= 1.3;
+        i.z *= 1.3;
+      }
+    }
+    const L = [
+      ...I.L.filter(i => I.BEFORE[i.id]).map(i => [...I.BEFORE[i.id].slice(0, 3), i]),
+      ...mine.map(i => [i.x, i.z, i.r, null]),
+    ];
+    for (const p of put) {
+      const [x, z, r, i] = on(p, L),
+        u = p[1] - x,
+        v = p[2] - z;
+      if (!i) {
+        p[1] = x * I.APART + u;
+        p[2] = z * I.APART + v;
+        continue;
+      }
+      const by = I.BEFORE[i.id]
+          .slice(3)
+          .map(q => [Math.hypot(u - q[0][0], v - q[0][1]), q])
+          .sort((a, b) => a[0] - b[0])[0],
+        k = i.r / r;
+      [p[1], p[2]] =
+        by && by[0] < 24
+          ? [i.x + by[1][1][0] + u - by[1][0][0], i.z + by[1][1][1] + v - by[1][0][1]]
+          : [i.x + u * k, i.z + v * k];
     }
     for (const i of mine) {
-      i.x *= I.WIDE;
-      i.z *= I.WIDE;
+      i.x *= I.APART;
+      i.z *= I.APART;
     }
+    q.wide = 2;
     return q;
   };
   let S = fresh();
@@ -182,7 +219,7 @@ const ISLES = (() => {
       wide: 5,
       room: 0,
       draught: 1.75,
-      go: [21, 31],
+      go: [26, 39],
       turn: 1.5,
       zoom: 1.6,
       cast: 15,
@@ -200,7 +237,7 @@ const ISLES = (() => {
       wide: 11.5,
       room: 16,
       draught: 4.6,
-      go: [38, 58],
+      go: [48, 74],
       turn: 0.8,
       zoom: 2.7,
       cast: 24,
@@ -287,7 +324,7 @@ const ISLES = (() => {
     for (; u < i.end + 60 && !fits(i.x + i.dx * u - i.dz * side, i.z + i.dz * u + i.dx * side, k); u += 2);
     return afloat(k, i.x + i.dx * u - i.dz * side, i.z + i.dz * u + i.dx * side, Math.atan2(i.dx, i.dz) + Math.PI / 2);
   };
-  const RING = [-55, 0]; // (on Ember Rock, from its middle: toward the water, across)
+  const RING = PLAN.ember.RING; // (on Ember Rock, from its middle: toward the water, across)
   const g = {
     aboard: false,
     riding: null,
@@ -349,13 +386,14 @@ const ISLES = (() => {
     if (near) {
       for (const s of g.says) if (s.box) s.t = 0;
       secs = Math.max(secs, 3.4);
+      MOMENTS.hold(secs);
     } else {
       el.className = "say" + (bang ? " bang" : "");
       if (bang) el.textContent = text;
       else UI.type(el, text);
     }
     $("says").append(el);
-    g.says.push({ b, el, t: secs, box: near });
+    g.says.push({ b, el, t: secs, box: near, text });
     N.said(b, text, bang);
     SOUND.talk(b, text);
   };
@@ -414,6 +452,7 @@ const ISLES = (() => {
   // (what is put out and is soft, or no higher than a knee, is walked through)
   const SOFT = new Set([
     "log",
+    "w_picnic",
     "flower",
     "shrub",
     "obj_cushion",
@@ -556,7 +595,7 @@ const ISLES = (() => {
       b.job = null;
       b.side = 0;
       const [u, v] = some(b, b.isle, 0.6);
-      if (Math.hypot(b.x - A.st.me.x, b.z - A.st.me.z) > 60) [b.x, b.z] = [u, v];
+      if (!b.held && Math.hypot(b.x - A.st.me.x, b.z - A.st.me.z) > 60) [b.x, b.z] = [u, v];
       else A.settleIn(b);
     }
     return true;
@@ -589,7 +628,7 @@ const ISLES = (() => {
       const a = (k / 6) * TAU + 0.9;
       return [Math.sin(a) * 11, Math.cos(a) * 11];
     },
-    free = b => !b.hold && !b.talk && !g.crew.includes(b);
+    free = b => !b.hold && !b.talk && !b.held && !g.crew.includes(b);
   const choose = b => {
     const w = Object.assign({}, W.likes[W.quirk[b.name]] || W.likes.dreamy),
       home = b.isle === HOME;
@@ -615,7 +654,7 @@ const ISLES = (() => {
     if (k === "walk")
       send(b, some(b, i), () => {
         b.t = rnd(3, 9);
-        if (Math.random() < 0.3) pose(b, one(["think", "wave", "cheer"]));
+        if (Math.random() < 0.3) pose(b, one(["think", "wave", "cheer", "dance", "laugh", "flex"]));
       });
     else if (k === "sit" && i === HOME) {
       const s = [0, 1, 2, 3, 4, 5].filter(n => !A.st.herd.some(o => o.seat === n));
@@ -635,6 +674,7 @@ const ISLES = (() => {
       const q = spotFor(b, i, k);
       send(b, [q[0], q[1]], () => {
         face(b, { x: q[2][0], z: q[2][1] });
+        if (q[3] === "sleep" && b.K.legs !== false) b.want += Math.PI / 2; // (he lies across, his head to his right)
         pose(b, q[3]);
         b.t = rnd(40, 110);
       });
@@ -687,11 +727,19 @@ const ISLES = (() => {
       });
     }
   };
-  const talk = (a, b) => {
-    const L = one(W.talks.filter(t => !told.includes(t)) || W.talks) || one(W.talks);
-    told.push(L);
+  // what a and b talk about, and which of them begins: mostly what is between those two (W.between), while there is some they haven't said lately
+  const topic = (a, b) => {
+    const own = W.between.filter(
+        t => !told.includes(t) && ((t[0] === a.name && t[1] === b.name) || (t[0] === b.name && t[1] === a.name)),
+      ),
+      t = own.length && Math.random() < 0.7 ? one(own) : one(W.talks.filter(t => !told.includes(t))) || one(W.talks);
+    told.push(t);
     if (told.length > 70) told.shift();
-    a.talk = b.talk = { a, b, L: L.slice(), k: 0, t: 0.6 };
+    if (!own.includes(t)) return { a, b, L: t.slice() };
+    return t[0] === a.name ? { a, b, L: t[2].slice() } : { a: b, b: a, L: t[2].slice() };
+  };
+  const talk = (a, b) => {
+    a.talk = b.talk = { ...topic(a, b), k: 0, t: 0.6 };
     const p = pairOf(a.name, b.name);
     if (hearts(p) >= 3 && Math.random() < 0.5) a.talk.L.push(one(W.close));
     for (const q of [a, b]) {
@@ -739,6 +787,7 @@ const ISLES = (() => {
       idle(b, dt);
       return;
     }
+    if (b.held) return SEAT.live(b, dt);
     if (walk(b, dt)) return;
     idle(b, dt);
     b.t -= dt;
@@ -765,7 +814,7 @@ const ISLES = (() => {
   const putOn = i => A.st.props.filter(p => !p.fixed && I.at(p.x, p.z) === i).length,
     may = (q, i, tod) =>
       !q.lives &&
-      (!q.winter || WINTER.on()) &&
+      (!q.winter || WINTER.on() || (q.cold && q.cold.includes(i.id))) &&
       q.at.includes(i.like || i.id) &&
       (!q.on || q.on.includes(tod)) &&
       putOn(i) >= q.need;
@@ -849,7 +898,7 @@ const ISLES = (() => {
     }
   };
   const gift = () => {
-    const L = W.things.filter(t => !S.have[t.id]);
+    const L = W.things.filter(t => !S.have[t.id] && !(t.buy > 60) && !t.green);
     if (!L.length) return null;
     const t = L[0];
     S.have[t.id] = 1;
@@ -885,8 +934,10 @@ const ISLES = (() => {
   const pick = (where, skill) => {
     const i = I.L.find(i => i.id === where),
       at = (i && i.like) || where; // (off an island somebody made, what bites is what bites off the one it is like)
-    const L = W.fish.filter(f => (!f.at || f.at.includes(at)) && (!f.on || f.on.includes(g.tod))),
-      w = f => (f.w < 10 && skill ? f.w * 1.8 : f.w);
+    const L = W.fish.filter(
+        f => (!f.at || f.at.includes(at)) && (!f.on || f.on.includes(g.tod)) && (!f.wet || WEATHER.wet > 0.3),
+      ),
+      w = f => (f.w < 10 && skill ? f.w * (MORE.has("line") ? 2.6 : 1.8) : f.w);
     let r = rnd(L.reduce((s, f) => s + w(f), 0));
     for (const f of L) if ((r -= w(f)) <= 0) return f;
     return L[0];
@@ -911,7 +962,7 @@ const ISLES = (() => {
     if (L.phase === "cast") {
       if (L.t > 1.1) {
         to("wait");
-        L.wait = rnd(me ? 9 : 22, me ? 28 : 70) / g.quick;
+        L.wait = rnd(me ? 9 : 22, me ? 28 : 70) / g.quick / (me && MORE.has("line") ? 2.2 : 1);
       }
     } else if (L.phase === "wait") {
       if (L.t > L.wait) {
@@ -975,6 +1026,7 @@ const ISLES = (() => {
       r = S.fish[f.id] || (S.fish[f.id] = { n: 0, best: 0, first: Date.now() }),
       isNew = !r.n;
     r.n++;
+    if (me && !N.visiting()) MARKET.caught(f, L.cm);
     const best = L.cm > r.best;
     if (best) {
       r.best = L.cm;
@@ -1436,7 +1488,7 @@ const ISLES = (() => {
         o.actK = a ? 1 : 0;
       }
       o.stop = false;
-      if (g.banter) continue;
+      if (g.banter || o.held) continue;
       o.mut -= dt;
       if (o.mut < 0) {
         o.mut = rnd(20, 44);
@@ -1457,11 +1509,9 @@ const ISLES = (() => {
         g.banter = null;
         g.chatT = rnd(24, 50);
       }
-    } else if (g.crew.length > 1 && (g.chatT -= dt) < 0) {
-      const [p, q] = g.crew.slice().sort(() => Math.random() - 0.5),
-        L = one(W.talks.filter(t => !told.includes(t)) || []) || one(W.talks);
-      told.push(L);
-      g.banter = p.talk = q.talk = { a: p, b: q, L: L.slice(), k: 0, t: 0.4 };
+    } else if (g.crew.filter(b => !b.held).length > 1 && (g.chatT -= dt) < 0) {
+      const [p, q] = g.crew.filter(b => !b.held).sort(() => Math.random() - 0.5);
+      g.banter = p.talk = q.talk = { ...topic(p, q), k: 0, t: 0.4 };
     }
   };
   const stow = () => {
@@ -1523,6 +1573,12 @@ const ISLES = (() => {
     }
   };
   // ---- what the buttons say
+  // (an offer that is about somebody, a boat or the dragon: a click on them takes it up as well)
+  const about = (b, q) => Object.assign(q, { on: b });
+  const besides = (o, q) => {
+    if (!o.deck) o.deck = q;
+    else (o.rest || (o.rest = [])).push(q);
+  };
   const offer = () => {
     if (AWAY.on) return PHOTO.on ? PHOTO.offer() : AWAY.offer();
     const m = A.st.me,
@@ -1535,7 +1591,7 @@ const ISLES = (() => {
       return {
         act:
           SWIM.offer() ||
-          (p ? ["Get in with " + p.who, () => join(p)] : SWIM.top && c ? ["Climb aboard", board] : null),
+          (p ? ["Get in with " + p.who, () => join(p)] : SWIM.top && c ? about(c, ["Climb aboard", board]) : null),
       };
     }
     if (g.aboard) {
@@ -1544,7 +1600,7 @@ const ISLES = (() => {
         !DECK.at.climb &&
         !g.line &&
         g.crew.find(b => b.deck && Math.hypot(b.deck[12] - m.x, b.deck[13] - m.y, b.deck[14] - m.z) < 11);
-      if (f) o.act = ["Talk to " + name(f.name), () => hello(f)];
+      if (f) o.act = about(f, ["Talk to " + name(f.name), () => hello(f)]);
       else if (!g.line && !(DECK.at && (DECK.at.climb || DECK.at.nest)) && ashore()) o.act = ["Go ashore", alight];
       else if (!g.line && !DECK.at && ship().v < 8 && !(g.riding === null && N.aboard(N.id)) && !SEEK.on)
         o.act = ["Go for a swim", overboard];
@@ -1554,44 +1610,85 @@ const ISLES = (() => {
       const f = A.st.herd
         .filter(b => b.inn && b.act !== "sleep" && dist(b, m) < 14)
         .sort((a, b) => dist(a, m) - dist(b, m))[0];
-      o.act = INDOORS.offer() || (f ? ["Talk to " + name(f.name), () => hello(f)] : null);
+      o.act = INDOORS.offer() || (f ? about(f, ["Talk to " + name(f.name), () => hello(f)]) : null);
     } else {
-      const f = A.st.herd
-        .filter(b => dist(b, m) < (b.guest ? 19 + b.r : 13) && !(b.act === "sleep"))
-        .sort((a, b) => dist(a, m) - dist(b, m))[0];
-      if (g.dig && dist(g.dig, m) < 9) o.act = ["Dig here", dig];
-      else if (!g.line && AWAY.at()) o.act = [AWAY.at()[0], through];
-      else if (w && !(f && dist(f, m) < dist(WYRM.b, m) * 0.5)) o.act = w;
-      else if (!g.line && SHELLS.offer()) o.act = SHELLS.offer();
-      else if (!g.line && WINTER.offer()) o.act = WINTER.offer();
-      else if (!g.line && atTable()) o.act = ["Sit down for cards", CARDS.sit];
-      else if (!g.line && BUGS.offer()) o.act = BUGS.offer();
-      else if (!g.line && g.isle === HOME && BOARD.offer()) o.act = BOARD.offer();
-      else if (!g.line && N.seat()) {
-        const p = N.seat();
-        o.act = ["Get in with " + p.who, () => join(p)];
-      } else if (!g.line && byMe(m))
-        o.act = [
-          ((k, C) =>
-            (k === "rowboat" ? "Row out" : "Sail " + SHIPS[k].name) +
-            (C.length > 3 ? " with everybody" : C.length ? " with " + names(C) : ""))(
-            byMe(m).kind,
-            near4(m, byMe(m).kind),
-          ),
-          board,
-        ];
-      else if (f && !g.line) o.act = [f.guest ? "Say hello" : "Talk to " + name(f.name), () => hello(f)];
-      if (
-        !g.line &&
-        water(
-          m,
-          [0, 1, 2, 3, 4, 5, 6, 7].map(k => m.yaw + k * 0.785),
+      const near = A.st.herd
+          .filter(b => (MOMENTS.with(b) || dist(b, m) < (b.guest ? 19 + b.r : 17)) && !(b.act === "sleep"))
+          .sort((a, b) => dist(a, m) - dist(b, m)),
+        f = near[0],
+        free = !g.line;
+      // Whatever there is to do here, all of it, the likeliest first. Three have a button, and the rest come with More (buttons)
+      const acts = [],
+        fish = [],
+        deck = [],
+        ask = p => {
+          const q = { act: null, fish: null, deck: null };
+          p.offer(q);
+          if (q.act) acts.push(q.act);
+          if (q.also) acts.push(q.also);
+          if (q.fish) fish.push(q.fish);
+          if (q.deck) deck.push(q.deck);
+        };
+      // (somebody one has turned to and stands close by comes first)
+      const facing = f && dist(f, m) < 9 && Math.abs(A.turn(Math.atan2(f.x - m.x, f.z - m.z) - m.yaw)) < 0.7,
+        word = b => about(b, MARKET.wants(b) || [b.guest ? "Say hello" : "Talk to " + name(b.name), () => hello(b)]),
+        talk = f && free ? word(f) : null;
+      if (GREEN.on || GREEN.state.cut) {
+        GREEN.offer(o);
+        return o;
+      }
+      if (g.dig && dist(g.dig, m) < 9) acts.push(["Dig here", dig]);
+      if (free && AWAY.at()) acts.push([AWAY.at()[0], through]);
+      if (talk && (facing || MOMENTS.with(f))) acts.push(talk);
+      if (w) acts.push(about(WYRM.b, w));
+      if (free) {
+        for (const p of [SHELLS, WINTER]) if (p.offer()) acts.push(p.offer());
+        if (atTable()) acts.push(["Sit down for cards", CARDS.sit]);
+        ask(GREEN);
+        ask(MARKET);
+        if (BUGS.offer()) acts.push(BUGS.offer());
+        if (g.isle === HOME && BOARD.offer()) acts.push(BOARD.offer());
+        if (N.seat()) {
+          const p = N.seat();
+          acts.push(["Get in with " + p.who, () => join(p)]);
+        }
+        if (byMe(m))
+          acts.push(
+            about(byMe(m), [
+              ((k, C) =>
+                (k === "rowboat" ? "Row out" : "Sail " + SHIPS[k].name) +
+                (C.length > 3 ? " with everybody" : C.length ? " with " + names(C) : ""))(
+                byMe(m).kind,
+                near4(m, byMe(m).kind),
+              ),
+              board,
+            ]),
+          );
+        if (talk && !acts.includes(talk)) acts.push(talk);
+        for (const b of near.slice(1, 3)) {
+          const q = word(b);
+          acts.push(b.guest ? about(b, ["Say hello to " + b.guest.name, q[1]]) : q);
+        }
+        ask(MORE);
+        if (atTable()) fish.unshift(["Bug battle", BUGS.choose]);
+        if (byFire()) fish.unshift(["Make music", () => FIRESIDE.sit(last)]);
+        if (
+          water(
+            m,
+            [0, 1, 2, 3, 4, 5, 6, 7].map(k => m.yaw + k * 0.785),
+          )
         )
-      )
-        o.fish = ["Fish", fishing];
-      else if (!g.line && atTable()) o.fish = ["Bug battle", BUGS.choose];
-      else if (!g.line && byFire()) o.fish = ["Make music", () => FIRESIDE.sit(last)];
-      else if (!g.line && WINTER.throws()) o.fish = WINTER.throws();
+          fish.push(["Fish", fishing]);
+        if (WINTER.throws()) fish.push(WINTER.throws());
+        if (!N.visiting()) {
+          if (atTable() && LEAGUE.offer()) deck.unshift(LEAGUE.offer());
+          if (MARKET.byFire()) deck.unshift(["Cook something", () => show("kitchen")]);
+        }
+      }
+      o.act = acts.shift() || null;
+      o.fish = fish.shift() || null;
+      o.deck = deck.shift() || null;
+      o.rest = [...acts, ...fish, ...deck];
     }
     if (PHOTO.on) return PHOTO.offer();
     // (on the landing stage at home, with somebody about to race)
@@ -1600,17 +1697,19 @@ const ISLES = (() => {
       !g.line &&
       !WYRM.up &&
       g.isle === HOME &&
-      !o.deck &&
       onDock(HOME, m.x, m.z) &&
       !REGATTA.waits &&
       (N.visiting() ? crowd().length > 0 : A.st.herd.some(b => !b.guest && b.isle === HOME))
     )
-      o.deck = ["Row a race", REGATTA.go];
-    if (!g.aboard && !g.line && !INDOORS.inside && !WYRM.up && !o.deck && !N.on() && g.isle && SEEK.offer())
-      o.deck = SEEK.offer();
+      besides(o, ["Row a race", REGATTA.go]);
+    if (!g.aboard && !g.line && !INDOORS.inside && !WYRM.up && !N.on() && g.isle && SEEK.offer())
+      besides(o, SEEK.offer());
     const c = !g.line && !SEEK.on && CARRY.offer();
     if (c && c.act) return c;
-    if (c && !o.fish && !g.aboard && !INDOORS.inside) o.fish = c.fish;
+    if (c && c.fish && !g.aboard && !INDOORS.inside) {
+      if (!o.fish) o.fish = c.fish;
+      else if (o.rest) o.rest.push(c.fish);
+    }
     if (!g.aboard && !INDOORS.inside && (BUGS.asked() || REGATTA.asked())) o.act = BUGS.asked() || REGATTA.asked();
     if (g.line)
       o.fish =
@@ -1636,6 +1735,11 @@ const ISLES = (() => {
     };
   // somebody (m: me, or a friend over) says hello to b. True: the first time in a while
   const greet = (b, m) => {
+    if (SEAT.greeted(b, m)) {
+      const first = !(T - (b.greeted || -999) < 90);
+      b.greeted = T;
+      return first;
+    }
     b.path = b.then = null;
     b.hold = 6;
     if (b.act !== "sit") face(b, m);
@@ -1655,8 +1759,35 @@ const ISLES = (() => {
     );
     return first;
   };
-  const hello = b => {
+  // somebody who keeps a shop: as with a friend, words of their own
+  const chat = (b, words) => {
+    const box = g.says.find(s => s.b === b && s.box && s.t > 0);
+    if (box) {
+      if (UI.told(box.el)) return;
+      box.t = 0;
+      MOMENTS.done();
+      b.enough = T + 1.2;
+      return;
+    }
+    if (T < (b.enough || 0)) return;
     const m = A.st.me;
+    m.look = Math.atan2(b.x - m.x, b.z - m.z);
+    MOMENTS.talk(b);
+    say(b, words());
+    A.strike(b, "wave");
+  };
+  const hello = b => {
+    const m = A.st.me,
+      box = g.says.find(s => s.b === b && s.box && s.t > 0);
+    // pressed again while it is being said: then it is said at once, and pressed once more, that was all. The next line is for whoever comes back to it
+    if (box) {
+      if (UI.told(box.el)) return;
+      box.t = 0;
+      MOMENTS.done();
+      b.enough = T + 1.2;
+      return;
+    }
+    if (T < (b.enough || 0) || g.says.some(s => s.b === b && s.t > 0.4)) return;
     m.look = Math.atan2(b.x - m.x, b.z - m.z);
     if (!g.aboard && !INDOORS.inside) MOMENTS.talk(b);
     if (b.guest) met(b);
@@ -1666,6 +1797,7 @@ const ISLES = (() => {
       first = !b.guest && !(T - (b.greeted || -999) < 90);
       b.greeted = T;
     } else if ((first = greet(b, m))) bond(m, b, 2);
+    if (b.held) setTimeout(N.talk); // (the words are yours to find; a moment later, or the key that began this would be the first of them)
     if (first) {
       A.strike(m, "wave");
       g.waved = 2.2;
@@ -1673,9 +1805,29 @@ const ISLES = (() => {
   };
   // whoever goes one way for a second breaks into a run by himself
   let going = 0;
-  let now = {};
+  let now = {},
+    all = []; // (what the buttons offer, those behind More too)
+  // More: the next three of whatever else there is to do here, and round again. For as long as one stands there
+  let page = 0,
+    heap = "",
+    turned = { x: 0, z: 0 };
   const buttons = () => {
-    const o = offer();
+    const o = offer(),
+      rest = (!PHOTO.on && !AWAY.on && !g.line && o.rest) || [],
+      key = [o.act, o.fish, o.deck, ...rest].map(q => (q ? q[0].replace(/\d+/g, "") : "")).join("|"),
+      pages = 1 + Math.ceil(rest.length / 3);
+    if (page && dist(A.st.me, turned) > 5) page = 0;
+    if (key !== heap && page) {
+      // (what is shown stays shown as long as it is there at all)
+      const was = [now.act, now.fish, now.deck].filter(Boolean).map(q => q[0]);
+      if (!rest.some(q => was.includes(q[0]))) page = 0;
+    }
+    heap = key;
+    all = [o.act, o.fish, o.deck, ...rest].filter(q => q && q.on);
+    if (page >= pages) page = 0;
+    if (page) [o.act, o.fish, o.deck] = [0, 1, 2].map(k => rest[(page - 1) * 3 + k] || null);
+    $("more").hidden = !rest.length;
+    $("more").dataset.n = rest.length;
     for (const k of ["act", "fish", "deck"]) {
       const e = $(k),
         q = o[k];
@@ -1696,18 +1848,74 @@ const ISLES = (() => {
     if (APP.touch) {
       let n = 0;
       for (const k of ["act", "fish", "deck", "call", "talk"]) if (!$(k).hidden) $(k).dataset.at = n++;
+      $("more").dataset.at = "more";
     }
     $("wings").hidden = !WYRM.up && !SWIM.on;
     $("mood").hidden = (adrift() && !AWAY.on) || !!g.line;
   };
+  let chatty = 0;
   const press = k => {
     quiet = 0;
-    const q = now[k];
+    takeUp(now[k]);
+  };
+  const takeUp = q => {
     if (q) {
+      // (whoever is still saying something is let finish)
+      if (
+        /^(Talk to|Say something)/.test(q[0]) &&
+        q[1].length === 0 &&
+        T < chatty &&
+        !g.says.some(s => s.box && s.t > 0)
+      )
+        return;
+      chatty = T + 1.6;
       SOUND.pop();
       q[1]();
       buttons();
     }
+  };
+  // which of those a mouse is over: whoever it is about, as wide on the screen as they are, and the nearest to the middle of them
+  const pointed = e => {
+    const E = last;
+    if (!E || !all.length || $("book").open) return null;
+    if (PHOTO.on || CARDTABLE.on || FIRESIDE.on || BUGS.on || REGATTA.on || BOARD.on) return null;
+    const V = A.b3,
+      f = V.norm(V.sub(E.to, E.eye)),
+      r = V.norm(V.cross(f, [0, 1, 0])),
+      u = V.cross(r, f),
+      k = innerHeight / 2 / Math.tan(E.fov / 2);
+    let best = null,
+      least = 1;
+    for (const q of all) {
+      const b = q.on,
+        s = SHIPS[b.kind],
+        // (a boat is long: three rounds in a row)
+        L = s
+          ? [-0.6, 0, 0.6].map(i => [
+              b.x + Math.sin(b.yaw) * s.long * i,
+              3,
+              b.z + Math.cos(b.yaw) * s.long * i,
+              Math.max(s.wide, s.long * 0.4),
+            ])
+          : b.deck
+            ? [[b.deck[12], b.deck[13] + b.size / 2, b.deck[14], b.size * 0.6]]
+            : [[b.x, b.y + (b.up || 0) + b.size / 2, b.z, b.size * 0.6]];
+      for (const [x, y, z, w] of L) {
+        const d = V.sub([x, y, z], E.eye),
+          far = V.dot(d, f);
+        if (far < 1) continue;
+        const c =
+          Math.hypot(
+            innerWidth / 2 + (V.dot(d, r) * k) / far - e.clientX,
+            innerHeight / 2 - (V.dot(d, u) * k) / far - e.clientY,
+          ) / Math.max(16, (w * k) / far);
+        if (c < least) {
+          least = c;
+          best = q;
+        }
+      }
+    }
+    return best;
   };
   // ---- pictures
   const wish = c => {
@@ -1732,7 +1940,7 @@ const ISLES = (() => {
       return u;
     },
     // as: colours of its own {pal, key}, for somebody who is still being made
-    portrait = (n, px, turn, as) => {
+    portrait = (n, px, turn, as, now) => {
       const K = A.kindOf(n),
         cv = A.cv,
         w = cv.width,
@@ -1753,6 +1961,9 @@ const ISLES = (() => {
           mons: [
             Object.assign(
               thing("i", n, A.b3.trs([0, 0, 0], yaw, [1, 1, 1])),
+              now === undefined
+                ? null
+                : { pose: A.monPose(n, { ph: 0, amp: 0, run: 0, t: now, id: 0, yaw: 0, fine: 1 }), shut: false },
               as ? { pal: as.pal, palKey: as.key } : null,
             ),
           ],
@@ -1992,8 +2203,8 @@ const ISLES = (() => {
     }
   };
   // a word that goes up and is gone
-  const float = (t, x, y, z) => {
-    const e = el("div", "tag up", t);
+  const float = (t, x, y, z, c = "") => {
+    const e = el("div", ("tag up " + c).trim(), t);
     $("says").append(e);
     g.says.push({ b: { x, y, z, up: 0 }, el: e, t: 1.1 });
   };
@@ -2007,13 +2218,14 @@ const ISLES = (() => {
     const V = A.b3,
       out = new B3FX.Out(),
       st = A.st;
+    out.most = 60; // (which of them there is room for is seen to at the end: pour)
     last = s.cam;
     if (AWAY.on) {
       s.env = Object.assign({}, s.env, { isles: null });
       s.snow = null;
       AWAY.scene(s, out);
       if (PHOTO.on) PHOTO.scene(s);
-      else MOMENTS.scene(s);
+      else if (AWAY.id !== "city") MOMENTS.scene(s);
       BUGS.scene(s, out);
       return pour(s, out);
     }
@@ -2030,7 +2242,7 @@ const ISLES = (() => {
     for (const o of [boat, ...(N.visiting() ? [] : fleet)])
       if (dist(o, st.me) < 420) {
         s.mons.push(vessel(o === boat ? "boat" : "boat_" + o.kind, o));
-        if (dark() && dist(o, st.me) < 200)
+        if (dark() && dist(o, st.me) < 400)
           for (const q of SHIPS[o.kind].lamps)
             out.lamp(
               V.at(hull(o), q),
@@ -2042,9 +2254,9 @@ const ISLES = (() => {
     // Ember Rock: light from the crater, sparks and smoke over it
     {
       const i = I.L.find(i => i.id === "ember");
-      if (dist(i, st.me) < 330) {
-        const y = 14;
-        if (dist(i, st.me) < 210)
+      if (dist(i, st.me) < 480) {
+        const y = 30;
+        if (dist(i, st.me) < 420)
           out.lamp([i.x, y + 6, i.z], 46, [1.5, 0.55, 0.16], (dark() ? 1.7 : 0.5) * (0.88 + 0.12 * Math.sin(T * 2.3)));
         for (let k = 0; k < 26; k++) {
           const q = (T * (0.1 + (k % 5) * 0.022) + k * 0.381) % 1,
@@ -2076,7 +2288,7 @@ const ISLES = (() => {
     ]) {
       const i = I.L.find(i => i.id === id),
         [x, z] = I.from(i, at);
-      if (dark() && Math.hypot(x - st.me.x, z - st.me.z) < 130)
+      if (dark() && Math.hypot(x - st.me.x, z - st.me.z) < 400)
         out.lamp(
           [x, I.h(x, z) + y, z],
           far,
@@ -2124,6 +2336,9 @@ const ISLES = (() => {
     if (!INDOORS.inside) BUGS.scene(s, out);
     WILD.scene(s, out);
     SHELLS.scene(s, out);
+    MARKET.scene(s, out);
+    GREEN.scene(s, out);
+    MORE.scene(s, out);
     // no sea inside the nearest rowboats
     s.dry = [boat, ...(N.visiting() ? [] : fleet), ...[...N.people.values()].filter(p => p.ship.to).map(p => p.ship)]
       .filter(o => o.kind === "rowboat")
@@ -2169,7 +2384,7 @@ const ISLES = (() => {
         const m = s.mons.find(m => m.who === L.b.id);
         if (m && (L.b === st.me || dist(L.b, st.me) < 220)) tackle(s, m, L, out);
       }
-    if (Math.hypot(st.me.x, st.me.z) < 230) {
+    if (Math.hypot(st.me.x, st.me.z) < 420) {
       const y = land(0, 5) + 0.6,
         f = 0.8 + 0.2 * Math.sin(T * 11) * Math.sin(T * 7.3);
       out.lamp([0, y + 4, 0], dark() ? 46 : 22, [1, 0.6, 0.25], (dark() ? 1.25 : 0.35) * f);
@@ -2287,30 +2502,136 @@ const ISLES = (() => {
     s.fx = { p, n: fx.n + out.n, solids: fx.solids.concat(out.solids) };
     s.look = LIGHT.look(A.st.tod, INDOORS.inside || SWIM.under, WEATHER.wet || 0);
     // (at the card table and the fire the light is set for the lamps that are nearest)
-    s.lamps = out.lamps.concat(s.lamps || []).slice(0, s.look && !CARDTABLE.on && !FIRESIDE.on ? 8 : 4);
+    // There is room for eight, or four: those that matter most from here, by how bright and how near they are, and not whoever asked first. One that is about to lose its place, or is far off, goes down slowly: no light is switched off by somebody walking
+    {
+      const few = s.look && !CARDTABLE.on && !FIRESIDE.on ? 8 : 4,
+        e =
+          CARDTABLE.on || FIRESIDE.on || !s.cam
+            ? null
+            : [(s.cam.to[0] + s.cam.eye[0]) / 2, 0, (s.cam.to[2] + s.cam.eye[2]) / 2],
+        L = out.lamps.concat(s.lamps || []);
+      if (!e) s.lamps = L.slice(0, few);
+      else {
+        for (const q of L) {
+          q.d = Math.hypot(q.p[0] - e[0], q.p[2] - e[2]);
+          q.s = (Math.max(...q.c) * q.r) / (18 + q.d);
+        }
+        L.sort((a, b) => b.s - a.s);
+        const next = L[few] ? L[few].s : 0;
+        s.lamps = L.slice(0, few).map(q => {
+          const k = Math.min(1, next ? (q.s / next - 1) * 5 : 1) * A.clamp((330 - q.d) / 80, 0, 1);
+          return { p: q.p, r: q.r, c: q.c.map(v => v * k) };
+        });
+      }
+    }
     if (s.look && (CARDTABLE.on || FIRESIDE.on)) s.look.glow = Math.min(s.look.glow, 0.9);
   };
   // out at sea, and in the air, each island has its name over it
-  const TOPS = { hearth: 26, palm: 27, pine: 44, ember: 34, lantern: 30, loose: 44 },
+  const TOPS = { hearth: 26, palm: 27, pine: 44, ember: 34, lantern: 30, loose: 44, marsh: 24, frost: 32, high: 66 },
     SIGNS = [];
+  // where one has been before one can be again at once, boat and all
+  const ferry = p => {
+    if (N.on() || AWAY.on) return;
+    const B = MORE.mine().been,
+      L = I.L.filter(i => B[i.id] && i !== g.isle);
+    if (!L.length) return;
+    const why =
+      g.line || SEEK.on || CARRY.on || INDOORS.inside || WYRM.up || SWIM.on || g.aboard
+        ? "Go ashore, or put down whatever you're doing, and you can be anywhere you've been before."
+        : "";
+    p.append(
+      el("h3", "", "The ferry"),
+      el("p", "dim", why || "It takes you anywhere you've been before, and tows your boat along."),
+      el(
+        "div",
+        "row ferry",
+        ...L.map(i => {
+          const b = el("button", "", i.name);
+          b.disabled = !!why;
+          b.onclick = () => over(i);
+          return b;
+        }),
+      ),
+    );
+  };
+  const over = i =>
+    behind(() => {
+      if (N.on() || AWAY.on || g.aboard || !I.L.includes(i)) return;
+      const m = A.st.me,
+        u = i.r * 0.8;
+      let x = i.x + i.dx * u,
+        z = i.z + i.dz * u;
+      for (let k = 1; k < 40 && A.blocked(m, x, z); k++) {
+        x -= i.dx * 1.5;
+        z -= i.dz * 1.5;
+      }
+      if (![boat, ...fleet].some(o => dist(o, { x: i.x + i.dx * i.end, z: i.z + i.dz * i.end }) < 60))
+        Object.assign(boat, moor(boat.kind, i, 15), { v: 0, tr: 0 });
+      m.x = x;
+      m.z = z;
+      m.y = land(x, z);
+      m.up = m.uv = 0;
+      m.act = "";
+      m.yaw = m.want = Math.atan2(-i.dx, -i.dz);
+      A.st.yaw = Math.atan2(i.dx, i.dz);
+      A.settleIn(m);
+      A.st.vis = 0;
+      g.isle = i;
+      touchdown(i, HOME);
+      SOUND.whistle();
+      UI.land(i.name, cap(HOUR[g.tod] || ""));
+      keep();
+    });
   const signs = () => {
     if (!SIGNS.length)
       for (const i of I.L) {
         const e = el("div", "tag isle", i.name);
         e.style.visibility = "hidden";
         $("says").append(e);
-        SIGNS.push({ i, el: e, far: 620, b: { x: i.x, y: i.top || TOPS[i.id] || 30, z: i.z, up: 0 } });
+        SIGNS.push({ i, el: e, far: 900, b: { x: i.x, y: i.top || TOPS[i.id] || 30, z: i.z, up: 0 } });
       }
     const m = A.st.me,
       at = g.aboard ? ship() : m,
       show = (g.aboard && !DECK.at) || WYRM.up || (!!SWIM.on && !SWIM.under);
     for (const s of SIGNS) {
       const d = Math.hypot(s.i.x - at.x, s.i.z - at.z),
-        v = show ? A.clamp((d - s.i.r - 12) / 30, 0, 1) * A.clamp((780 - d) / 150, 0, 1) : 0;
+        v = show ? A.clamp((d - s.i.r - 12) / 30, 0, 1) * A.clamp((880 - d) / 150, 0, 1) : 0;
       s.el.style.opacity = v.toFixed(2);
       s.el.style.display = v > 0.01 ? "" : "none";
     }
     return SIGNS.filter(s => s.el.style.display !== "none");
+  };
+  // the names on the posts one walks by
+  let posts = [];
+  const named = () => {
+    const i = g.isle,
+      ok =
+        i &&
+        PLAN[i.id] &&
+        !AWAY.on &&
+        !g.aboard &&
+        !WYRM.up &&
+        !SWIM.on &&
+        !INDOORS.inside &&
+        !BUGS.on &&
+        !CARDTABLE.on &&
+        !FIRESIDE.on &&
+        !BOARD.on &&
+        !PHOTO.on &&
+        !MOMENTS.on;
+    if (posts.of !== (ok ? i.id : "")) {
+      for (const p of posts) p.el.remove();
+      posts = ok
+        ? PLAN[i.id].signs.map(([t, ...p]) => {
+            const [x, z] = B3_MORE.spotOn(i, p),
+              e = el("div", "tag post", t);
+            $("says").append(e);
+            return { el: e, i: 0, far: 105, b: { x, y: I.h(x, z) + 9.2, z, up: 0 } };
+          })
+        : [];
+      posts.of = ok ? i.id : "";
+    }
+    return posts;
   };
   const unsign = () => {
     for (const s of SIGNS) s.el.remove();
@@ -2341,7 +2662,16 @@ const ISLES = (() => {
       h = innerHeight;
     // (words that would lie over somebody else's go above them)
     const said = [];
-    for (const s of [...g.says, ...N.tags(), ...signs()]) {
+    for (const s of [
+      ...g.says,
+      ...N.tags(),
+      ...SEAT.tags(),
+      ...signs(),
+      ...named(),
+      ...AWAY.tags(),
+      ...MARKET.tags(),
+      ...GREEN.tags(),
+    ]) {
       if (s.box) continue;
 
       const b = s.b,
@@ -2448,6 +2778,8 @@ const ISLES = (() => {
       if (i) g.isle = i;
     }
     N.tick(dt);
+    EIDOLONS.tick();
+    SEAT.tick(dt);
     CARDS.tick(dt);
     CARDTABLE.tick(dt);
     FIRESIDE.tick(dt);
@@ -2475,7 +2807,12 @@ const ISLES = (() => {
       for (const b of st.herd.slice()) {
         if (b.guest) guest(b, dt);
         else {
-          if (b.isle !== homeOf(b) && b.isle !== g.isle && Math.hypot(b.isle.x - m.x, b.isle.z - m.z) > 170) {
+          if (
+            !b.held &&
+            b.isle !== homeOf(b) &&
+            b.isle !== g.isle &&
+            Math.hypot(b.isle.x - m.x, b.isle.z - m.z) > 170
+          ) {
             b.isle = homeOf(b);
             b.path = b.then = null;
             b.job = null;
@@ -2508,6 +2845,11 @@ const ISLES = (() => {
     WEATHER.tick(dt);
     WILD.tick(dt);
     SHELLS.tick(dt);
+    // (going aboard, taking a picture and looking about each change how far off the camera is, and undo it again: whatever they make of it between them, it isn't left inside somebody's head)
+    if (!PHOTO.on && A.st.zoom < 0.34) A.st.zoom = 1;
+    MORE.tick(dt, moved);
+    MARKET.tick(dt);
+    GREEN.tick(dt, moved);
     for (const w of boat.wake) w[2] += dt;
     while (boat.wake.length && boat.wake[0][2] > 3.4) boat.wake.shift();
     for (const h of g.hearts) h.t += dt;
@@ -2521,6 +2863,7 @@ const ISLES = (() => {
       if (A.st.me.act === "wave" || A.st.me.act === "cheer") rest(A.st.me);
     }
     N.tick(dt);
+    SEAT.tick(dt);
     if (!AWAY.on) return; // (somebody has come to see the isles)
     UI.tick(dt);
     PHOTO.tick(dt);
@@ -2654,6 +2997,7 @@ const ISLES = (() => {
   };
   const TABS = {
       map: "Map",
+      errands: "Errands",
       fish: "Fish",
       guests: "Visitors",
       friends: "Friends",
@@ -2679,7 +3023,7 @@ const ISLES = (() => {
       if (N.due) show("together");
       else
         toast(
-          "Six islands, a few boats, and nowhere to be. The board by the water says what there is to do.",
+          "Eight islands, a few boats, and nowhere to be. The board by the water says what there is to do.",
           null,
           "Welcome to Hearth Isle" + (N.called ? ", " + N.called : ""),
         );
@@ -2699,15 +3043,17 @@ const ISLES = (() => {
       "fieldset",
       "who",
       el("legend", "ask", label),
-      ...Object.keys(W.names).map(k => {
-        const i = el("input", "");
-        i.type = "radio";
-        i.name = "who";
-        i.value = k;
-        i.checked = k === me;
-        i.onchange = () => f(k);
-        return el("label", "it", i, inTurn(k, 128), el("b", "", cap(name(k))), el("span", "", cap(W.quirk[k])));
-      }),
+      ...Object.keys(W.names)
+        .filter(k => !W.npc.includes(k))
+        .map(k => {
+          const i = el("input", "");
+          i.type = "radio";
+          i.name = "who";
+          i.value = k;
+          i.checked = k === me;
+          i.onchange = () => f(k);
+          return el("label", "it", i, inTurn(k, 128), el("b", "", cap(name(k))), el("span", "", cap(W.quirk[k])));
+        }),
     );
   // where everything is: the isles as they lie, my boats, the dragon, and me. For whoever is raising an island: which are there, which is the new one, and what to do when the sea is touched
   const chart = (isles = I.L, mine, touch) => {
@@ -2728,7 +3074,7 @@ const ISLES = (() => {
         }
         return d + "Z";
       },
-      far = (k, d) => (touch ? d * I.edge : d * Math.max(300, ...isles.map(i => d * i[k] + i.r + 50))),
+      far = (k, d) => (touch ? d * I.edge : d * Math.max(300, ...isles.map(i => d * i[k] + i.r + 95))),
       [x0, z0, x1, z1] = [far("x", -1), far("z", -1), far("x", 1), far("z", 1)],
       v = n("svg", {
         viewBox: [x0, z0, x1 - x0, z1 - z0].map(Math.round).join(" "),
@@ -2757,20 +3103,20 @@ const ISLES = (() => {
             " " +
             (i.z + i.dz * i.end),
           stroke: "#8a6242",
-          "stroke-width": 7,
+          "stroke-width": 11,
         }),
         n("path", Object.assign({ d: shape(i, 1), fill: hex(i.sand) }, i.id === mine ? { class: "mine" } : null)),
         n("path", { d: shape(i, 0.76), fill: hex(i.land) }),
         ...(i.map
           ? i.map.sketch.map(([fill, d]) => n("path", { d, fill, transform: `translate(${i.x} ${i.z})` }))
           : []),
-        n("text", { x: i.x, y: i.dz > 0.3 ? i.z - i.r - 14 : i.z + i.r + 25, class: "isle" }, i.name),
+        n("text", { x: i.x, y: i.dz > 0.3 ? i.z - i.r - 26 : i.z + i.r + 66, class: "isle" }, i.name),
       );
     const mark = (o, d, c, t) =>
       v.append(
         n(
           "g",
-          { transform: "translate(" + o.x.toFixed(0) + " " + o.z.toFixed(0) + ")" },
+          { transform: "translate(" + o.x.toFixed(0) + " " + o.z.toFixed(0) + ") scale(2)" },
           n("path", { d, fill: c, stroke: "#fff7e8", "stroke-width": 3, "stroke-linejoin": "round" }),
           n("title", {}, t),
         ),
@@ -2793,8 +3139,8 @@ const ISLES = (() => {
         );
     const m = A.st.me;
     v.append(
-      n("circle", { cx: m.x, cy: m.z, r: 17, fill: "none", stroke: "#e8503c", "stroke-width": 4, class: "ping" }),
-      n("circle", { cx: m.x, cy: m.z, r: 8, fill: "#e8503c", stroke: "#fff7e8", "stroke-width": 3 }),
+      n("circle", { cx: m.x, cy: m.z, r: 34, fill: "none", stroke: "#e8503c", "stroke-width": 8, class: "ping" }),
+      n("circle", { cx: m.x, cy: m.z, r: 16, fill: "#e8503c", stroke: "#fff7e8", "stroke-width": 6 }),
     );
     return v;
   };
@@ -2824,7 +3170,9 @@ const ISLES = (() => {
           : "No chests left on the sea floor till the next tide.",
       );
       p.append(el("p", "dim", "You are the red dot. " + L.join(" ")));
+      ferry(p);
     },
+    errands: p => MARKET.page(p),
     first: p => {
       const n = myName(),
         l = el("label", "ask", "What should your friends call you?"),
@@ -2975,6 +3323,7 @@ const ISLES = (() => {
             return el("div", "it", inTurn(o), el("b", "", cap(name(o))), row(k));
           }),
         ),
+        EIDOLONS.row(),
         el("h3", "", "Among themselves"),
         ...near.map(([k, a, b]) => el("div", "pair", cap(name(a)) + " and " + name(b), row(k))),
       );
@@ -2987,6 +3336,7 @@ const ISLES = (() => {
           ),
         );
     },
+    eidolon: (p, id) => EIDOLONS.page(p, id),
     album: p => {
       if (!S.album.length) {
         p.append(
@@ -3043,6 +3393,10 @@ const ISLES = (() => {
     team: (p, what) => BAG.page("team", p, what),
     bugs: (p, what) => BAG.page("bugs", p, what),
     items: p => BAG.page("items", p),
+    kitchen: p => BAG.page("kitchen", p),
+    garden: p => BAG.page("garden", p),
+    hats: p => BAG.page("hats", p),
+    league: p => BAG.page("league", p),
     rooms: p => ROOMS.page(p),
     folk: p => MADE.folkPage(p),
     lands: p => MADE.islePage(p),
@@ -3322,6 +3676,28 @@ const ISLES = (() => {
             ),
           ),
         ),
+        ...(APP.touch
+          ? []
+          : [
+              part(
+                "Mouse and trackpad",
+                rows(
+                  pick(
+                    "Scrolling",
+                    [
+                      ["", "Automatic"],
+                      ["turn", "Looks round"],
+                      ["zoom", "Zooms"],
+                    ],
+                    S.scroll || "",
+                    v => {
+                      S.scroll = A.st.scroll = v;
+                      keep();
+                    },
+                  ),
+                ),
+              ),
+            ]),
         ...(L => (L.length ? [part("This device", rows(...L))] : []))(APP.rows(el, pick, keep)),
         part(
           "Light",
@@ -3522,7 +3898,15 @@ const ISLES = (() => {
           ["R", "The third button: race, rings, hide and seek"],
           ["1 to 5", "At the fire, the stones. Else cheer, wave, sit, think, nap"],
           ["T", "Talk, with friends over"],
-          ["Drag", "Look round"],
+          ["Click", "On somebody near, a boat or the dragon: what their button says"],
+        ]),
+        how("Trackpad", "keys", [
+          ["Two fingers", "Look round"],
+          ["Pinch", "Nearer and further"],
+        ]),
+        how("Mouse", "keys", [
+          ["Right button", "Hold it and move: look round"],
+          ["Wheel", "Nearer and further"],
         ]),
         how("Controller", "", [
           ["A", "What the green button says"],
@@ -3553,12 +3937,17 @@ const ISLES = (() => {
       }
       return u;
     };
-  // the button that says there is something new, while there is something that hasn't been looked at
+  // the button to What's new: it says what is new until that has been looked at, and is a small round one after
   const fresh2 = () => {
       const e = $("fresh"),
         n = NEWS[0];
-      e.hidden = !n || settling() || (S.news !== undefined && S.news >= n.date);
-      if (n) $("freshest").textContent = n.title;
+      e.hidden = !n || settling();
+      if (!n) return;
+      const seen = S.news !== undefined && S.news >= n.date;
+      e.classList.toggle("seen", seen);
+      $("freshest").textContent = n.title;
+      e.title = "What's new";
+      e.setAttribute("aria-label", seen ? "What's new" : "What's new: " + n.title);
     },
     // somebody's picture, drawn when there is time for it
     later = (n, px) => {
@@ -3592,7 +3981,9 @@ const ISLES = (() => {
                   ? "Roadmap"
                   : t === "news"
                     ? "What's new"
-                    : "Settings";
+                    : t === "eidolon"
+                      ? "Eidolons"
+                      : "Settings";
     tabs.replaceChildren(
       ...(TABS[t] || MAKE[t] || BAGS[t]
         ? Object.entries([TABS, MAKE, BAGS].find(q => q[t])).map(([k, word]) => {
@@ -3674,8 +4065,80 @@ const ISLES = (() => {
     }
     toast("No room just here.");
   };
+  // Whoever I am, head, chest and arms, in dots with a black line round them: for the boat of the loading screen
+  const bust = async n => {
+    const K = A.kindOf(n),
+      N = 124,
+      i = new Image(),
+      // (the eyes open: of a few moments the first in which nobody blinks)
+      now = [0, 9, 18, 27, 36, 45, 54, 63]
+        .map(k => T * 60 + k)
+        .find(t => !A.monPose(n, { ph: 0, amp: 0, run: 0, t, id: 0, yaw: 0, fine: 1 }).shut);
+    i.src = portrait(n, N * 2, 0.34, null, now);
+    await i.decode();
+    const c = document.createElement("canvas");
+    c.width = c.height = N;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.imageSmoothingQuality = "high";
+    x.drawImage(i, 0, 0, N, N);
+    const p = x.getImageData(0, 0, N, N).data,
+      is = (u, v) => u >= 0 && v >= 0 && u < N && v < N && p[(v * N + u) * 4 + 3] > 200,
+      // (its outermost dots have some of the sky in them: they go, and the line stands in their place)
+      full = (u, v) => is(u, v) && is(u - 1, v) && is(u + 1, v) && is(u, v - 1) && is(u, v + 1),
+      R = Array.from({ length: N }, (_, v) => v),
+      rows = R.filter(v => R.some(u => full(u, v))),
+      top = rows[0],
+      tall = rows.at(-1) - top + 1,
+      // the middle of the chest: a good half of the way up to the chin (the lowest corner of the head)
+      q = A.monPose(n, { ph: 0, amp: 0, run: 0, t: 0, id: 0, yaw: 0, fine: 1 }),
+      head = q.L[HD_ANIMALS[n] ? HD_ANIMALS[n].rig.findIndex(r => r[5] === "head") : -1];
+    let chin = K.hi * 0.55;
+    if (head) {
+      chin = 1e9;
+      for (let v = 0, V = head.M.p, m = head.m; v < V.length; v += 3)
+        chin = Math.min(chin, m[3] * V[v] + m[4] * V[v + 1] + m[5] * V[v + 2] + head.o[1]);
+    }
+    const h = Math.round(tall * (1 - Math.max(0.1, Math.min(0.5, (chin / (K.hi + K.up)) * 0.56)))),
+      some = R.filter(u => R.slice(top, top + h).some(v => full(u, v))),
+      l = some[0],
+      w = some.at(-1) - l + 1,
+      W = Math.max(w, h) + 2,
+      o = document.createElement("canvas");
+    o.width = o.height = W;
+    const y = o.getContext("2d"),
+      dx = (W - w) >> 1,
+      dy = W - h,
+      d = y.createImageData(W, W),
+      // (what is below the boat's edge is no wider than the boat)
+      seen = (a, b) => full(a, b) && (b - top + dy < W * 0.88 || Math.abs(a - l + dx - W / 2) < W * 0.29);
+    for (let v = 0; v < W; v++)
+      for (let u = 0; u < W; u++) {
+        const a = u - dx + l,
+          b = v - dy + top,
+          at = (v * W + u) * 4;
+        if (seen(a, b)) {
+          const k = (b * N + a) * 4;
+          // (few shades, as if somebody had set each dot)
+          for (let j = 0; j < 3; j++) d.data[at + j] = Math.round(p[k + j] / 17) * 17;
+          d.data[at + 3] = 255;
+        } else if (seen(a - 1, b) || seen(a + 1, b) || seen(a, b - 1) || seen(a, b + 1))
+          d.data.set([10, 10, 16, 255], at);
+      }
+    y.putImageData(d, 0, 0);
+    return o.toDataURL();
+  };
+  const aboard = async () => {
+    try {
+      if (!BUGS.on && !CARDTABLE.on) {
+        const me = S.me,
+          pic = await bust(me);
+        localStorage.setItem("isles1boat", JSON.stringify({ v: 2, me, pic }));
+      }
+    } catch (e) {} // (no room: then there is a drawing)
+  };
   const be = n => {
     if (n === S.me) return;
+    setTimeout(aboard, 3000);
     if (WYRM.up || SWIM.on || AWAY.on) {
       toast(WYRM.up ? "Land first." : AWAY.on ? "On the isles, not here." : "Swim ashore first.");
       show("set");
@@ -3727,8 +4190,8 @@ const ISLES = (() => {
     Math.hypot(A.st.me.x, A.st.me.z) < 13 &&
     g.isle === HOME &&
     !N.visiting() &&
-    A.st.herd.some(b => !b.guest && b.isle === HOME && dist(b, A.st.me) < 100);
-  const TABLE = { x: 1, z: -27 },
+    A.st.herd.some(b => !b.guest && b.isle === HOME && dist(b, A.st.me) < 190);
+  const TABLE = { x: PLAN.hearth.TABLE[0], z: PLAN.hearth.TABLE[1] },
     DEALS = [TABLE.x, TABLE.z - 8.6],
     atTable = () => !adrift() && dist(TABLE, A.st.me) < 16,
     cards = h =>
@@ -3762,11 +4225,14 @@ const ISLES = (() => {
         over: i => N.looks(i),
         company: () =>
           A.st.herd
-            .filter(b => !b.guest && b.K.legs !== false && Object.hasOwn(W.names, b.name) && b.name !== A.st.me.name)
+            .filter(
+              b =>
+                !b.guest && !b.held && b.K.legs !== false && Object.hasOwn(W.names, b.name) && b.name !== A.st.me.name,
+            )
             .sort((a, b) => dist(a, TABLE) - dist(b, TABLE))
             .map(b => b.name),
         fetch: () => {
-          const L = A.st.herd.filter(b => !b.guest && !b.talk && b.isle === HOME);
+          const L = A.st.herd.filter(b => !b.guest && !b.talk && !b.held && b.isle === HOME);
           return L.find(b => b.name === "duke") || L.find(b => b.act !== "sleep") || L[0] || null;
         },
         call: b => {
@@ -3802,9 +4268,11 @@ const ISLES = (() => {
       }
       hush(b);
     };
-  const gather = (taken = new Set()) => {
+  // looks: what friends who are over look like. Whoever lives here and looks the same steps aside for them, but not somebody an agent thinks for just now
+  const gather = (looks = new Set()) => {
+    const taken = new Set([...looks].filter(n => !SEAT.get(n)));
     for (const o of g.crew.slice())
-      if (taken.has(o.name) || (taken.size && o !== g.crew[0])) {
+      if (taken.has(o.name) || (looks.size && o !== g.crew[0])) {
         hush(o);
         g.crew.splice(g.crew.indexOf(o), 1);
         g.banter = null;
@@ -3918,7 +4386,10 @@ const ISLES = (() => {
         calm(b);
         [b.x, b.z] = some(b, b.isle, 0.5);
       }
+    // (the engine sets everybody down where there is ground: not whoever swims)
+    const swims = SWIM.on && [m.x, m.y, m.z];
     A.enter("isles" + sea, st.tod);
+    if (swims) [m.x, m.y, m.z] = swims;
     houses();
     if (g.crew.length && !g.aboard && !SWIM.on) disembark([m.x, m.z], I.at(m.x, m.z, 1.8) || HOME);
     if (was !== "isles") delete B3_ARENAS.A[was];
@@ -3950,9 +4421,16 @@ const ISLES = (() => {
   };
   // what a place is called, for whoever only knows its short name
   const isleName = id =>
-    ({ below: BELOW.NAME, above: ABOVE.NAME, hymn: "the end of a hymn", stair: "the Long Stair", dream: "a dream" })[
-      id
-    ] || (I.L.find(i => i.id === id) || { name: "an island" }).name;
+    ({
+      below: BELOW.NAME,
+      above: ABOVE.NAME,
+      city: CITY.NAME,
+      raid: "a dragon's egg",
+      royal: "wherever the last cup is won",
+      hymn: "the end of a hymn",
+      stair: "the Long Stair",
+      dream: "a dream",
+    })[id] || (I.L.find(i => i.id === id) || { name: "an island" }).name;
   // onto an island, and the boat I took last comes along
   const land1 = id => {
     const i = I.L.find(i => i.id === id),
@@ -4158,6 +4636,8 @@ const ISLES = (() => {
           "built a sandcastle, and then a better one.",
         ]),
     );
+    const trip = CARE.word();
+    if (trip) out.unshift(trip);
     if (S.put.length || m > 120) out.push(one(W.prints));
     if (m > 90) {
       const t = gift();
@@ -4191,9 +4671,10 @@ const ISLES = (() => {
     load();
     ALBUM.open();
     MADE.load(maker);
-    if (!Object.hasOwn(W.names, S.me)) S.me = "vroku";
+    if (!Object.hasOwn(W.names, S.me) || W.npc.includes(S.me)) S.me = "vroku"; // (nobody is the Duke but the Duke)
     $("dots").value = S.dots;
     const st = A.st;
+    st.scroll = S.scroll || "";
     g.tod = TOD();
     const m = A.being(S.me, ...(S.at || [4, 24])) || A.being("vroku", 4, 24);
     st.me = m;
@@ -4208,11 +4689,15 @@ const ISLES = (() => {
     sea = 0;
     for (const p of [
       ["fs_stool", BOARD.AT[0], BOARD.AT[1], 0.1, 0],
-      ["crafts", ...I.from(I.L[5], [12, 26]), 0.62, 0.6],
-      ["tub", ...I.from(I.L[5], [-7, -36]), 0.8, 0],
+      ["crafts", ...I.from(I.L[5], PLAN.loose.CRAFTS), 0.62, 0.6],
+      ["tub", ...I.from(I.L[5], PLAN.loose.TUB), 0.8, 0],
       ["log", 17, 13, 0.9, 0.9],
       ["log", -18, 10, 0.9, -0.8],
       ["fs_stool", TABLE.x, TABLE.z, 0.2, 0],
+      // (benches, a well, a pond: land2.js, PLAN)
+      ...I.L.flatMap(i =>
+        PLAN[i.id] ? PLAN[i.id].props.map(([n, u, v, k, w]) => [n, ...B3_MORE.spotOn(i, [u, v]), k, w]) : [],
+      ),
     ]) {
       const q = A.place(...p);
       if (q) q.fixed = 1;
@@ -4220,12 +4705,27 @@ const ISLES = (() => {
       if (q && p[0] === "fs_stool")
         Object.assign(
           q,
-          p[1] === TABLE.x ? { table: CARDTABLE.R, soft: false, r: 3 } : { table: 5.5, soft: false, r: 3 },
+          p[1] === TABLE.x && p[2] === TABLE.z
+            ? { table: CARDTABLE.R, soft: false, r: 3 }
+            : { table: 5.5, soft: false, r: 3 },
         );
     }
     CARDTABLE.put(A, TABLE.x, TABLE.z);
     BOARD.put(A);
     houses();
+    // (before back, which asks where whoever was sent out is)
+    CARE.start({
+      get S() {
+        return S;
+      },
+      keep,
+      log,
+      nm: BUGS.book.nm,
+      learnt: BUGS.learnt,
+      earn: CARDS.earn,
+      gift,
+      isleName,
+    });
     const news = back();
     for (const p of S.put) {
       A.place(...p);
@@ -4360,6 +4860,13 @@ const ISLES = (() => {
         moods(false);
         A.cv.focus();
       };
+    $("more").onclick = () => {
+      quiet = 0;
+      page++;
+      turned = { x: A.st.me.x, z: A.st.me.z };
+      SOUND.ui("tab");
+      buttons();
+    };
     $("deck").onclick = () => {
       press("deck");
       A.cv.focus();
@@ -4431,6 +4938,22 @@ const ISLES = (() => {
     addEventListener("pointermove", e => {
       if (e.pointerType === "mouse" && Math.hypot(e.movementX, e.movementY) > 2) quiet = 0;
     });
+    // (somebody zooms who is there)
+    addEventListener("wheel", () => (quiet = 0), { passive: true });
+    // a click on whoever or whatever a button is about does what the button does. One that has moved meanwhile is no click
+    let down = null;
+    A.cv.addEventListener("pointerdown", e => {
+      down = e.pointerType === "mouse" && e.button === 0 ? [e.clientX, e.clientY] : null;
+    });
+    A.cv.addEventListener("pointerup", e => {
+      const d = down;
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      down = null;
+      if (d && Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 6) takeUp(pointed(e));
+    });
+    A.cv.addEventListener("pointermove", e => {
+      if (e.pointerType === "mouse") A.cv.classList.toggle("over", !!pointed(e));
+    });
     CARDS.start(cards({}));
     const done = t => ($("getup").firstChild.textContent = t);
     CARDTABLE.start({
@@ -4465,6 +4988,8 @@ const ISLES = (() => {
           w = el("span", "", e.firstChild.data);
         e.firstChild.replaceWith(UI.drawing(w.textContent), w);
       }
+    // (who sits in the boat while it loads next time: page.html, #boot)
+    setTimeout(aboard, 7000);
     APP.start({
       get S() {
         return S;
@@ -4516,7 +5041,7 @@ const ISLES = (() => {
       isle: () => g.isle,
       dry: (x, z) =>
         I.h(x, z) > SEA + 0.8 && !A.blocked(Object.assign({}, A.st.me, { x: 1e6, z: 1e6, y: undefined }), x, z),
-      names: () => Object.keys(W.names).filter(n => n !== S.me && n !== "cog" && A.kindOf(n)),
+      names: () => Object.keys(W.names).filter(n => n !== S.me && n !== "cog" && !SEAT.get(n) && A.kindOf(n)),
       away: () => adrift() || INDOORS.inside || !g.isle || g.isle.id !== "pine",
       dark: v => $("veil").classList.toggle("on", v),
       over: (won, t, n) => {
@@ -4537,6 +5062,7 @@ const ISLES = (() => {
         return S;
       },
       dragon: () => (WYRM.up && A.st.me.deck ? WYRM.b : null),
+      sinks: () => WYRM.sinks,
       fire: () => WYRM.fire(),
       toast: (t, title) => toast(t, null, title),
       over: (t, best, n) => {
@@ -4633,7 +5159,9 @@ const ISLES = (() => {
       me: () => A.st.me.name,
       company: () => company(),
       locals: () =>
-        A.st.herd.filter(b => !b.guest && Object.hasOwn(W.names, b.name) && b.name !== "cog").map(b => b.name),
+        A.st.herd
+          .filter(b => !b.guest && !b.held && Object.hasOwn(W.names, b.name) && b.name !== "cog")
+          .map(b => b.name),
       id: () => (N.on() ? N.id : 0),
       name: () => (N.on() ? N.myName : ""),
       people: () => crowd(),
@@ -4706,7 +5234,8 @@ const ISLES = (() => {
                   Object.hasOwn(W.names, b.name) &&
                   b.isle === HOME &&
                   !b.talk &&
-                  dist(b, { x: 0, z: 0 }) < 100,
+                  !b.held &&
+                  dist(b, { x: 0, z: 0 }) < 170,
               )
               .sort((a, b) => dist(a, { x: 0, z: 0 }) - dist(b, { x: 0, z: 0 }))
               .map(b => b.name)),
@@ -4757,6 +5286,41 @@ const ISLES = (() => {
       },
       vessel,
     });
+    SEAT.start({
+      api: A,
+      g,
+      N,
+      isles: I,
+      cap,
+      name,
+      say,
+      send,
+      walk,
+      idle,
+      pose,
+      rest,
+      cast,
+      beside,
+      homeOf,
+      clean: N.clean,
+      visiting: N.visiting,
+      changed: id => EIDOLONS.changed(id),
+    });
+    EIDOLONS.start({
+      api: A,
+      N,
+      words: W,
+      el,
+      cap,
+      name,
+      show,
+      keep,
+      face: inTurn,
+      toast: (t, title) => toast(t, null, title),
+      get S() {
+        return S;
+      },
+    });
     SOUND.start({
       api: A,
       g,
@@ -4785,6 +5349,23 @@ const ISLES = (() => {
       nameOf: n => (W.things.find(t => t.id === n) || { name: n }).name.toLowerCase(),
     });
     MOMENTS.start({
+      isles: I,
+      posts: () => [...B3_MORE.POSTS, ...PLAN.hearth.POLES],
+      // what stands there that is drawn by itself, and that the land knows nothing of
+      solid: () => {
+        const G = I.L.find(i => i.id === "high");
+        return [
+          [...MARKET.AT, 11],
+          ...(G
+            ? [
+                [...GREEN.SHOP.slice(0, 2), 17],
+                [...GREEN.SHED.slice(0, 2), 19],
+                [...GREEN.HOUSE.slice(0, 2), GREEN.mine().own.g_house ? 22 : 0],
+                [...GREEN.TOWER, 12],
+              ].map(([x, z, r]) => [G.x + x, G.z + z, r])
+            : []),
+        ];
+      },
       api: A,
       g,
       sea: SEA,
@@ -4822,7 +5403,7 @@ const ISLES = (() => {
       isleName,
       folk: AWAY.names,
       like: () => AWAY.id,
-      luck: AWAY.luck,
+      luck: () => AWAY.luck() * MORE.luck(),
       rang: BELOW.rang,
       tea: BELOW.tea,
       sipped: BELOW.sipped,
@@ -4831,8 +5412,61 @@ const ISLES = (() => {
       snowy: like => WINTER.on() && like !== "ember" && !AWAY.on,
       busy: () => (adrift() && !AWAY.on) || INDOORS.inside || AWAY.shows,
     });
+    CARE.pay();
+    const more = {
+      api: A,
+      g,
+      isles: I,
+      get S() {
+        return S;
+      },
+      words: W,
+      el,
+      cap,
+      name,
+      thing,
+      say,
+      chat,
+      hello: (b, t) => {
+        const m = A.st.me;
+        m.look = Math.atan2(b.x - m.x, b.z - m.z);
+        b.path = b.then = null;
+        b.hold = 8;
+        if (b.act !== "sit") face(b, m);
+        MOMENTS.talk(b);
+        say(b, t);
+      },
+      fresh: fresh1,
+      float,
+      toast: (t, title) => toast(t, null, title),
+      log,
+      wish,
+      keep,
+      bond,
+      dark,
+      found,
+      face: inTurn,
+      show,
+      shut: () => $("book").close(),
+      visiting: () => N.visiting(),
+      away: () => AWAY.on,
+      isleNames: L => L.map(isleName).join(" or "),
+      a: (n, big) => (/^[aeiou]/i.test(n) ? "an " : "a ") + (big ? n : n[0].toLowerCase() + n.slice(1)),
+      shells: CARDS.purse,
+      pay: n => CARDS.earn(-n),
+      earn: (n, b) => {
+        CARDS.earn(n);
+        float("+" + n, b.x, (b.y || 0) + (b.size || 10) * 0.8, b.z);
+      },
+    };
+    MORE.start(more);
+    MARKET.start(more);
+    more.portrait = (d, px, turn) => portrait(d.name, px, turn, d);
+    GREEN.start(more);
+    LEAGUE.start(more);
     BAG.start({
       show,
+      toast: (t, title) => toast(t, null, title),
       keep,
       found,
       pic,
@@ -4885,6 +5519,7 @@ const ISLES = (() => {
       isles: I,
       toast: (t, title) => toast(t, null, title),
       waved: () => (g.waved = 2.2),
+      nameOf: name,
       moved: () => {
         g.says = g.says.filter(s => (s.el.remove(), false));
         g.shot = null;
@@ -5100,9 +5735,11 @@ const ISLES = (() => {
     } else if (k === "Space" && g.aboard) {
     } else if (k === "KeyR" && !$("deck").hidden) {
       if (!e.repeat) press("deck");
+    } else if (k === "KeyX" && !$("more").hidden) {
+      if (!e.repeat) $("more").click();
     } else if (k === "KeyG" && !$("call").hidden) {
       if (!e.repeat) $("call").click();
-    } else if (k === "KeyT" && (N.on() || ROOMS.line)) {
+    } else if (k === "KeyT" && (N.on() || ROOMS.line || SEAT.any())) {
       N.talk();
     } else if (k === "KeyJ") show("fish");
     else if (k === "KeyI") show("team");
@@ -5150,7 +5787,8 @@ const ISLES = (() => {
       PHOTO.eye() ||
       SWIM.eye() ||
       (AWAY.on && AWAY.eye()) ||
-      MOMENTS.eye(),
+      // (pictures of a few dozen dots are not to be looked at closely)
+      (AWAY.id === "city" ? null : MOMENTS.eye()),
     scene,
     stage: (t, w, h) => {
       const X = BUGS.stage(t, w, h);
@@ -5178,7 +5816,9 @@ const ISLES = (() => {
         a.edge = p.edge;
         return;
       }
-      a.wide = 302;
+      // (in cells of 1.5, and as far as there may be an island: past it nothing bears, and whoever is there stands in the sea)
+      a.wide = Math.ceil(I.edge / 1.5);
+      a.tall = 44; // (Ember Rock's rim is the highest)
       a.edge = I.edge;
     },
   };

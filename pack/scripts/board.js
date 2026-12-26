@@ -2,8 +2,8 @@
 "use strict";
 const BOARD = (() => {
   const { add, mul, mix, sub, len } = b3,
-    AT = [19, 57],
-    YAW = 0.35, // it looks at whoever comes up from the water
+    AT = PLAN.hearth.BOARD,
+    YAW = PLAN.hearth.BOARD_YAW,
     UP = 5.2;
   // (three across, or two on a screen that is higher than it is wide)
   let cols = 3,
@@ -243,6 +243,18 @@ const BOARD = (() => {
     },
     scene: (o, out) => {
       const b = A.st.me;
+      // (what the camera goes through on its way thins out, as it does when I walk: S.hole, src/b3dgl.js. The window goes over from me to the board)
+      if (X) {
+        const k = ease(Math.max(0, Math.min(1, X.u))),
+          r = b.size * 0.95 + 2;
+        o.hole = {
+          p: mix([b.x, b.y + b.size * 0.52, b.z], at(0, HT / 2, 0), k),
+          r: r + (Math.hypot(W, HT) * 1.2 - r) * k,
+          y: b.y,
+          // (whoever is behind the board doesn't show through it)
+          far: 260 * (1 - k),
+        };
+      }
       if (Math.hypot(b.x - AT[0], b.z - AT[1]) < 230) {
         if (!m) m = build();
         o.world = o.world.concat(m);

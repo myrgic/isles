@@ -1,7 +1,7 @@
 // Midwinter on the isles, from the 18th of December to the 6th of January: snow on whatever faces up (S.snow, src/b3dgl.js) but on Ember Rock, flakes in place of rain (weather.js), feet that leave prints, and on Hearth Isle a tree with lights and a present a day under it. Settings can keep it winter, or keep it away. land.js calls build, isles.js calls start, tick, scene, offer. Author: wingnut.
 "use strict";
 const WINTER = (() => {
-  const TREE = [14, -56],
+  const TREE = PLAN.hearth.TREE,
     TIERS = [
       [4, 11.5, 11],
       [11, 9.2, 10],
@@ -241,6 +241,7 @@ const WINTER = (() => {
           !b.act &&
           !b.path &&
           !b.talk &&
+          !b.held &&
           !b.hold &&
           Math.hypot(b.x - m.x, b.z - m.z) < 110 &&
           Math.hypot(b.x - H.ember.x, b.z - H.ember.z) > 70,

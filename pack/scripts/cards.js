@@ -452,7 +452,6 @@ const CARDS = (() => {
       vroku: { stop: 17, stake: [4, 10], slow: 1, double: 1 },
       slowbrow: { stop: 15, stake: [2, 2, 4], slow: 2.2 },
       bobobson: { stop: 16, stake: [10, 2], slow: 0.7 },
-      furry: { stop: 17, stake: [4, 4, 10], slow: 0.6, double: 1 },
       duke: { stop: 17, stake: [4], slow: 1.4 },
       wingnut: { stop: 17, stake: [2, 4], slow: 1.1, double: 1 },
       cog: { stop: 17, stake: [4], slow: 0.8, double: 1 },

@@ -1,11 +1,14 @@
-// The camera you carry: Photo opens it. Friends who are about come over, stand beside you and hold still in one pose or another, a drag goes round, the wheel or two fingers bring it nearer, the stick moves what is in the middle, and the lens blurs what is behind as much as you like. isles.js calls start, open, shut, tick, eye, scene, offer, pan. Author: wingnut.
+// The camera you carry: Photo opens it. Friends who are about come over, stand beside you and hold still in one pose or another, what turns the camera anywhere goes round, what brings it nearer does so, the stick moves what is in the middle, and the lens blurs what is behind as much as you like. isles.js calls start, open, shut, tick, eye, scene, offer, pan. Author: wingnut.
 "use strict";
 const PHOTO = (() => {
   const { add, sub, mul, mix, len } = b3,
     POSES = [
-      ["Mixed", ["cheer", "wave", "think", "sit", ""]],
+      ["Mixed", ["cheer", "wave", "flex", "laugh", "dance", "sit", "think", ""]],
       ["Cheer", ["cheer"]],
       ["Wave", ["wave"]],
+      ["Dance", ["dance"]],
+      ["Laugh", ["laugh"]],
+      ["Flex", ["flex"]],
       ["Sit", ["sit"]],
       ["Think", ["think"]],
       ["Just stand", [""]],

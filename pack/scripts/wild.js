@@ -181,8 +181,8 @@ const WILD = (() => {
         next = rnd(75, 30);
       }
       const i = I.L.find(i => i.id === "loose"),
-        [x, z] = I.from(i, [-30, rnd(16, -16)]);
-      if (Math.hypot(x - m.x, z - m.z) < 560) {
+        [x, z] = I.from(i, [PLAN.loose.FLARES, rnd(16, -16)]);
+      if (Math.hypot(x - m.x, z - m.z) < 860) {
         rockets.push({
           x,
           z,

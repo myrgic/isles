@@ -786,7 +786,9 @@ const ABOVE = (() => {
       S = mine();
     if (run && run.got >= run.all && Math.hypot(A.st.me.x, A.st.me.z) < 61) return { act: ["Sing it", sing] };
     if (b) {
-      o.act = ["Talk to " + FOLK[b.name].name.replace(" of the second watch", ""), () => talk(b)];
+      o.act = Object.assign(["Talk to " + FOLK[b.name].name.replace(" of the second watch", ""), () => talk(b)], {
+        on: b,
+      });
       if ((S.met || {})[b.name]) {
         if (!run) o.fish = [(S.won[b.name] ? "Play again" : "Play") + ", level " + AWAY.level(b.name), () => play(b)];
         const q = serve(b);

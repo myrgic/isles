@@ -1104,7 +1104,7 @@ const BELOW = (() => {
       S = mine();
     if (b) {
       const f = FOLK[b.name];
-      o.act = ["Talk to " + f.name, () => talk(b)];
+      o.act = Object.assign(["Talk to " + f.name, () => talk(b)], { on: b });
       if ((S.met || {})[b.name]) {
         o.fish = [
           (S.seals[b.name] ? "Play again" : "Play for the seal") + ", level " + AWAY.level(b.name),

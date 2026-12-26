@@ -40,7 +40,7 @@ const TOYS = (() => {
     return { m: A.R.mesh(Float32Array.from(M.v), new Float32Array((M.v.length / 11) * 3)) };
   };
   const home = () => {
-    const [x, z] = H.isles.from(H.palm, [12, 4]);
+    const [x, z] = H.isles.from(H.palm, PLAN.palm.BALL);
     ball = {
       x,
       y: A.high(x, z) + R,

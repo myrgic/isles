@@ -3,24 +3,85 @@
 const RINGS = (() => {
   const { add, sub, mul, mix, len, norm } = b3,
     BIG = 13,
+    CLIMB = 17, // how quickly she goes to a ring's height
     // over what they go, and how high; the way between is rounded
-    WAY = [
-      ["ember", 74, 30, 40],
-      ["ember", 58, -60, 60],
-      ["loose", 46, 70, -40],
-      ["loose", 40, -20, 30],
-      ["lantern", 62, 120, 40],
-      ["lantern", 34, 20, 0],
-      ["lantern", 60, -60, -60],
-      ["palm", 40, 30, 70],
-      ["palm", 30, -10, 0],
-      ["palm", 56, 60, -70],
-      ["hearth", 70, 0, -20],
-      ["pine", 48, -90, 50],
-      ["pine", 62, 0, -10],
-      ["pine", 50, 80, 60],
-      ["ember", 66, -20, -80],
-      ["ember", 80, 0, 0],
+    // [what it is called, the rings]. The first is the one there always was
+    WIDER = 1.62, // (they were laid out when the isles were so much narrower)
+    WAYS = [
+      [
+        "Once round",
+        [
+          ["ember", 74, 30, 40],
+          ["ember", 58, -60, 60],
+          ["loose", 46, 70, -40],
+          ["loose", 40, -20, 30],
+          ["lantern", 62, 120, 40],
+          ["lantern", 34, 20, 0],
+          ["lantern", 60, -60, -60],
+          ["palm", 40, 30, 70],
+          ["palm", 30, -10, 0],
+          ["palm", 56, 60, -70],
+          ["hearth", 70, 0, -20],
+          ["pine", 48, -90, 50],
+          ["pine", 62, 0, -10],
+          ["pine", 50, 80, 60],
+          ["ember", 66, -20, -80],
+          ["ember", 80, 0, 0],
+        ],
+      ],
+      [
+        "The cold run",
+        [
+          ["hearth", 60, -40, 60],
+          ["lantern", 50, 0, -70],
+          ["lantern", 34, -40, 0],
+          ["frost", 40, 60, 90],
+          ["frost", 26, 40, 20],
+          ["frost", 44, -30, -20],
+          ["frost", 60, -20, -90],
+          ["palm", 40, -60, -20],
+          ["palm", 24, 0, 0],
+          ["marsh", 36, -90, 30],
+          ["marsh", 22, -20, 10],
+          ["marsh", 40, 40, -30],
+          ["pine", 60, -60, 70],
+          ["hearth", 60, 20, -30],
+        ],
+      ],
+      [
+        "Low and quick",
+        [
+          ["ember", 30, -80, 40],
+          ["hearth", 24, 110, 30],
+          ["hearth", 30, 40, 60],
+          ["loose", 24, -70, -110],
+          ["loose", 28, -60, 0],
+          ["lantern", 22, 120, 40],
+          ["lantern", 26, 40, 60],
+          ["lantern", 24, 20, -90],
+          ["hearth", 24, -110, 20],
+          ["palm", 26, 80, 60],
+          ["hearth", 26, -40, -120],
+          ["hearth", 34, 40, -70],
+        ],
+      ],
+      [
+        "Up the chimney",
+        [
+          ["pine", 40, 0, 110],
+          ["pine", 66, 40, 30],
+          ["pine", 92, -10, -30],
+          ["pine", 104, -90, 0],
+          ["marsh", 80, 60, 20],
+          ["marsh", 50, 0, 40],
+          ["hearth", 90, 0, -100],
+          ["ember", 100, -120, -40],
+          ["ember", 70, -40, 0],
+          ["ember", 46, 0, 0],
+          ["ember", 70, 40, 50],
+          ["ember", 104, 60, -40],
+        ],
+      ],
     ];
   let H = null,
     A = null,
@@ -28,13 +89,17 @@ const RINGS = (() => {
     X = null,
     W3 = null,
     bits = [],
-    course = null;
+    high = null, // she, while she may fly higher than she does otherwise
+    which = 0,
+    laid = [];
   const lay = () =>
-    course ||
-    (course = WAY.map(([id, y, x, z]) => {
-      const i = H.isles.L.find(i => i.id === id);
-      return { p: [i.x + x, y, i.z + z] };
-    }).map((r, k, L) => ({ p: r.p, d: norm(sub(L[Math.min(L.length - 1, k + 1)].p, L[Math.max(0, k - 1)].p)) })));
+    laid[which] ||
+    (laid[which] = WAYS[which][1]
+      .map(([id, y, x, z]) => {
+        const i = H.isles.L.find(i => i.id === id);
+        return { p: [i.x + x * WIDER, y + (id === "pine" || id === "ember" ? 12 : 0), i.z + z * WIDER] };
+      })
+      .map((r, k, L) => ({ p: r.p, d: norm(sub(L[Math.min(L.length - 1, k + 1)].p, L[Math.max(0, k - 1)].p)) })));
   const burst = (p, c, n, v) => {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2,
@@ -48,6 +113,18 @@ const RINGS = (() => {
         l: 0.6 + Math.random() * 0.8,
       });
     }
+  };
+  // how far over her feet her middle is: that is what goes through a ring
+  const mid = b => b.size * 0.45;
+  // Some rings hang higher than she flies otherwise. While one is next, her roof is lifted to it; and afterwards it sinks, and she with it, as gently as she climbs
+  const roof = (b, y, d) => {
+    if (b) high = b;
+    if (!high) return;
+    const to = Math.max(A.ROOF, y);
+    high.roof = Math.max(to, (high.roof || A.ROOF) - CLIMB * d);
+    if (high.roof > A.ROOF) return;
+    delete high.roof;
+    high = null;
   };
   const stop = () => {
     X = null;
@@ -68,11 +145,13 @@ const RINGS = (() => {
       W3 = TOUCH("ringtags");
     },
     go: () => {
-      lay();
-      X = { i: 0, t: 0, on: false, L: course };
+      X = { i: 0, t: 0, on: false, L: lay(), n: which };
       W3.show(true);
       SOUND.chime();
-      H.toast("Through all sixteen, once round the isles. The clock starts at the first.", "Rings");
+      H.toast(
+        "Through all " + X.L.length + " of them, as quick as she'll go. The clock starts at the first.",
+        WAYS[which][0],
+      );
     },
     stop,
     get on() {
@@ -81,7 +160,8 @@ const RINGS = (() => {
     get state() {
       return X;
     },
-    offer: () => (X ? ["Leave the rings", stop] : ["Fly the rings", RINGS.go]),
+    offer: () => (X ? ["Leave the rings", stop] : ["Fly the rings: " + WAYS[which][0].toLowerCase(), RINGS.go]),
+    WAYS,
     tick: d => {
       T += d;
       for (const b of bits) {
@@ -90,8 +170,9 @@ const RINGS = (() => {
         b.v = mul(b.v, 1 - d);
       }
       bits = bits.filter(b => b.t < b.l);
+      const b = X && H.dragon();
+      roof(b, b && !X.done ? X.L[X.i].p[1] - mid(b) : 0, d);
       if (!X) return;
-      const b = H.dragon();
       if (!b) return stop();
       if (X.done) {
         if ((X.done -= d) <= 0) stop();
@@ -100,11 +181,12 @@ const RINGS = (() => {
       }
       if (X.on) X.t += d;
       const r = X.L[X.i],
-        c = [b.x, b.y + b.size * 0.45, b.z],
+        c = [b.x, b.y + mid(b), b.z],
         to = sub(r.p, c),
         flat = Math.hypot(to[0], to[2]);
-      // (she sees the ring as well, and holds its height)
-      if (flat < 170) b.y = Math.max(A.high(b.x, b.z) + 6, b.y + Math.max(-1, Math.min(1, to[1] / 6)) * 17 * d);
+      // (she sees the ring as well, and holds its height; not when she is told to land or to dive, or nobody could get off her here)
+      if (flat < 170 && !H.sinks())
+        b.y = Math.max(A.high(b.x, b.z) + 6, b.y + Math.max(-1, Math.min(1, to[1] / 6)) * CLIMB * d);
       if (len(to) < BIG + 3) {
         X.on = true;
         X.i++;
@@ -115,9 +197,13 @@ const RINGS = (() => {
         if (X.i === X.L.length) {
           const S = H.S.sky || (H.S.sky = { best: 0, n: 0 }),
             t = Math.round(X.t * 10) / 10,
-            best = !S.best || t < S.best;
+            // (each way round has its own best; the first one's stands where it always did)
+            B = S.ways && typeof S.ways === "object" ? S.ways : (S.ways = {}),
+            old = X.n ? B[X.n] : S.best,
+            best = !old || t < old;
           S.n++;
-          if (best) S.best = t;
+          if (best) X.n ? (B[X.n] = t) : (S.best = t);
+          which = (which + 1) % WAYS.length;
           X.done = 5;
           SOUND.prize();
           H.fire();
@@ -128,10 +214,7 @@ const RINGS = (() => {
           ])
             burst(add(r.p, [0, q, 0]), HUE(k * 2), 60, 30);
           H.over(t, best, S.n);
-          X.sum =
-            t.toFixed(1) +
-            " s" +
-            (best && S.n > 1 ? ", your best" : S.best && !best ? " · best " + S.best.toFixed(1) : "");
+          X.sum = t.toFixed(1) + " s" + (best && old ? ", your best" : old && !best ? " · best " + old.toFixed(1) : "");
         }
       }
       if (X && !X.done)

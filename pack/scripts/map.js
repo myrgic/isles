@@ -86,7 +86,8 @@ const MAPS = (() => {
     const two = q.grow.cabin === 2;
     return {
       two,
-      size: Math.min(two ? 0.48 : 0.54, (two ? 0.4 : 0.47) + (q.r - 36) * 0.004),
+      // (on a small island a small one, or there is no room for it)
+      size: Math.min(two ? 0.74 : 0.8, (two ? 0.4 : 0.47) + (q.r - 36) * 0.012),
       W: two ? 80 : 64,
       D: two ? 54 : 50,
     };
@@ -703,7 +704,8 @@ const MAPS = (() => {
           if (walk(b) && V.lev[a] === V.lev[b]) go(b, c + 1 + (V.t[b] !== "." ? 1 : 0), a, [[b, "t"]]);
           // steps: up, or down
           const e = beside(b, w);
-          if (walk(b) && walk(e)) {
+          // (none before the landing stage, where they don't stay)
+          if (walk(b) && walk(e) && !V.landing(b)) {
             const rise = V.lev[e] - V.lev[a];
             if (rise === 1 && V.lev[b] === V.lev[a] && V.d[b] < 0.9)
               go(e, c + 5, a, [

@@ -187,7 +187,14 @@ const BUGS = (() => {
   // ---- the lens. eye, to: where from and where at; at: how far off it is sharp
   // It sets off gently and comes to rest gently, and goes round what is on the table, never through it: `ride` is the way it takes, the camera itself hangs behind that on a spring, so that a move broken off for another has no corner in it. A cut is only for when nobody sees it, with the picture closed
   const look = (eye, to, sharp, o = {}) => {
-    const w = { eye, to, at: sharp === undefined ? len(sub(to, eye)) : sharp, fov: o.fov || 0.62, pace: o.pace || 2.6 },
+    const w = {
+        eye,
+        to,
+        at: sharp === undefined ? len(sub(to, eye)) : sharp,
+        fov: o.fov || 0.62,
+        pace: o.pace || 2.6,
+        fit: o.fit || 0,
+      },
       was = B.want;
     B.want = w;
     if (o.cut || !B.cam) {
@@ -273,7 +280,47 @@ const BUGS = (() => {
       }
     }
   };
-  const usual = o => look([9, 9, 62], [-2, 13.5, -10], 62, o);
+  // On a screen held upright both of them side by side would be small, or half out of it: there one looks over the shoulder of one's own, and the other stands further up the picture
+  const tall = () => innerWidth < innerHeight * 0.8,
+    usual = o =>
+      tall()
+        ? look([-9, 26, 56], [0, 8, -3], 60, Object.assign({ fit: 1 }, o))
+        : look([9, 9, 62], [-2, 13.5, -10], 62, o);
+  // how much further off, and how much of the picture's height the middle has to go up by, for both to be in what the cards leave free
+  let fitted = null;
+  const fits = (c, wide, dt) => {
+    const lo = 0.02,
+      hi = 0.74, // (of the picture, from its middle up: under the one card, over the other)
+      f = norm(sub(c.to, c.eye)),
+      r = norm(b3.cross(f, [0, 1, 0])),
+      u = b3.cross(r, f),
+      t = Math.tan(c.fov / 2);
+    let k = 0.75,
+      up = 0;
+    for (; k < 2.6; k += 0.04) {
+      const e = add(c.to, mul(sub(c.eye, c.to), k));
+      let a = 1e9,
+        b = -1e9,
+        w = 0;
+      for (const s of [B.me, B.foe]) {
+        if (!s) continue;
+        // (as wide as its body: wing tips may go out of it)
+        const d = sub(heart(s), e),
+          z = Math.max(1, b3.dot(d, f)),
+          n = Math.min(15, 7 + heart(s)[1] * 0.45);
+        w = Math.max(w, (Math.abs(b3.dot(d, r)) + n * 0.8) / (z * t * wide));
+        a = Math.min(a, (b3.dot(d, u) - n * 0.9) / (z * t));
+        b = Math.max(b, (b3.dot(d, u) + n) / (z * t));
+      }
+      up = (lo + hi) / 2 - (a + b) / 2;
+      if (w < 1 && b - a < hi - lo) break;
+    }
+    if (!fitted) fitted = { k, up };
+    const q = 1 - Math.exp(-dt * 4);
+    fitted.k += (k - fitted.k) * q;
+    fitted.up += (up - fitted.up) * q;
+    return fitted;
+  };
   const on = (s, o = {}) => {
     const f = s.foe ? -1 : 1,
       p = heart(s),
@@ -1229,8 +1276,8 @@ const BUGS = (() => {
       mineG = B.giants[B.giants.length - 1];
     B.ui = false;
     if (r === "won") {
-      const first = !foe.peer && !S.won[foe.who];
-      if (!foe.peer) S.won[foe.who] = (S.won[foe.who] || 0) + 1;
+      const first = !foe.peer && !foe.cup && !S.won[foe.who];
+      if (!foe.peer && !foe.cup) S.won[foe.who] = (S.won[foe.who] || 0) + 1;
       SOUND.chime();
       for (const q of B.giants) act(q, "cheer", 6);
       // up to whoever is yours, looking down at it all
@@ -1368,8 +1415,10 @@ const BUGS = (() => {
   };
   const begin = then =>
     enter("table", "", crowd(Object.keys(H.words.names).find(n => n !== H.S.me)), function* () {
+      const at = H.like();
       yield* first();
-      B.then = then;
+      // (whoever was called up from below meanwhile isn't where that was to be)
+      B.then = () => H.like() === at && then && then();
     });
   const meet = w => {
     if (!mine().team.length) return begin(() => meet(w));
@@ -1534,7 +1583,9 @@ const BUGS = (() => {
       });
   };
   const set2 = f =>
-    Object.assign({}, f, { team: f.team.map(([k, lv]) => make(k, Math.min(40, lv + (mine().won[f.who] || 0) * 2))) });
+    Object.assign({}, f, {
+      team: f.team.map(([k, lv]) => make(k, Math.min(40, lv + (f.cup ? 0 : (mine().won[f.who] || 0) * 2)))),
+    });
   // everybody leans over the table, and the lens goes to whoever is thought of
   function* chooses() {
     const P = H.people().slice(0, 3),
@@ -1752,11 +1803,21 @@ const BUGS = (() => {
     }
     if (B.jar) glass(out, B.jar);
     // (for a picture higher than it is wide the lens is wider, so that both are in it)
-    const fov = wide < 1.25 ? 2 * Math.atan(Math.tan(c.fov / 2) * Math.min(2.1, 1.3 / wide) ** 0.95) : c.fov,
+    const F =
+      wide < 0.8 && B.want && B.want.fit && B.me && B.foe
+        ? fits({ eye: B.want.eye, to: B.want.to, fov: 0.75 }, wide, 1 / 60)
+        : null;
+    if (!F) fitted = null;
+    B.fitK = (B.fitK || 0) + ((F ? 1 : 0) - (B.fitK || 0)) * 0.09;
+    if (F) B.fitF = { k: F.k, up: F.up };
+    const fk = wide < 0.8 && B.fitF ? B.fitK : 0;
+    const fov0 = wide < 1.25 ? 2 * Math.atan(Math.tan(c.fov / 2) * Math.min(2.1, 1.3 / wide) ** 0.95) : c.fov,
       k = B.shake > 0 ? B.shake * B.shake * 1.1 : 0,
       j = [Math.sin(t * 71) * k, Math.sin(t * 83 + 1) * k, 0];
     // (never below what they stand on)
-    const from = wide < 0.8 ? add(c.to, mul(sub(c.eye, c.to), 1.22)) : c.eye.slice();
+    const fov = fk ? fov0 + (0.75 - fov0) * fk : fov0,
+      far = wide < 0.8 ? 1.22 + (fk ? (B.fitF.k - 1.22) * fk : 0) : 1;
+    const from = wide < 0.8 ? add(c.to, mul(sub(c.eye, c.to), far)) : c.eye.slice();
     from[1] = Math.max(3.4, from[1]);
     const env = P.env,
       lamps = (B.lamp ? [B.lamp] : []).concat(P.lamps);
@@ -1766,7 +1827,7 @@ const BUGS = (() => {
         to: add(c.to, j),
         fov,
         focus: c.at,
-        up: wide < 1.25 ? 0.3 : B.ui || B.asking ? 0.2 : 0.1,
+        up: wide < 0.8 ? 0.36 + (fk ? (B.fitF.up - 0.36) * fk : 0) : wide < 1.25 ? 0.3 : B.ui || B.asking ? 0.2 : 0.1,
       },
       env,
       // (snow on all of a patch; round the table, and not on it)
@@ -1778,7 +1839,7 @@ const BUGS = (() => {
       mons,
       fx: { p: Float32Array.from(out.p), n: out.n, solids: out.solids },
       post: { bloom: 0.75, vig: 0, dof: 0, sat: 1.1, fade: [1, 1, 0.94, clamp(B.white)] },
-      lens: { at: c.at * (wide < 0.8 ? 1.22 : 1), wide: 0.03, most: 0.034, deep: Math.max(7, c.at * 0.32) },
+      lens: { at: c.at * far, wide: 0.03, most: 0.034, deep: Math.max(7, c.at * (0.32 + 0.35 * fk)) },
     };
   };
 
@@ -1820,7 +1881,7 @@ const BUGS = (() => {
     }
     wild = wild.filter(w => w.like === (i && i.id) && Math.hypot(w.b.x - m.x, w.b.z - m.z) < 150);
     if ((wildT -= d) > 0) return;
-    wildT = 1.2;
+    wildT = 1.2 * MORE.more();
     const G = i && BUGDATA.wild[i.id];
     if (!G || wild.length >= 5 || H.busy()) return;
     const L = Object.keys(D).filter(k => D[k].where.includes(i.id) && (!D[k].hours || D[k].hours.includes(st.tod)));
@@ -1981,17 +2042,19 @@ const BUGS = (() => {
       }
       if (B.co && B.co.next().done) leave();
     },
+    // (for whoever draws them otherwise)
+    beings: () => [...(pal ? [pal.b] : []), ...wild.map(w => w.b)],
     // the ones about, in the picture of the island
     scene: (s, out) => {
       if (pal) {
         const m = A.bodyOf(pal.b);
         m.soul = 0;
-        s.mons.push(m);
+        if (!s.sprites) s.mons.push(m);
       }
       for (const w of wild) {
         const m = A.bodyOf(w.b);
         m.soul = 0;
-        s.mons.push(m);
+        if (!s.sprites) s.mons.push(m);
         // (one in the wrong colours can be seen from a long way off)
         if (w.s) {
           out.lamp([w.b.x, w.b.y + 5, w.b.z], 16, [1, 0.85, 0.35], 0.7);
@@ -2069,6 +2132,14 @@ const BUGS = (() => {
       e.preventDefault();
       return true;
     },
+    // what is learnt away from the table brings it up to the next level and no further (true if it did anything): that, with all that comes of it, is for a battle
+    learnt: (m, n) => {
+      const was = m.xp;
+      if (m.lv < 40) m.xp = Math.max(m.xp, Math.min(next(m) - 1, m.xp + n));
+      return m.xp > was;
+    },
+    // the one that walks along has been made happy
+    gladden: () => pal && (pal.glad = 1.6),
     // what the bag shows of them (bag.js)
     book: { bugs: D, moves: MV, natures: NT, TEAM, mine, stat, most, next, nm, nature, skin },
   };

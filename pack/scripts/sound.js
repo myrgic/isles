@@ -337,6 +337,69 @@ const SOUND = (() => {
     if (Math.random() < (n % 2 ? 0.3 : 0.62))
       pluck(hz(ch[(Math.random() * 4) | 0] + (Math.random() < 0.35 ? 12 : 0)), rnd(0.13, 0.07), rnd(0.02));
   };
+  // in Rince City: rain on a tin roof, and a tune at a hundred and forty that has more in it the more there is going on. It goes by the same count as the fights
+  let was16 = -1;
+  const city = dt => {
+    for (const k of ["swell", "wash", "wash2", "fire"]) ease(N[k].g, 0, dt);
+    ease(N.rain.g, 0.035, dt);
+    ease(N.rain2.g, 0.02, dt);
+    ease(N.rumble.g, 0.06, dt);
+    ease(N.wind.g, 0.01, dt);
+    if (tune <= 0) return;
+    const step = Math.floor(MMO.beat * 4);
+    if (step === was16) return;
+    was16 = step;
+    const hot = MMO.heat,
+      n = step % 16,
+      part = Math.floor(step / 64) % 4,
+      v = 0.5 * tune * (hot ? 1 : 0.62),
+      root = [55, 55, 65.4, 49][Math.floor(step / 32) % 4],
+      kick = hot === 2 ? n % 4 === 0 : n === 0 || n === 10 || (hot && n === 6);
+    if (kick) {
+      note(150, 0.16, 0.24 * v, { bend: 0.28 });
+      note(52, 0.22, 0.26 * v);
+    }
+    if (n === 4 || n === 12) {
+      puff(1900, 0.7, 0.14, 0.24 * v);
+      note(190, 0.09, 0.09 * v, { bend: 0.6, type: "triangle" });
+    }
+    if (n % 2 === 0 || (hot && n % 4 === 3))
+      puff(8200, 1.2, n % 4 === 2 ? 0.07 : 0.03, (n % 4 === 2 ? 0.1 : 0.06) * v, "highpass");
+    // the bass: he talks with it when one of the big ones is awake
+    const B = hot === 2 ? "x.xx.x.xx.xx.x.x" : hot ? "x..x..x.x..x..x." : "x.....x...x.....";
+    if (B[n] === "x")
+      note(root * (n % 8 === 6 ? 1.5 : 1), hot === 2 ? 0.15 : 0.24, (hot === 2 ? 0.085 : 0.075) * v, {
+        type: "sawtooth",
+        bend: hot === 2 && n % 4 === 2 ? 0.5 : 1.01,
+        to: N.dub || (N.dub = filter(C, "lowpass", 420, 7, N.near)),
+      });
+    if (N.dub)
+      N.dub.frequency.setTargetAtTime(
+        hot === 2 ? 300 + 900 * (0.5 + 0.5 * Math.sin(step * (part % 2 ? 1.57 : 0.785))) : 380,
+        C.currentTime,
+        0.03,
+      );
+    // and over it a few notes that go up and never quite arrive
+    const A1 = [0, 3, 7, 10, 12, 10, 7, 3];
+    if (part !== 3 && n % 2 === (part === 2 ? 1 : 0))
+      note(root * 4 * 2 ** (A1[(step >> 1) % 8] / 12), 0.12, 0.02 * v, { type: "square", soft: 0.004 });
+    if (n === 0 && Math.floor(step / 16) % 2 === 0)
+      for (const k of [0, 3, 7])
+        note(root * 4 * 2 ** (k / 12), 2.6, 0.012 * v, {
+          type: "sawtooth",
+          soft: 0.5,
+          to: N.pad2 || (N.pad2 = filter(C, "lowpass", 1100, 1, N.near)),
+        });
+  };
+  const hit = (k = 1) => {
+      puff(rnd(1500, 900), 1, 0.07, 0.12 * k);
+      note(rnd(240, 170), 0.08, 0.07 * k, { bend: 0.5, type: "square" });
+    },
+    dropped = () => {
+      note(320, 0.7, 0.2, { bend: 0.1 });
+      note(60, 0.9, 0.26, { bend: 0.6 });
+      puff(700, 0.6, 0.5, 0.2, "lowpass");
+    };
   // up in the Overhead: nothing at all, very high up, a choir that never takes a breath, something that counts. When the Eye is awake there is a heart as well, and the nearer it looks the quicker
   let hold = 0,
     beep = 3,
@@ -424,7 +487,7 @@ const SOUND = (() => {
       I = H.isles,
       g = H.g,
       o = g.aboard ? H.ship() : null;
-    if (AWAY.on) return AWAY.id === "above" ? above(dt) : below(dt, g);
+    if (AWAY.on) return AWAY.id === "above" ? above(dt) : AWAY.id === "city" ? city(dt) : below(dt, g);
     // how near the water: 1 at its edge, less inland, and out at sea more of the swell than of the wash
     let shore = 1e9;
     for (const i of I.L) shore = Math.min(shore, Math.abs(I.out(i, m.x, m.z) - 1) * i.r);
@@ -550,6 +613,8 @@ const SOUND = (() => {
     toll: safe(toll),
     chimes: safe(chimes),
     voice: safe(voice),
+    hit: safe(hit),
+    drop: safe(dropped),
     static: safe(hiss),
     ui: safe(ui),
     plop: safe(plop),

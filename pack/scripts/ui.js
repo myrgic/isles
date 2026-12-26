@@ -9,7 +9,6 @@ const UI = (() => {
       rince: "#b34d17",
       slowbrow: "#6b3fc4",
       bobobson: "#33333d",
-      furry: "#1d7480",
       duke: "#13734c",
       wingnut: "#8f5a0c",
       cog: "#b13c77",
@@ -51,6 +50,16 @@ const UI = (() => {
     b.textContent = text;
     typing.push({ e, a, b, text, n: 0, rate });
   };
+  // all of it at once, for whoever has read ahead. False: it was all there
+  const told = el => {
+    const L = typing.filter(q => el.contains(q.e));
+    for (const q of L) {
+      q.a.textContent = q.text;
+      q.b.textContent = "";
+      typing.splice(typing.indexOf(q), 1);
+    }
+    return L.length > 0;
+  };
   const start = h => {
     H = h;
     // the sounds of the menus: whatever is touched answers, and what the mouse goes over ticks
@@ -81,6 +90,8 @@ const UI = (() => {
     titled = true;
     const box = $("titled"),
       logo = $("logo");
+    // (the same letters have been there while it loaded: they stay where they are)
+    logo.classList.toggle("same", !!$("boot"));
     logo.replaceChildren(
       ...["The", "Isles"].map((w, j) => {
         const s = document.createElement("span");
@@ -140,6 +151,25 @@ const UI = (() => {
   };
   // ---- a little drawing for a thing that can be done, found by the word for it: the first that fits
   const DRAWN = [
+      [/^buy/i, "M4 7h16l-2 9H7L5 3H2M9 20.500h.1M17 20.500h.1"],
+      [/^sell/i, "M3 12c4-6 10-6 14 0-4 6-10 6-14 0zM17 12l4-4v8zM7.500 11h.1"],
+      [/^cook/i, "M4 10h16v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM2 10h20M9 3v3M13 2v4M17 3v3"],
+      [/shake/i, "M12 21v-8M12 13a5 5 0 1 0-4-8 4 4 0 0 0-1 8zM12 13a5 5 0 1 0 4-8M3 18l2-2M21 18l-2-2"],
+      [/ cup,/i, "M7 4h10v5a5 5 0 0 1-10 0zM7 5H4c0 4 1 5 3 5M17 5h3c0 4-1 5-3 5M12 14v4M8 21h8"],
+      [/^give|^show/i, "M4 9h16v4H4zM6 13h12v8H6zM12 9v12M12 9c-6-1-5-6-2-5 2 .500 2 5 2 5s0-4.500 2-5c3-1 4 4-2 5"],
+      [/ want\?/i, "M12 3v11M12 18.500h.1"],
+      [/your hat/i, "M3 17h18M6 17c0-9 12-9 12 0M6 13h12"],
+      [/warm spring/i, "M4 15h16a8 5 0 0 1-16 0zM8 11c-2-2 2-3 0-6M12 11c-2-2 2-3 0-6M16 11c-2-2 2-3 0-6"],
+      [/battery/i, "M3 8h15v8H3zM21 11v2M8 9.500L6.500 12h4L9 14.500"],
+      [/^attack|next target/i, "M4 4l9 9M4 4v4M4 4h4M20 4l-9 9M20 4v4M20 4h-4M6 14l4 4M18 14l-4 4M7 21l3-3M17 21l-3-3"],
+      [/bass drop/i, "M12 3a9 9 0 1 0 .1 0M12 8a4 4 0 1 0 .1 0M12 11.500a.5.5 0 1 0 .1 0"],
+      [/overclock/i, "M13 2L5 13h6l-1 9 9-12h-6z"],
+      [/^accept|^hand in/i, "M12 3v11M12 18.500h.1M5 3h14v18H5z"],
+      [/fast line/i, "M4 12h12M12 7l5 5-5 5M20 5v14"],
+      [/log out|insert a shell/i, "M7 3h10v18H7zM9 6h6v5H9zM10 14.500h.1M14 14.500h.1M10 18h4"],
+      [/crate/i, "M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"],
+      [/invite|say thanks/i, "M9 11a3.500 3.500 0 1 0-.1 0M3 20c0-4 2.500-6 6-6s6 2 6 6M18 8v6M15 11h6"],
+      [/egg/i, "M12 3c4 0 6.500 6 6.500 10.500S16 21 12 21s-6.500-3-6.500-7.500S8 3 12 3zM8 12l3 2-1 3 4 1"],
       [
         /hymn|sing/i,
         "M9 18V5.500l10-2V16M9 18a2.500 2.500 0 1 1-2.500-2.500A2.500 2.500 0 0 1 9 18zM19 16a2.500 2.500 0 1 1-2.500-2.500A2.500 2.500 0 0 1 19 16z",
@@ -233,6 +263,7 @@ const UI = (() => {
       return e;
     };
   return {
+    told,
     start,
     drawing,
     title,

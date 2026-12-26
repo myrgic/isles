@@ -537,6 +537,10 @@ const TABLETOP = (() => {
     lantern: { soil: 0x5a6a7a, top: 0x4c8c90, blade: 0x46a09c, tip: 0xa0f0e0, stone: 0xa89ac8, lit: 1 },
     below: { soil: 0x2c2238, top: 0x40304e, blade: 0x5c2a70, tip: 0xff6a98, stone: 0x1e1a2a, hot: 1 },
     above: { soil: 0xb8b4c8, top: 0xeceaf0, blade: 0xe8b84c, tip: 0xffffff, stone: 0xc4c8dc, lit: 1 },
+    marsh: { soil: 0x5c4c34, top: 0x7ca054, blade: 0x6c9440, tip: 0xc8d878, stone: 0x8c8c74 },
+    high: { soil: 0x6c4c34, top: 0x6cb454, blade: 0x4c9c48, tip: 0xd0f088, stone: 0xb0a890 },
+    frost: { soil: 0x9cb0cc, top: 0xf0f6ff, blade: 0x9cc4d8, tip: 0xffffff, stone: 0xa8c0dc },
+    city: { soil: 0x241e38, top: 0x342c50, blade: 0xb02a80, tip: 0x3ae0ff, stone: 0x2a2442, hot: 1 },
     loose: { soil: 0x7a5c40, top: 0x6eae58, blade: 0x58a468, tip: 0xc0e890, stone: 0xb08a5c, brass: 1 },
   };
   const patch = (M, t, { like, snow, night }) => {

@@ -15,6 +15,7 @@ const WYRM = (() => {
     mute = 20,
     rec = null,
     held = false,
+    sinks = false,
     slow = 0;
   const TAU = Math.PI * 2,
     SIZE = 36,
@@ -278,6 +279,7 @@ const WYRM = (() => {
     const on = Math.hypot(dx, dz) > 0.12,
       K = A.keys,
       lift = (K.has("Space") ? 1 : 0) - (K.has("KeyC") ? 1 : 0) + rise;
+    sinks = lift < 0;
     // (a thumb still on the stick when Land is pressed doesn't call it off: only letting go and pushing again does)
     if (!on) held = false;
     if (down && ((on && !held) || lift > 0)) down = false;
@@ -366,9 +368,9 @@ const WYRM = (() => {
         ? [r2(b.x), r2(b.y), r2(b.z), r2(b.yaw), r2(b.tip), r2(b.roll), r2(b.air), r2(b.glide), up ? 1 : 0]
         : 0;
   const LIM = [
-    [-600, 600],
-    [-30, 90],
-    [-600, 600],
+    [-1050, 1050],
+    [-30, 130],
+    [-1050, 1050],
     [-1e4, 1e4],
     [-1.5, 1.5],
     [-1.5, 1.5],
@@ -462,6 +464,10 @@ const WYRM = (() => {
     },
     get up() {
       return up;
+    },
+    // whether I want her down: landing, or diving
+    get sinks() {
+      return !!down || sinks;
     },
     get lair() {
       return lair;

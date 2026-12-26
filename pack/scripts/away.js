@@ -208,11 +208,14 @@ const AWAY = (() => {
     sub: () => here.sub(),
     offer: () => here.offer(),
     tick: (dt, moved) => {
+      if (!PHOTO.on && A.st.zoom < 0.34) A.st.zoom = 1;
       here.tick(dt, moved);
       if (here) for (const b of folk) live1(b, dt);
     },
     scene: (s, out) => here.scene(s, out),
     eye: () => (here ? here.eye() : null),
+    // names and bars over people's heads, for a place that has such
+    tags: () => (here && here.tags ? here.tags() : []),
     dry: (x, z) => here.dry(x, z),
     names: () => (here ? Object.keys(here.FOLK) : null),
     called: n => {

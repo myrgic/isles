@@ -27,22 +27,63 @@ const INDOORS = (() => {
     if (LIST && k === now) return LIST;
     now = k;
     const loose = I.L.find(i => i.id === "loose"),
-      [lx, lz] = I.from(loose, [-12, 26]);
+      [lx, lz] = I.from(loose, PLAN.loose.SHOP);
     LIST = [
-      { key: "home", name: "timber4", x: -36, z: -36, size: 0.56, yaw: 0.7, W: 64, D: 50, door: 24, half: 7 },
-      { key: "cottage", name: "little5", x: 35, z: -31, size: 0.48, yaw: -0.8, W: 80, D: 54, door: 56, half: 7 },
+      {
+        key: "home",
+        name: "timber4",
+        x: PLAN.hearth.HOME[0],
+        z: PLAN.hearth.HOME[1],
+        size: 0.86, // (a door that the tallest of them walks through: walls 25 of its measure high)
+        yaw: 0.7,
+        W: 64,
+        D: 50,
+        door: 24,
+        half: 7,
+      },
+      {
+        key: "cottage",
+        name: "little5",
+        x: PLAN.hearth.COTTAGE[0],
+        z: PLAN.hearth.COTTAGE[1],
+        size: 0.8,
+        yaw: -0.8,
+        W: 80,
+        D: 54,
+        door: 56,
+        half: 7,
+      },
       {
         key: "shop",
         name: "little5",
-        x: lx,
-        z: lz,
-        size: 0.42,
+        // (SHOP says where its corner was when it was 0.42 large: its middle has stayed)
+        x: lx - Math.cos(loose.dock - 0.7) * 12 + Math.sin(loose.dock - 0.7) * 8.1,
+        z: lz + Math.sin(loose.dock - 0.7) * 12 + Math.cos(loose.dock - 0.7) * 8.1,
+        size: 0.72,
         yaw: loose.dock - 0.7,
         W: 80,
         D: 54,
         door: 56,
         half: 7,
       },
+      (({ cx, cz, yaw, size, W, D }) => {
+        const c = Math.cos(yaw),
+          s = Math.sin(yaw),
+          u = (W / 2) * size,
+          v = (-D / 2) * size;
+        return {
+          key: "van",
+          name: "van",
+          x: cx - c * u - s * v,
+          z: cz + s * u - c * v,
+          size,
+          yaw,
+          W,
+          D,
+          door: 24,
+          half: 5.6,
+        };
+      })(VAN),
       ...own.map(i => {
         const { two, size, W, D } = MAPS.cabin(i.made),
           [a, b] = I.plot(i.made),
@@ -81,6 +122,10 @@ const INDOORS = (() => {
       h.da = (h.door - h.W / 2) * h.size;
       h.dw = h.half * h.size;
       h.E = 25 * h.size;
+      if (h.key === "van") {
+        h.ow = (h.W / 2 + 2.2) * h.size;
+        h.od = (h.D / 2 + 3.2) * h.size;
+      }
       let top = I.h(h.x, h.z) + 0.55;
       for (let a = -1; a <= 1; a += 0.25)
         for (let b = -1; b <= 1; b += 0.25) top = Math.max(top, I.h(...h.at(a * h.iw, b * h.id)) + 0.12);
@@ -91,6 +136,14 @@ const INDOORS = (() => {
     });
     return LIST;
   };
+  // Bobobson's van (tools/blender/wares.py): a house as well, with a cab before it and a post behind, and nobody walks through those
+  const VAN = { cx: PLAN.hearth.VAN[0], cz: PLAN.hearth.VAN[1], yaw: (10 * Math.PI) / 6, size: 0.9, W: 46, D: 24 };
+  const parked = (h, x, z, by = 0) => {
+    if (h.key !== "van") return false;
+    const [a, b] = h.to(x, z),
+      e = (h.W / 2) * h.size;
+    return (a < -e + 1 && a > -e - 21.6 - by && Math.abs(b) < 9.2 + by) || Math.hypot(a - e - 12, b - 2.4) < 1.9 + by;
+  };
   const within = (h, x, z, by = 0) => {
     const [a, b] = h.to(x, z);
     return Math.abs(a) < h.iw + by && Math.abs(b) < h.id + by;
@@ -98,6 +151,15 @@ const INDOORS = (() => {
 
   // ---- what stands in them, built once with the land
   const LOOK = {
+    van: {
+      wall: 0xf4efe6,
+      low: 0xcfa878,
+      floor: 0x9c8468,
+      rug: 0x3a3f4a,
+      rug2: 0xb8c0cc,
+      bed: 0xb08a5c,
+      quilt: 0x5a626e,
+    },
     home: {
       wall: 0xe9dcc0,
       low: 0x4a5a78,
@@ -147,10 +209,10 @@ const INDOORS = (() => {
         const x = (M.v[k] + M.v[k + 11] + M.v[k + 22]) / 3,
           z = (M.v[k + 2] + M.v[k + 13] + M.v[k + 24]) / 3;
         if (M.v[k + 9] > 5.5 && M.v[k + 9] < 6.5) continue;
-        if (within(h, x, z, 1))
+        if (within(h, x, z, 1) || parked(h, x, z, 1.4))
           for (let j = 0; j < 3; j++) for (let a = 0; a < 3; a++) M.v[k + j * 11 + a] = a === 1 ? -40 : 0;
       }
-      M.stands = M.stands.filter(q => !within(h, q[0], q[1], 1));
+      M.stands = M.stands.filter(q => !within(h, q[0], q[1], 1) && !parked(h, q[0], q[1], 1.4));
       const kept = M.stands.length;
       const box = (a, b, up, w, t, d, col, kind = 0, num = 0, turn = 0, cap) => {
           const [x, z] = h.at(a, b);
@@ -222,10 +284,11 @@ const INDOORS = (() => {
           for (const k of [-1, 1])
             on(s, q + (k * (wide - 0.6)) / 4, 0.27, up + 0.5, 0.3, high - 1, (wide - 1.4) / 2, H(0x58b4ff));
         };
-      for (const s of [-1, 1]) {
-        pane(s, 0, E * 0.42, E * 0.36, 5.4);
+      for (const s of h.key === "van" ? [] : [-1, 1]) {
+        const wd = h.size * 11;
+        pane(s, 0, E * 0.42, E * 0.36, wd);
         // (curtains, drawn back)
-        for (const q of [-3, 3]) on(s, q, 0.35, E * 0.36, 0.5, E * 0.46, 1.1, H(L.quilt));
+        for (const q of [-1, 1]) on(s, (q * wd) / 1.8, 0.35, E * 0.36, 0.5, E * 0.46, wd / 4.9, H(L.quilt));
         // (at the back, where the house has them outside; in the shop a board for the tools hangs before one)
         const q = s * h.size * (h.W > 70 ? 16.7 : 13.9),
           wide = h.size * (h.W > 70 ? 15.8 : 14.8);
@@ -233,21 +296,23 @@ const INDOORS = (() => {
         else pane(0, q, E * 0.42, E * 0.36, wide);
       }
       // (and the one beside the door)
-      pane(2, h.size * (h.W > 70 ? -16 : 8), E * 0.42, E * 0.36, h.size * 14);
+      if (h.key !== "van") pane(2, h.size * (h.W > 70 ? -16 : 8), E * 0.42, E * 0.36, h.size * 14);
+      // (a bed that the tallest of them fits in; the one in the van is as long as the van is wide)
+      const LONG = h.key === "van" ? 1 : 1.4;
       const bed = (a, b, col, turn = 0) => {
-        const d = 11.5,
-          w = 6.4,
+        const d = 11.5 * LONG,
+          w = 6.4 * LONG,
           c = Math.cos(turn),
           s = Math.sin(turn),
           P = (u, v) => [a + c * u + s * v, b - s * u + c * v],
           put = (u, v, up, x, t, z, k) => box(...P(u, v), up, x, t, z, k, 0, 0, turn);
         put(0, 0, 0, w, 1.5, d, H(L.bed));
         put(0, 0, 1.5, w - 0.5, 0.75, d - 0.5, H(0xf4efe4));
-        put(0, 2, 2.2, w - 0.1, 0.35, d * 0.62, col);
-        put(0, -1.4, 2.3, w, 0.4, 1.5, mix(col, [1, 1, 1], 0.55));
+        put(0, 2 * LONG, 2.2, w - 0.1, 0.35, d * 0.62, col);
+        put(0, -1.4 * LONG, 2.3, w, 0.4, 1.5, mix(col, [1, 1, 1], 0.55));
         put(0, -d / 2 + 1.6, 2.2, w - 1.8, 0.8, 2.3, H(0xffffff));
         put(0, -d / 2 - 0.2, 0, w + 0.5, 4.8, 0.7, mix(H(L.bed), [0, 0, 0], 0.15));
-        for (const v of [-3.6, 0, 3.6]) solid(...P(0, v), 2.5);
+        for (const v of [-3.6, 0, 3.6]) solid(...P(0, v * LONG), 2.5 * LONG);
         return P;
       };
       const cushion = (a, b, col) => {
@@ -416,9 +481,103 @@ const INDOORS = (() => {
       const N = 0x15171c,
         B = 0x4fa8e8,
         W = 0xf0f4f8;
-      if (h.key === "home") {
-        bed(-iw + 4.2, -id + 7.1, H(L.quilt));
-        thing(-iw + 7.5, -id + 6, 6.5, "Lie down", "bed", { seat: h.at(-iw + 4.2, -id + 7.4), turn: h.yaw + Math.PI });
+      if (h.key === "van") {
+        // the windows, from inside: the large one forward, the small one aft
+        for (const [a, w] of [
+          [-10.6, 9],
+          [13.3, 4.2],
+        ]) {
+          box(a, -id + 0.02, E * 0.44, w + 0.8, E * 0.38, 0.3, H(0x26262c));
+          box(a, -id + 0.14, E * 0.44 + 0.4, w, E * 0.38 - 0.8, 0.3, H(0x8fc4dc));
+          for (const q of [-1, 1]) box(a + q * (w / 2 + 0.2), -id + 0.4, E * 0.4, 0.9, E * 0.46, 0.5, H(0x5a626e));
+        }
+        // across the back a bed, on drawers
+        bed(iw - 4.6, -1.6, H(0x5a626e));
+        for (const v of [-4, 0]) box(iw - 7.9, v, 0.3, 0.2, 1.0, 3.2, H(0x8a6a44));
+        thing(iw - 9, 0.4, 5.6, "Lie down", "bed", { seat: h.at(iw - 4.6, -1.3), turn: h.yaw + Math.PI });
+        // the kitchen along the far side: a worktop, a sink, two rings and a pan, cupboards over it, a fridge
+        box(1.2, -id + 1.7, 0, 9.4, 4.6, 3.2, H(0xe8e2d6));
+        box(1.2, -id + 1.7, 4.6, 9.8, 0.45, 3.6, H(0xc08a54));
+        for (const a of [-2, 1.2, 4.4]) {
+          box(a, -id + 3.36, 0.6, 2.8, 3.5, 0.16, H(0xf6f2ea));
+          box(a + 0.9, -id + 3.5, 3.2, 0.7, 0.2, 0.16, H(0x26262c));
+        }
+        box(3.6, -id + 1.8, 5.0, 2.6, 0.12, 2, H(0x9aa4b0));
+        box(3.6, -id + 0.7, 5.05, 0.3, 1.8, 0.3, H(0xc0c8d0));
+        box(3.6, -id + 1.2, 6.7, 0.3, 0.3, 1.2, H(0xc0c8d0));
+        box(-1.0, -id + 1.8, 5.05, 3.4, 0.14, 2.2, H(0x1c1c22));
+        for (const a of [-1.8, -0.2]) box(a, -id + 1.8, 5.2, 1.1, 0.06, 1.1, H(0xff7a3a), 1);
+        {
+          const [x, z] = h.at(-1.8, -id + 1.8);
+          lathe(
+            x,
+            z,
+            [
+              [0.7, y + 5.26],
+              [0.85, y + 6.2],
+            ],
+            H(0xc84a3a),
+            { seg: 10, cap: true },
+          );
+        }
+        box(1.2, -id + 1, E * 0.7, 9.4, 3.4, 1.9, H(0xf6f2ea));
+        for (const a of [-1.9, 1.2, 4.3]) box(a, -id + 2.02, E * 0.7 + 0.3, 2.8, 2.8, 0.14, H(0xe8e0d0));
+        thing(-0.6, -id + 5.2, 5, "Put the kettle on", "kettle", { spout: [...h.at(-1.8, -id + 1.8), y + 7] });
+        for (const a of [-2.4, 1.2, 4.8]) solid(a, -id + 1.6, 2.1);
+        // up front: a bench, a table that folds, the backs of the two seats of the cab
+        box(-iw + 7.2, -id + 1.5, 0, 9, 2.6, 3, H(0xb08a5c));
+        box(-iw + 7.2, -id + 1.5, 2.6, 9, 0.9, 3, H(0x5a626e));
+        box(-iw + 7.2, -id + 0.4, 3.4, 9, 2.6, 0.7, H(0x4a525e));
+        thing(-iw + 7, -id + 3.8, 5.6, "Sit down", "sit", { seat: h.at(-iw + 7, -id + 3.2) });
+        for (const a of [-iw + 4.6, -iw + 9.6]) solid(a, -id + 0.9, 1.2);
+        box(-iw + 7, 0.6, 3.2, 5.2, 0.35, 3.8, H(0xc08a54));
+        box(-iw + 7, 0.6, 0, 0.5, 3.2, 0.5, H(0x8c929c));
+        solid(-iw + 7, 0.6, 1.9);
+        lathe(
+          ...h.at(-iw + 8.4, 1.0),
+          [
+            [0.42, y + 3.55],
+            [0.46, y + 4.4],
+          ],
+          H(0x26262c),
+          { seg: 8, cap: true },
+        );
+        for (const b of [-3.6, 4.2]) {
+          box(-iw + 1.2, b, 0, 1.2, 6.4, 4.2, H(0x3a3f4a));
+          box(-iw + 1.2, b, 6.4, 1.0, 1.8, 2.4, H(0x3a3f4a));
+          solid(-iw + 1.2, b, 1.7);
+        }
+        cushion(-iw + 7, 4.6, H(0x26262c));
+        // how the van is: hours, watts and volts on a screen by the door
+        box(da + dw + 3.4, id - 0.4, E * 0.4, 5.6, 3.8, 0.4, H(0x1c1c22));
+        box(da + dw + 3.4, id - 0.64, E * 0.4 + 0.3, 5.0, 3.2, 0.16, H(0x2c4468), 1);
+        for (const [u, v, w, c] of [
+          [-1.2, 2.3, 2.2, 0xffffff],
+          [-1.7, 1.3, 1.0, 0x8ad0ff],
+          [0.2, 1.3, 1.0, 0x8ad0ff],
+          [-1.7, 0.7, 1.0, 0xffe08a],
+          [0.2, 0.7, 1.0, 0x8af0a0],
+        ])
+          box(da + dw + 3.4 - u, id - 0.76, E * 0.4 + 0.3 + v, w, v > 2 ? 0.6 : 0.3, 0.08, H(c), 1);
+        thing(da + dw + 3, id - 3.4, 4.6, "How's the battery?", "power");
+        // a hat on a hook. There are several hats on the hook
+        box(-iw + 13, id - 0.4, E * 0.62, 3, 0.4, 0.4, H(0x8a6a44));
+        for (const [q, c] of [
+          [-0.9, 0x26262c],
+          [0.3, 0x3a3a44],
+          [1.3, 0x1c1c22],
+        ])
+          ball(-iw + 13 + q, id - 1.0, E * 0.62 - 0.4 - q * 0.2, 0.95, 0.5, H(c), { seg: 9, rows: 5 });
+        lantern(1.2, -id + 2.2, E * 0.62, [1.25, 1.05, 0.8], 1.1);
+        lantern(iw - 1.6, id - 2, 6.4, [1.3, 0.92, 0.55], 0.8);
+        box(iw - 1.6, id - 2, 0, 2.4, 5.4, 2.4, H(0xb08a5c));
+        solid(iw - 1.6, id - 2, 1.3);
+      } else if (h.key === "home") {
+        bed(-iw + 4.2 * LONG, -id + 7.1 * LONG, H(L.quilt));
+        thing(-iw + 7.5 * LONG, -id + 6 * LONG, 6.5, "Lie down", "bed", {
+          seat: h.at(-iw + 4.2 * LONG, -id + 7.4 * LONG),
+          turn: h.yaw + Math.PI,
+        });
         // the swirl, in a frame
         picture(-1.5, 6.6, 5.4, E * 0.44, [
           [N, B, B, B, N, N],
@@ -437,13 +596,16 @@ const INDOORS = (() => {
         box(-iw + 0.3, id - 3.4, E * 0.6, 0.4, 0.4, 4.5, H(0x4a3020));
         box(-iw + 0.2, id - 3.6, E * 0.25, 0.9, E * 0.36, 2.6, H(0xe8e8ee));
         box(-iw + 0.29, id - 3.6, E * 0.25 + 1, 0.8, E * 0.36 - 1.6, 0.5, H(0x15171c));
-        lantern(-iw + 9, -id + 1.9, 6.2);
-        box(-iw + 9, -id + 1.9, 0, 2.2, 5, 2.2, H(0x7a5030));
-        solid(-iw + 9, -id + 1.9, 1.3);
+        lantern(-iw + 8.8 * LONG, -id + 1.9, 6.2);
+        box(-iw + 8.8 * LONG, -id + 1.9, 0, 2.2, 5, 2.2, H(0x7a5030));
+        solid(-iw + 8.8 * LONG, -id + 1.9, 1.3);
       } else if (h.key === "cottage") {
-        bed(-iw + 4.2, -id + 7.1, H(0xe08a3a));
-        bed(-iw + 11.8, -id + 7.1, H(0x7a4ac0));
-        thing(-iw + 7.8, -id + 12, 7, "Lie down", "bed", { seat: h.at(-iw + 4.2, -id + 7.4), turn: h.yaw + Math.PI });
+        bed(-iw + 4.2 * LONG, -id + 7.1 * LONG, H(0xe08a3a));
+        bed(-iw + 11.8 * LONG, -id + 7.1 * LONG, H(0x7a4ac0));
+        thing(-iw + 7.8 * LONG, -id + 12 * LONG, 7, "Lie down", "bed", {
+          seat: h.at(-iw + 4.2 * LONG, -id + 7.4 * LONG),
+          turn: h.yaw + Math.PI,
+        });
         stove(iw - 4, -id + 2.8);
         // a dresser, with plates
         box(iw - 10.5, -id + 2.1, 0, 6.4, 4.4, 2.6, H(0x9a6a40), 0, 0, 0, H(0xc89a64));
@@ -477,11 +639,14 @@ const INDOORS = (() => {
         lantern(iw - 10.5, -id + 2, 7.2);
         box(iw - 10.5, -id + 2, 4.8, 0.5, 1.9, 0.5, H(0x4a3020));
       } else if (h.key === "own") {
-        bed(-iw + 4.2, -id + 7.1, H(L.quilt));
-        thing(-iw + 7.4, -id + 6, 6.5, "Lie down", "bed", { seat: h.at(-iw + 4.2, -id + 7.4), turn: h.yaw + Math.PI });
-        lantern(-iw + 9, -id + 1.9, 6.2);
-        box(-iw + 9, -id + 1.9, 0, 2.2, 5, 2.2, H(0x7a5030));
-        solid(-iw + 9, -id + 1.9, 1.3);
+        bed(-iw + 4.2 * LONG, -id + 7.1 * LONG, H(L.quilt));
+        thing(-iw + 7.4 * LONG, -id + 6 * LONG, 6.5, "Lie down", "bed", {
+          seat: h.at(-iw + 4.2 * LONG, -id + 7.4 * LONG),
+          turn: h.yaw + Math.PI,
+        });
+        lantern(-iw + 8.8 * LONG, -id + 1.9, 6.2);
+        box(-iw + 8.8 * LONG, -id + 1.9, 0, 2.2, 5, 2.2, H(0x7a5030));
+        solid(-iw + 8.8 * LONG, -id + 1.9, 1.3);
         stove(iw - 6.6, -id + 2.8);
         shelf(iw - 1.7, 0.4, -Math.PI / 2, 6);
         table(1.6, 2.2, 3);
@@ -541,8 +706,11 @@ const INDOORS = (() => {
         lantern(-iw + 2.6, -id + 2, 6.4, [1.3, 0.95, 0.5], 1);
         box(-iw + 2.6, -id + 2, 0, 2.2, 5.2, 2.2, H(0x5a5a64));
         solid(-iw + 2.6, -id + 2, 1.3);
-        bed(-iw + 7, 3.6, H(L.quilt), Math.PI / 2);
-        thing(-iw + 7, 0, 5.4, "Lie down", "bed", { seat: h.at(-iw + 7.3, 3.6), turn: h.yaw - Math.PI / 2 });
+        bed(-iw + 7 * LONG, 3.6, H(L.quilt), Math.PI / 2);
+        thing(-iw + 7 * LONG, -1.4, 5.4, "Lie down", "bed", {
+          seat: h.at(-iw + 7.3 * LONG, 3.6),
+          turn: h.yaw - Math.PI / 2,
+        });
         stove(iw - 3.3, -1.8);
         cushion(2.4, 0.6, H(0xe8a83a));
         // a coil that hums
@@ -565,6 +733,10 @@ const INDOORS = (() => {
       }
       M.stands.length = kept;
       M.stands.push(...solids);
+      if (h.key === "van") {
+        const e = (h.W / 2) * h.size;
+        M.stands.push([...h.at(e + 12, 2.4), 1.6]);
+      }
     }
   };
 
@@ -590,6 +762,7 @@ const INDOORS = (() => {
   const hollow = (p, b, x, z) => {
     const h = LIST && LIST.find(h => h.x === p.x && h.z === p.z && h.name === p.name);
     if (!h) return undefined;
+    if (parked(h, x, z, b.r * 0.8)) return !parked(h, b.x, b.z, b.r * 0.8);
     const r = b.r * 0.8,
       stop = (x, z) => {
         const [a, c] = h.to(x, z);
@@ -619,7 +792,8 @@ const INDOORS = (() => {
       Q = seats();
     if (!L.length || !Q.length) return false;
     const h = at,
-      b = H.pick(L),
+      // (it is his van)
+      b = (h.key === "van" && L.find(b => b.name === "bobobson")) || H.pick(L),
       q = H.pick(Q);
     b.inn = h;
     b.cushion = q;
@@ -687,6 +861,7 @@ const INDOORS = (() => {
         {
           home: "Went in and shut the door. It was still open.",
           cottage: "Had a look round the cottage.",
+          van: "Went into Bobobson's van. Wiped both feet. He watched.",
           shop: "Saw Wingnut's workshop. Touched nothing. Touched one thing.",
           own: "Went into a house on an island that wasn't there before.",
           own: "Went into a house on an island of our own.",
@@ -718,6 +893,8 @@ const INDOORS = (() => {
     m.y = A.high(m.x, m.z, q.y + 4);
     if (q.turn !== undefined) m.yaw = m.want = q.turn;
     else m.yaw = m.want = Math.atan2(at.cx - m.x, at.cz - m.z);
+    // (who sleeps lies across, his head to his right: on a bed it goes to the pillow)
+    if (act === "sleep" && m.K.legs !== false) m.yaw = m.want = m.yaw + Math.PI / 2;
     m.act = "";
     m.actK = 0;
     A.strike(m, act);
@@ -727,6 +904,39 @@ const INDOORS = (() => {
     bed: q => {
       settle(q, "sleep");
       rest = q;
+    },
+    // as the screen by his door has it: what the sun gives, what comes along the lead, and how full it is
+    power: () => {
+      const t = A.st.tod,
+        w = WEATHER.wet > 0.3,
+        sun = { day: w ? 38 : 212, eve: w ? 12 : 74, dusk: 5.4, night: 0 }[t] || 0,
+        v = (n, d = 1) => n.toFixed(d),
+        c = new Date();
+      SOUND.ui("on");
+      A.strike(A.st.me, "think");
+      H.toast(
+        "Solar " +
+          v(sun) +
+          " W · Hookup 120.02 W · Alternator 0.0 W · Battery 99.96%. Outside " +
+          (w ? "rain" : t === "night" ? "stars" : "partly cloudy") +
+          ", 8°. Inside 24.47°.",
+        null,
+        String(c.getHours()).padStart(2, "0") +
+          ":" +
+          String(c.getMinutes()).padStart(2, "0") +
+          ", " +
+          c.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }),
+      );
+      const b = A.st.herd.find(b => b.name === "bobobson" && Math.hypot(b.x - A.st.me.x, b.z - A.st.me.z) < 40);
+      if (b)
+        H.say(
+          b,
+          H.pick([
+            "NINETY NINE POINT NINE SIX. GOOD NUMBER.",
+            "BOBOBSON WATCH NUMBER. NUMBER GO UP. GOOD EVENING.",
+            "NO TOUCH. LOOK WITH EYES.",
+          ]),
+        );
     },
     read: () => {
       A.strike(A.st.me, "think");

@@ -15,7 +15,6 @@ const FIRESIDE = (() => {
     PLAYS = {
       slowbrow: "chimes",
       bobobson: "drum",
-      furry: "drum",
       rince: "uke",
       vroku: "uke",
       duke: "flute",

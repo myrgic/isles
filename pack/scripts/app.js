@@ -233,12 +233,12 @@ const APP = (() => {
           true,
         );
       }
-      // the picture it started with
+      // the picture it started with (page.html, #boot): it goes, and its logo turns out to be the title's
       setTimeout(() => {
         const e = $("boot");
         if (!e) return;
         e.classList.add("gone");
-        setTimeout(() => e.remove(), 600);
+        setTimeout(() => e.remove(), 800);
       }, 80);
     },
     // what Settings has about it: [a word, a button or a choice]. pick, el: as they are there

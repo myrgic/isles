@@ -1,7 +1,15 @@
 // The bag: who is in your team, every kind there is, and what else you have found. A page for each of them says what it is like, what it can do and what it will be. Opened with the purse, or I. What a bug is and what its numbers come to is bugs.js (BUGS.book); here it is only shown, sorted, named and moved about. isles.js puts these pages into the book. Author: Cog.
 "use strict";
 const BAG = (() => {
-  const TABS = { team: "Team", bugs: "Collection", items: "Items" },
+  const TABS = {
+      team: "Team",
+      bugs: "Collection",
+      items: "Items",
+      kitchen: "Kitchen",
+      garden: "Garden",
+      hats: "Hats",
+      league: "League",
+    },
     SORTS = [
       ["new", "Newest"],
       ["lv", "Level"],
@@ -208,6 +216,107 @@ const BAG = (() => {
     return b;
   };
 
+  // ---- looking after one, and sending it out (care.js)
+  const HEART = 5,
+    // what each place is good for
+    FOR = {
+      hearth: "close by",
+      palm: "shells",
+      pine: "learning",
+      ember: "learning most",
+      lantern: "presents",
+      loose: "some of all",
+    },
+    out = q =>
+      q.finds.n
+        ? K.nm(q.m) +
+          " has been out at " +
+          H.isleName(q.w) +
+          " for " +
+          CARE.span(q.mins) +
+          ". " +
+          (CARE.told(q.finds) ? "It has " + CARE.told(q.finds) + "." : "Nothing yet.") +
+          (q.finds.full ? " It can't carry any more." : "")
+        : K.nm(q.m) + " is on its way to " + H.isleName(q.w) + ".",
+    home = () => {
+      const L = CARE.call();
+      back = null;
+      H.show("team");
+      if (L.length) H.toast(L.join(" "), "Home again");
+    };
+  let said = null; // what one of them did about it: {m, t}
+  const care = (m, again) => {
+    const p = CARE.of(m),
+      does = (a, t) =>
+        press(
+          "",
+          () => {
+            said = { m, t: CARE.does(m, a) };
+            if (mine().team[0] === m) BUGS.gladden();
+            const top = document.getElementById("page").scrollTop;
+            again();
+            document.getElementById("page").scrollTop = top;
+            const b = [...document.querySelectorAll("#page .care button")].find(b => b.textContent === t);
+            if (b) b.focus({ preventScroll: true });
+          },
+          t,
+        ),
+      word = el("p", "answer", said && said.m === m ? said.t : ""),
+      hearts = el("span", "hearts", "♥".repeat(p.hearts) + "♡".repeat(HEART - p.hearts)),
+      go = el("div", "goes");
+    word.role = "status";
+    hearts.role = "img";
+    hearts.setAttribute("aria-label", p.hearts + " of " + HEART + " hearts");
+    const alone = mine().team.length === 1 && mine().team[0] === m,
+      busy = CARE.trip();
+    if (busy) go.append(el("p", "dim", K.nm(busy.m) + " is out at " + H.isleName(busy.w) + ". One goes at a time."));
+    else if (alone) go.append(el("p", "dim", "It's the only one with you, and stays."));
+    else
+      go.append(
+        el("p", "dim", "It looks about by itself, also while you aren't here, for twelve hours at most."),
+        el(
+          "div",
+          "places",
+          CARE.PLACES.map(w =>
+            press(
+              "",
+              () => {
+                const S = mine(),
+                  i = S.team.indexOf(m);
+                if (!CARE.send(m, w)) return;
+                if (i >= 0) S.box.push(...S.team.splice(i, 1));
+                H.keep();
+                back = null;
+                H.show("team");
+              },
+              H.isleName(w),
+              el("small", "", FOR[w]),
+            ),
+          ),
+        ),
+      );
+    return el(
+      "section",
+      "care",
+      el("h3", "", "How it is ", hearts),
+      el(
+        "dl",
+        "stats",
+        [
+          ["Fed", p.food],
+          ["Happy", p.joy],
+        ].map(([n, v]) => {
+          const d = el("dd", "", bar(v / PET.FULL, v < 40 ? "#c77a00" : "#0b7a66"));
+          d.setAttribute("aria-label", v + " of " + PET.FULL);
+          return [el("dt", "", n), d];
+        }),
+      ),
+      el("div", "acts", does("pat", "Pat it"), does("feed", "Give it a leaf"), does("play", "Play")),
+      word,
+      el("h3", "", "Send it out"),
+      go,
+    );
+  };
   // ---- one of mine
   const one = (p, m) => {
     const S = mine(),
@@ -270,7 +379,12 @@ const BAG = (() => {
           "Leave it at home",
         ),
       );
-    if (i < 0 && S.team.length < K.TEAM)
+    const away = CARE.away(m);
+    if (away) {
+      const q = CARE.trip();
+      acts.append(el("p", "", out(q)), press("go", home, "Call it home"));
+    }
+    if (!away && i < 0 && S.team.length < K.TEAM)
       acts.append(
         press(
           "go",
@@ -278,7 +392,7 @@ const BAG = (() => {
           "Take it along",
         ),
       );
-    if (i < 0 && S.team.length >= K.TEAM)
+    if (!away && i < 0 && S.team.length >= K.TEAM)
       acts.append(
         el("p", "dim", "Your " + K.TEAM + " are full. Take it along in place of:"),
         el(
@@ -312,6 +426,7 @@ const BAG = (() => {
         el("p", "quote", q.say),
       ),
       acts,
+      away ? "" : care(m, again),
       el(
         "div",
         "two",
@@ -412,6 +527,9 @@ const BAG = (() => {
         );
         return;
       }
+      const q = CARE.trip();
+      if (q)
+        p.append(el("div", "abroad", picture(K.skin(q.m), 96), el("p", "", out(q)), press("go", home, "Call it home")));
       p.append(
         el(
           "p",
@@ -614,7 +732,11 @@ const BAG = (() => {
       if (what && what.m && all().includes(what.m)) return one(p, what.m);
       if (what && what.k) return kind(p, what.k);
       back = null;
-      PAGE[t](p);
+      if (t === "kitchen") MARKET.kitchen(p);
+      else if (t === "garden") GREEN.page(p);
+      else if (t === "hats") MORE.hats(p);
+      else if (t === "league") LEAGUE.page(p);
+      else PAGE[t](p);
     },
     // is one of them open, and not a list?
     get deep() {

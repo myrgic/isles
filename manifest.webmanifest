@@ -1,7 +1,7 @@
 {
  "name": "The Isles",
  "short_name": "The Isles",
- "description": "The Isles: six islands in one sea",
+ "description": "The Isles: nine islands in one sea",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
