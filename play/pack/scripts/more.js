@@ -235,10 +235,25 @@ const MORE = (() => {
       let f = FIT.get(name);
       if (f !== undefined) return f;
       const R = A.monPose(name, { ph: 0, amp: 0, run: 0, t: 36, id: 0, still: 1, yaw: 0, air: 0 }),
-        i = R.L.findIndex(P => P[0] === "head");
+        // (in a shape of somebody's own each part has its number before its name)
+        i = R.L.findIndex(P => /^(p\d+)?head$/.test(P[0]));
       if (i < 0) return (FIT.set(name, null), null);
-      const p = R.L[i].M.p,
-        n = p.length / 3;
+      const skull = R.L[i].M.p,
+        hair = R.L.find(P => /^p\d+hair$/.test(P[0]));
+      let p = skull;
+      if (hair) {
+        // (a hat goes over the hair, as far down as the middle of the head)
+        let a = 1e9,
+          z = -1e9;
+        for (let k = 1; k < skull.length; k += 3) {
+          a = Math.min(a, skull[k]);
+          z = Math.max(z, skull[k]);
+        }
+        p = Array.from(skull);
+        for (let k = 0; k < hair.M.p.length; k += 3)
+          if (hair.M.p[k + 1] > (a + z) / 2) p.push(hair.M.p[k], hair.M.p[k + 1], hair.M.p[k + 2]);
+      }
+      const n = p.length / 3;
       let lo = 1e9,
         hi = -1e9;
       for (let k = 0; k < n; k++) {

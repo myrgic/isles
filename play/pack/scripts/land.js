@@ -72,11 +72,13 @@ const B3_ISLES = (() => {
       frost: [-432, 88, 82],
       high: [442, -112, 90],
     };
+  // Hearth is squares of a map (grid.js, hearthgrid.js): laid out before anybody reads the plan
+  const hearth = GRID.lay("hearth", HEARTH_GRID, PLAN.hearth);
   // what stands on them (land2.js, PLAN)
   const { WRECK, SHADE } = PLAN.palm,
     { CAMP } = PLAN.pine,
     { ARCH } = PLAN.lantern,
-    { POLES, GARDEN, LINE, BOARD, BOARD_YAW } = PLAN.hearth;
+    { POLES, GARDEN, LINE } = PLAN.hearth;
   const L = [
     {
       id: "hearth",
@@ -390,7 +392,9 @@ const B3_ISLES = (() => {
       }
       return +way.toFixed(3);
     };
+  L[0].grid = hearth;
   const on = (i, x, z) => {
+    if (i.grid) return i.grid.h(x - i.x, z - i.z);
     if (i.map) return i.map.h(x - i.x, z - i.z);
     const d = out(i, x, z);
     if (d >= 1) return Math.max(-11, SEA - (d - 1) * 30);
@@ -690,6 +694,13 @@ const B3_ISLES = (() => {
             return 0;
           };
         if (i.map) mapGround(M, i, { sand, land, path, inland, way });
+        else if (i.grid)
+          i.grid.draw(M, i.x, i.z, wide, (k, x, z, y) => {
+            const p = shone.length ? B3_MORE.pool(shone, x, z) : 0;
+            let c = k === "g" ? land : k === "p" ? mix(land, path, 0.75) : k === "s" ? sand : mul(sand, 0.78);
+            if (p) c = [c[0] * (1 + 2.5 * p), c[1] * (1 + 1.55 * p), c[2] * (1 + 0.35 * p)];
+            return [y < -3 ? mul(c, 0.7) : c, k === "g" ? i.num : 1];
+          });
         else
           M.ground(
             0,
@@ -838,59 +849,76 @@ const B3_ISLES = (() => {
             (Math.abs(x - GARDEN[0]) < 14 && Math.abs(z - GARDEN[1]) < 14) ||
             (Math.abs(x - PLAN.hearth.PATCH[0]) < 36 && Math.abs(z - PLAN.hearth.PATCH[1]) < 42) ||
             Math.hypot(x - (LINE[0] + LINE[2]) / 2, z - (LINE[1] + LINE[3]) / 2) < 16;
-          // nothing grows between the notice board and whoever reads it: the camera stands up to 36 away (board.js)
-          const read = (x, z) => {
-            const c = Math.cos(BOARD_YAW),
-              s = Math.sin(BOARD_YAW),
-              out = s * (x - BOARD[0]) + c * (z - BOARD[1]);
-            return out > -6 && out < 46 && Math.abs(c * (x - BOARD[0]) - s * (z - BOARD[1])) < 15;
-          };
-          // (what would grow there is still made, away from everything: each takes numbers from the seed, and all the others stay where they are)
-          const nowhere = Object.assign(new B3Mesh(), { seed: M.seed, kit: M.kit }),
-            on = (x, z) => (read(x, z) ? nowhere : M);
           for (const [x, z] of POLES) trunk(x, z, 0.7);
           trunk(...PLAN.hearth.CART, 4.4);
           for (const u of [-15, 0, 15]) trunk(PLAN.hearth.PATCH[0] + u, PLAN.hearth.PATCH[1] - 35.8, 0.9);
-          strew(
-            22,
-            0.42,
-            0.78,
-            (x, z, y) => {
-              if (busy(x, z)) return;
-              K.leafy(on(x, z), x, z, 0.8 + r() * 0.35, mix(H(0x4fa348), H(0x7cc454), r()), { y, leaves: 120 });
-              if (!read(x, z)) trunk(x, z, 1.2);
-            },
-            14,
-          );
-          strew(
-            12,
-            0.5,
-            0.78,
-            (x, z, y) =>
-              busy(x, z) ||
-              K.bush(on(x, z), x, z, 0.6 + r() * 0.4, H(0x5aad4c), {
-                y,
-                leaves: 34,
-                dots: r() < 0.5 ? H(0xff8aa8) : null,
-              }),
-            12,
-          );
-          strew(
-            150,
-            0.1,
-            0.78,
-            (x, z, y) => {
-              if (Math.hypot(x, z) > 15) M.tuft(x, z, 1.3 + r() * 1.3, 5, H(0x62ad48), { y, tip: H(0xaee06a) });
-            },
-            4,
-          );
-          strew(
-            60,
-            0.3,
-            0.78,
-            (x, z, y) => K.flower(M, x, z, [H(0xfff4f8), H(0xff9ab8), H(0xffe070), H(0xb8a0ff)][(r() * 4) | 0], y),
-            4,
-          );
+          // What grows here is on the map. What code strewed about before there was one is still made first, away from everything: it takes numbers from the seed, and so the other islands stay as they are. It goes when they have maps of their own
+          {
+            const nowhere = Object.assign(new B3Mesh(), { seed: M.seed, kit: M.kit }),
+              n0 = trees.length;
+            strew(
+              22,
+              0.42,
+              0.78,
+              (x, z, y) =>
+                busy(x, z) ||
+                K.leafy(nowhere, x, z, 0.8 + r() * 0.35, mix(H(0x4fa348), H(0x7cc454), r()), { y, leaves: 120 }),
+              14,
+            );
+            strew(
+              12,
+              0.5,
+              0.78,
+              (x, z, y) =>
+                busy(x, z) ||
+                K.bush(nowhere, x, z, 0.6 + r() * 0.4, H(0x5aad4c), {
+                  y,
+                  leaves: 34,
+                  dots: r() < 0.5 ? H(0xff8aa8) : null,
+                }),
+              12,
+            );
+            strew(
+              150,
+              0.1,
+              0.78,
+              (x, z, y) => {
+                if (Math.hypot(x, z) > 15) nowhere.tuft(x, z, 1.3 + r() * 1.3, 5, H(0x62ad48), { y, tip: H(0xaee06a) });
+              },
+              4,
+            );
+            strew(
+              60,
+              0.3,
+              0.78,
+              (x, z, y) =>
+                K.flower(nowhere, x, z, [H(0xfff4f8), H(0xff9ab8), H(0xffe070), H(0xb8a0ff)][(r() * 4) | 0], y),
+              4,
+            );
+            trees.length = n0;
+            left = null;
+          }
+          {
+            const seed = M.seed,
+              n0 = M.stands.length;
+            M.seed = b3.rnd(5);
+            byHand = true;
+            for (const [k, a, b, s, , c] of i.grid.map.things) {
+              const x = a * i.grid.T,
+                z = b * i.grid.T,
+                y = f(x, z);
+              if (k === "tree") {
+                K.leafy(M, x, z, s, H(parseInt(c.slice(1), 16)), { y, leaves: 120 });
+                trunk(x, z, 1.2);
+              }
+              if (k === "bush") K.bush(M, x, z, s, H(0x5aad4c), { y, leaves: 34, dots: c ? H(0xff8aa8) : null });
+              if (k === "grass") M.tuft(x, z, s, 5, H(0x62ad48), { y, tip: H(0xaee06a) });
+              if (k === "flower") K.flower(M, x, z, H(parseInt(c.slice(1), 16)), y);
+            }
+            byHand = false;
+            M.seed = seed;
+            M.stands.length = n0;
+          }
           // a string of lamps from pole to pole about the green
           {
             const lit = t.stars || t.day === 0.35,

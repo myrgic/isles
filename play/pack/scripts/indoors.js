@@ -1393,6 +1393,12 @@ const INDOORS = (() => {
     tick,
     scene,
     offer,
+    // is somebody in the house I am in?
+    holds: b => {
+      if (!at) return false;
+      const [x, z] = at.to(b.x, b.z);
+      return Math.abs(x) < at.iw + 0.8 && Math.abs(z) < at.id + 0.8;
+    },
     get inside() {
       return inside;
     },

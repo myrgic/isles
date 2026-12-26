@@ -154,6 +154,17 @@ const AWAY = (() => {
     tell(b, f.meet);
     return false;
   };
+  // turned to one another, and nothing said yet
+  const greet = b => {
+    const m = A.st.me,
+      met = here.mine().met || (here.mine().met = {});
+    m.look = Math.atan2(b.x - m.x, b.z - m.z);
+    b.look = Math.atan2(m.x - b.x, m.z - b.z);
+    b.rest = 9;
+    b.goal = null;
+    if (!met[b.name]) H.log("Met " + here.FOLK[b.name].name + ", in " + here.NAME.replace("The", "the") + ".");
+    met[b.name] = 1;
+  };
   const tell = (b, t) => {
     MOMENTS.talk(b);
     H.say(b, t);
@@ -172,6 +183,7 @@ const AWAY = (() => {
     out,
     up: why => here && H.behind(() => out(why)),
     film,
+    greet,
     talk,
     tell,
     // a team of theirs against mine. then(how it ended)

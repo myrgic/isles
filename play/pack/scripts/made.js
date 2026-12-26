@@ -1,5 +1,5 @@
 // What players make: characters and islands, put together in the game and there at once, with nothing to build. A made thing is data and never code: a few names out of our own lists, numbers within a range, colours and short text. So it can be kept with the rest, sent to a friend and taken from one. Author: Cog.
-//   a character  {id: "c_…", name, body, head: whose they are, tall, pal: {"b3": "#rrggbb"} (b: a colour of the body's model, h: of the head's), quirk, isle: where they live, says: [lines], model: a shape of its own (shape.js), if it has one}
+//   a character  {id: "c_…", name, body, head: whose they are, tall, pal: {"b3": "#rrggbb"} (b: a colour of the body's model, h: of the head's), quirk, isle: where they live, says: [lines], model: a shape of its own (shape.js), if it has one, look: what that was put together from (forms.js), if it was}
 //   an island    {id: "i_…", name, n: its number on the chart (chart.js), if it has one, x, z: where it lies, which follows from the number, r, p: how its shore runs, dock, look: one of LOOKS, hill: one of HILLS, sand, land: "#rrggbb", grow: {one of GROWS: 0 to 2}, map: its ground cell by cell, if somebody has shaped it (map.js)}
 // A character's model is worked out here from two of ours: the body of one, and the head of another set on its neck, unless it has a model of its own; it keeps a body and a head even so, for those whose game is older and can't make the model. land.js raises the islands.
 const MADE = (() => {
@@ -151,7 +151,7 @@ const MADE = (() => {
         .slice(0, MOST.says)
         .map(t => text(t, 90))
         .filter(Boolean),
-      ...(own && own.model ? { model: own.model } : null),
+      ...(own && own.model ? { model: own.model, ...(q.look ? { look: FORMS.clean(q.look) } : null) } : null),
     };
   };
   const cleanIsle = q => {
@@ -415,10 +415,17 @@ const MADE = (() => {
   };
   // the same for one who isn't kept yet: {name: whose shape, pal, ink, key}
   let drafts = 0,
-    owns = 0;
+    owns = 0,
+    sketch = "";
   const draft = q => {
     const { G, D } = dress(q),
       name = "draft_" + (q.model ? "own" + (G.no = G.no || ++owns) : q.body + "_" + q.head);
+    // (while one of somebody's own is being changed each step is another shape: the one before is let go)
+    if (q.model && name !== sketch) {
+      if (sketch) for (const o of [HD_MONS, MON_M, MON_FACE, MON_STANCE]) delete o[sketch];
+      if (sketch) A.forget(sketch);
+      sketch = name;
+    }
     if (!Object.hasOwn(HD_MONS, name)) {
       HD_MONS[name] = G.D;
       MON_M[name] = { D: G.D, front: G.front, parts: G.parts };
@@ -474,9 +481,10 @@ const MADE = (() => {
     return true;
   };
   // somebody without their model, which goes to a friend by itself. An older game takes this as it is and shows the stand-in
-  const light = c => (c && c.model ? Object.assign({}, c, { model: undefined, m: 1 }) : c);
+  const light = c => (c && c.model ? Object.assign({}, c, { model: undefined, look: undefined, m: 1 }) : c);
   // somebody out of a pack that isn't to be handed on goes to friends as their stand-in
-  const bare = c => (c && c.model && PACKS.shut(c.id) ? cleanFolk(Object.assign({}, c, { model: null, pal: {} })) : c);
+  const bare = c =>
+    c && c.model && PACKS.shut(c.id) ? cleanFolk(Object.assign({}, c, { model: null, look: undefined, pal: {} })) : c;
   const who = id => folk.get(id) || strange.get(id) || null;
   // the islands there are now: ours, and these
   const raised = q => I.raise(q, LOOKS[q.look]);
@@ -629,7 +637,7 @@ const MADE = (() => {
         };
       pal[p.key] = hex([f(0), f(8), f(4)]);
     });
-    return { body, head, pal, tall: Math.round(11 + Math.random() * 9), model: undefined };
+    return { body, head, pal, tall: Math.round(11 + Math.random() * 9), model: undefined, look: undefined };
   };
   const nobody = () => ({ id: "", name: "", quirk: "dreamy", isle: H.here().id, says: [], ...surprise() });
   // ---- a model of somebody's own comes in as text: the model by itself, or a character as it was saved, {isles: "character/1", name, tall, quirk, says, pal, model}. {q: a character} or {problems: [in words]}
@@ -657,13 +665,16 @@ const MADE = (() => {
         body: q.body,
         head: q.head,
         model: r.model,
+        look: all ? o.look : undefined,
       }),
     );
     return { q: Object.assign(c, { id: q.id, name: all || q.name ? c.name : "" }), facts: r.built.facts };
   };
   const pack = q => {
-    const { name, tall, quirk, says, pal, body, head, model } = cleanFolk(Object.assign({}, q, { id: fresh("c") }));
-    return JSON.stringify({ isles: KIND, name, tall, quirk, says, pal, body, head, model }, null, 1);
+    const { name, tall, quirk, says, pal, body, head, model, look } = cleanFolk(
+      Object.assign({}, q, { id: fresh("c") }),
+    );
+    return JSON.stringify({ isles: KIND, name, tall, quirk, says, pal, body, head, model, look }, null, 1);
   };
   // they move in, or are changed: whoever is changed is somebody new to the engine, so what they had goes over to the new one. Their id, or null
   const settle = (q, was) => {
@@ -796,24 +807,18 @@ const MADE = (() => {
         }),
       ),
     );
-    const go = act(
-      "New character",
-      () => {
-        at = {
-          kind: "folk",
-          q: nobody(),
-          was: null,
-        };
+    const fresh1 = more => {
+        at = { kind: "folk", q: Object.assign(nobody(), more), was: null };
         H.show("folk");
       },
-      "go",
-    );
+      go = act("Build one", () => fresh1(built(FORMS.start("figure"))), "go"),
+      two = act("Mix two of ours", () => fresh1());
     const load = act("Load one", () => {
       at = { kind: "load", back: null };
       H.show("folk");
     });
-    go.disabled = load.disabled = L.length >= MOST.folk;
-    p.append(el("div", "row", go, load));
+    go.disabled = two.disabled = load.disabled = L.length >= MOST.folk;
+    p.append(el("div", "row", go, two, load));
     if (go.disabled) p.append(el("p", "dim", MOST.folk + " is as many as fit. Say goodbye to one to make another."));
   };
   // a model or a saved character from a file, or pasted
@@ -894,18 +899,202 @@ const MADE = (() => {
       ),
     );
   };
+  // ---- somebody put together out of parts (forms.js)
+  const built = look => {
+    const c = FORMS.clean(look);
+    return { look: c, model: FORMS.build(c), pal: {} };
+  };
+  // what was changed goes into the model. Should one ever come out that the game won't have, they stay as they were: nobody is lost to a slider
+  const remake = q => {
+    if (!q.look || !at.good) return;
+    const n = built(q.look);
+    Object.assign(q, SHAPES.check(n.model).problems ? built(at.good) : n);
+    at.good = null;
+  };
+  // the pages of the builder: the parts and the sizes on each
+  const BENCH = {
+    Body: [[], ["heads", "legs", "arms", "shoulders", "chest", "waist", "hips", "limbs", "neck", "hands", "feet"]],
+    Face: [
+      ["face", "eyes", "mouth", "marks"],
+      ["wide", "eyes", "apart", "low"],
+    ],
+    Hair: [["fringe", "back", "braid"], ["hair"]],
+    Clothes: [["top", "jacket", "legs", "shoes"], []],
+    Extras: [["ears", "horns", "tail", "extra"], []],
+    Colours: [[], []],
+    About: [[], []],
+  };
+  const slide = (label, v, a, b, step, f, hint) => {
+    const { el } = H,
+      i = el("input", ""),
+      l = el("label", "", label);
+    if (hint) l.append(el("span", "dim", hint));
+    i.type = "range";
+    i.min = a;
+    i.max = b;
+    i.step = step;
+    i.value = v;
+    i.id = "made-size-" + label.replace(/\W+/g, "-");
+    l.htmlFor = i.id;
+    i.oninput = () => f(+i.value);
+    return [l, i];
+  };
+  // a few words to choose one from
+  const words = (label, L, v, f) => {
+    const { el } = H,
+      g = el("div", "seg parts");
+    g.setAttribute("role", "group");
+    g.setAttribute("aria-label", label);
+    for (const [k, t] of L) {
+      const b = act(t, () => {
+        for (const o of g.children) o.setAttribute("aria-pressed", o === b);
+        f(k);
+      });
+      b.setAttribute("aria-pressed", k === v);
+      g.append(b);
+    }
+    return g;
+  };
+  // the builder: on one side how they look, on the other one page of what there is to set. q: who is made, look: what goes above, about: their name and so on
+  const bench = (p, q, { img, draw, about, turner }) => {
+    const { el } = H,
+      panel = el("div", "bench"),
+      undo = act("Undo", () => {
+        const was = at.before;
+        remake(q);
+        at.before = q.look;
+        Object.assign(q, built(was));
+        page();
+      });
+    let due = 0,
+      fine = 0;
+    undo.disabled = !at.before;
+    const // (a small picture at a time while a slider moves, and a good one when it rests)
+      change = f => {
+        if (!at.good) at.good = structuredClone(q.look);
+        f(q.look);
+        clearTimeout(fine);
+        fine = setTimeout(draw, 260);
+        if (!due)
+          due = setTimeout(() => {
+            due = 0;
+            if (!at || at.q !== q) return;
+            remake(q);
+            draw(true);
+          }, 20);
+      },
+      whole = look => {
+        remake(q);
+        at.before = structuredClone(q.look);
+        undo.disabled = false;
+        Object.assign(q, built(look));
+        page();
+      },
+      page = () => {
+        const k = has(BENCH, at.tab) ? at.tab : "Body",
+          [parts, sizes] = BENCH[k],
+          set = el("div", "set");
+        const on = document.activeElement;
+        panel.replaceChildren();
+        if (k === "Body") panel.append(el("p", "ask", "Begin from"), row);
+        for (const n of parts)
+          panel.append(
+            el("p", "ask", FORMS.PARTED[n]),
+            words(FORMS.PARTED[n], Object.entries(FORMS.PARTS[n]), q.look.part[n], v => change(o => (o.part[n] = v))),
+          );
+        for (const n of sizes) {
+          const [label, a, b, , hint] = FORMS.SIZES[n];
+          set.append(
+            ...slide(label, q.look.size[n], a, b, n === "heads" ? 0.1 : 0.01, v => change(o => (o.size[n] = v)), hint),
+          );
+        }
+        if (k === "Body")
+          set.append(
+            ...slide("How tall in the game", q.tall, 8, 26, 1, v => (q.tall = v)),
+            ...pickOne("Walk", Object.entries(FORMS.WALKS), q.look.walk, v => change(o => (o.walk = v))),
+          );
+        if (k === "Colours")
+          panel.append(
+            el(
+              "div",
+              "swatches",
+              ...Object.entries(FORMS.COLOURS).map(([n, [label]]) =>
+                swatch(label, q.look.colour[n], v => change(o => (o.colour[n] = v))),
+              ),
+            ),
+          );
+        if (k === "About") panel.append(...about());
+        else if (set.children.length) panel.append(set);
+        // (taken out and put back: whoever goes by keys stays where they were)
+        if (panel.contains(on)) on.focus();
+        draw();
+      };
+    const row = el(
+      "div",
+      "row",
+      ...Object.entries(FORMS.START).map(([k, s]) => act(s.name, () => whole(FORMS.start(k, q.look)))),
+    );
+    p.append(
+      el(
+        "div",
+        "maker build",
+        el(
+          "div",
+          "look",
+          img,
+          el(
+            "div",
+            "row",
+            turner,
+            act("Surprise me", () => whole(FORMS.chance())),
+            undo,
+          ),
+        ),
+        el(
+          "div",
+          "",
+          words(
+            "What to change",
+            Object.keys(BENCH).map(k => [k, k]),
+            has(BENCH, at.tab) ? at.tab : "Body",
+            k => {
+              at.tab = k;
+              page();
+            },
+          ),
+          panel,
+        ),
+      ),
+    );
+    page();
+  };
   const folkForm = p => {
     const { el } = H,
       q = at.q,
       img = H.pic(""),
       cols = el("div", "swatches");
     let due = 0;
-    const draw = () => {
+    // (rough: while a slider moves)
+    const draw = rough => {
         due = 0;
-        img.src = H.portrait(draft(q), 192, turn);
+        // (the picture was on its way when they moved in, or the page went)
+        if (!at || at.q !== q) return;
+        const d = draft(q),
+          // (a moment when they aren't blinking)
+          now = [0, 40, 80, 120, 160].find(
+            t => !A.monPose(d.name, { ph: 0, amp: 0, run: 0, t, id: 0, yaw: 0, fine: 1 }).shut,
+          );
+        img.src = H.portrait(
+          d,
+          !q.look ? 192 : rough ? 160 : 320,
+          turn,
+          now,
+          // (the head by itself, while that is what is being changed)
+          q.look && ["Face", "Hair"].includes(at.tab) ? FORMS.head(q.look) : undefined,
+        );
       },
       later = () => {
-        if (!due) due = setTimeout(draw, 40);
+        if (!due) due = setTimeout(() => draw(), 40);
       },
       colours = () =>
         cols.replaceChildren(
@@ -938,99 +1127,112 @@ const MADE = (() => {
     says.oninput = () => (q.says = says.value.split("\n"));
     const sl = el("label", "", "Things they say");
     sl.htmlFor = says.id;
-    colours();
-    draw();
-    const done = act(
-      at.was ? "Keep the changes" : "Move them in",
-      () => {
-        const was = at.was;
-        at = null;
-        settle(q, was);
-      },
-      "go",
-    );
-    p.append(
-      el(
-        "div",
-        "maker",
-        el(
-          "div",
-          "look",
-          img,
-          el(
-            "div",
-            "row",
-            act("Turn", () => {
-              turn += Math.PI / 4;
-              draw();
-            }),
-            ...(q.model
-              ? []
-              : [
-                  act("Surprise me", () => {
-                    Object.assign(q, surprise());
-                    H.show("folk");
-                  }),
-                ]),
-          ),
-        ),
-        el(
-          "div",
-          "",
-          el(
-            "div",
-            "set",
-            ...field("Name", q.name, 16, v => (q.name = v), "Somebody"),
-            hl,
-            high,
-            ...pickOne(
-              "Temper",
-              Object.keys(W.likes).map(k => [k, H.cap(k)]),
-              q.quirk,
-              v => (q.quirk = v),
-            ),
-            ...pickOne(
-              "Lives on",
-              I.L.map(i => [i.id, i.name]),
-              I.L.some(i => i.id === q.isle) ? q.isle : I.L[0].id,
-              v => (q.isle = v),
-            ),
-          ),
-          sl,
-          says,
-        ),
-      ),
-      ...(q.model
-        ? [el("p", "dim", "A shape of its own. Friends whose game is older see " + H.cap(titled(q.body)) + " instead.")]
-        : [
-            faces("Head", heads().filter(offered), q.head, n => {
-              q.head = n;
-              shape();
-            }),
-            faces("Body", bodies().filter(offered), q.body, n => {
-              q.body = n;
-              shape();
-            }),
-          ]),
-      el("p", "ask", "Colours"),
-      cols,
-    );
-    const row = el(
-      "div",
-      "row last",
-      done,
-      act("Never mind", () => ((at = null), H.show("folk"))),
+    const files = [
       act("Load a shape", () => {
         at = { kind: "load", back: at };
         H.show("folk");
       }),
       act("Save as a file", () => {
+        remake(q);
         const a = el("a", "");
         a.href = URL.createObjectURL(new Blob([pack(q)], { type: "application/json" }));
         a.download = (q.name.replace(/[^\w]+/g, "-").toLowerCase() || "somebody") + ".json";
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
       }),
+    ];
+    const about = () => [
+      el(
+        "div",
+        "set",
+        ...field("Name", q.name, 16, v => (q.name = v), "Somebody"),
+        ...(q.look ? [] : [hl, high]),
+        ...pickOne(
+          "Temper",
+          Object.keys(W.likes).map(k => [k, H.cap(k)]),
+          q.quirk,
+          v => (q.quirk = v),
+        ),
+        ...pickOne(
+          "Lives on",
+          I.L.map(i => [i.id, i.name]),
+          I.L.some(i => i.id === q.isle) ? q.isle : I.L[0].id,
+          v => (q.isle = v),
+        ),
+      ),
+      sl,
+      says,
+      ...(q.look ? [el("div", "row", ...files)] : []),
+    ];
+    const turner = act("Turn", () => {
+      turn += Math.PI / 4;
+      draw();
+    });
+    if (!q.look) {
+      colours();
+      draw();
+    }
+    const done = act(
+      at.was ? "Keep the changes" : "Move them in",
+      () => {
+        const was = at.was;
+        remake(q);
+        at = null;
+        settle(q, was);
+      },
+      "go",
+    );
+    if (q.look) bench(p, q, { img, draw, about, turner });
+    else
+      p.append(
+        el(
+          "div",
+          "maker",
+          el(
+            "div",
+            "look",
+            img,
+            el(
+              "div",
+              "row",
+              turner,
+              ...(q.model
+                ? []
+                : [
+                    act("Surprise me", () => {
+                      Object.assign(q, surprise());
+                      H.show("folk");
+                    }),
+                  ]),
+            ),
+          ),
+          el("div", "", ...about()),
+        ),
+        ...(q.model
+          ? []
+          : [
+              faces("Head", heads().filter(offered), q.head, n => {
+                q.head = n;
+                shape();
+              }),
+              faces("Body", bodies().filter(offered), q.body, n => {
+                q.body = n;
+                shape();
+              }),
+            ]),
+        el("p", "ask", "Colours"),
+        cols,
+      );
+    if (q.model && !q.look)
+      p.append(
+        el("p", "dim", "A shape of its own. Friends whose game is older see " + H.cap(titled(q.body)) + " instead."),
+      );
+    const row = el(
+      "div",
+      "row last",
+      done,
+      act("Never mind", () => ((at = null), H.show("folk"))),
+      ...(q.look ? [] : files),
     );
     if (at.was) {
       const id = at.was;

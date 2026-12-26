@@ -481,6 +481,17 @@ const SOUND = (() => {
         puff(rnd(2600, 900), 5, rnd(0.2, 0.07), rnd(0.05, 0.015), "bandpass", undefined, i * 0.16);
     }
   };
+  // a small island by day, all of it near the water
+  const strand = dt => {
+    const wave = (w, p) => Math.max(0, Math.sin(T * w + p)) ** 2,
+      k = clamp((Math.hypot(A.st.me.x, A.st.me.z) - 90) / 130);
+    for (const n of ["fire", "rain", "rain2", "rumble"]) ease(N[n].g, 0, dt);
+    ease(N.swell.g, 0.1 + 0.12 * k, dt);
+    ease(N.wash.g, 0.17 * k * (0.12 + wave(0.83, 0)), dt, 4);
+    ease(N.wash2.g, 0.12 * k * (0.1 + wave(0.61, 2)), dt, 4);
+    ease(N.wind.g, 0.015, dt);
+    ease(N.wind.f, 420 + 90 * Math.sin(T * 0.9), dt);
+  };
   const tick = dt => {
     T += dt;
     if (!C || !N || (C.state === "suspended" && !C.startRendering)) return;
@@ -491,7 +502,14 @@ const SOUND = (() => {
       o = g.aboard ? H.ship() : null;
     // (what is composed, at sea and on coming home; the few plucked notes are for whenever there is none of it)
     const played = SCORE.tick(dt);
-    if (AWAY.on) return AWAY.id === "above" ? above(dt) : AWAY.id === "city" ? city(dt) : below(dt, g);
+    if (AWAY.on)
+      return AWAY.id === "above"
+        ? above(dt)
+        : AWAY.id === "city"
+          ? city(dt)
+          : AWAY.id === "greenhorn"
+            ? strand(dt)
+            : below(dt, g);
     // how near the water: 1 at its edge, less inland, and out at sea more of the swell than of the wash
     let shore = 1e9;
     for (const i of I.L) shore = Math.min(shore, Math.abs(I.out(i, m.x, m.z) - 1) * i.r);

@@ -71,28 +71,7 @@ const PLAN = {
         [54, 84],
       ],
     ],
-    signs: [
-      ["Home", -48, -40],
-      ["The cottage", 50, -34],
-      ["Cards and bug battles", 0, -60],
-      ["Madam Tuppence", -34, 68],
-      ["Bobobson's van", 54, 10],
-      ["The patch", -52, 24],
-      ["The pond", 40, 66],
-    ],
-    props: [
-      ["w_well", -34, 15, 1.38, 0.6],
-      ["w_bench", -10, 52, 0.95, -1.57],
-      ["w_bench", 38, -106, 0.95, 2.9],
-      ["w_lilypond", 72, 90, 1.7, 0],
-      ["w_bench", 52, 104, 0.95, 2.2],
-      ["w_picnic", -30, 104, 1.26, 0.4],
-      ["w_scarecrow", -90, 46, 0.95, 0.3],
-      ["w_beehive", -24, -112, 0.71, 0.3],
-      ["w_beehive", -12, -116, 0.71, -0.2],
-      ["w_swing", 120, -14, 1.5, 1.45],
-      ["w_flag", 9, 122, 1.6, 0],
-    ],
+    // (its signs, its lamps and what stands about are on its map, hearthgrid.js: GRID.lay puts them here)
     clear: [
       [0, 0, 26],
       [-76, -84, 40],
@@ -530,7 +509,7 @@ const FOLK_AT = {
   lantern: [[4, 40], [-76, 67]],
   palm: [[16, 56]],
   pine: [[-18, 46], [32, -32]],
-  loose: [[24, 38]],
+  loose: [[24, 38], [-34, -50]],
   gold: [[44, -26]],
 }; // prettier-ignore
 const GREEN_AT = PLAN.high;
@@ -1430,6 +1409,7 @@ const B3_MORE = (() => {
   };
   // where the lamps along the ways of an island stand: known before its ground is drawn, which is bright under them at night
   const lampsOf = (i, f) => {
+    if (PLAN[i.id] && PLAN[i.id].lamps) return PLAN[i.id].lamps; // (they are on its map: grid.js)
     const out = [];
     let n = 0;
     for (const L of lines(i)) {

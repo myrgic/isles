@@ -57,7 +57,8 @@ const LOG = (() => {
     timer = 0,
     added = 0;
   const store = mode => db.transaction("log", mode).objectStore("log"),
-    flush = () => {
+    // last: the page is going. What isn't committed by then is lost with it
+    flush = last => {
       clearTimeout(timer);
       timer = 0;
       if (!db || !due.length) return;
@@ -68,7 +69,9 @@ const LOG = (() => {
         for (const e of due) s.add(e);
         added += due.length;
         due = [];
-        if (added > 400) {
+        if (last) {
+          if (s.transaction.commit) s.transaction.commit();
+        } else if (added > 400) {
           added = 0;
           tidy(s);
         }
@@ -123,8 +126,8 @@ const LOG = (() => {
       done(); // (a page that may keep nothing)
     }
   });
-  addEventListener("pagehide", flush);
-  document.addEventListener("visibilitychange", () => document.hidden && flush());
+  addEventListener("pagehide", () => flush(true));
+  document.addEventListener("visibilitychange", () => document.hidden && flush(true));
 
   // (whoever listens and stumbles doesn't take the game with them)
   const tell = e => {
@@ -152,7 +155,7 @@ const LOG = (() => {
     room(kind);
     due.push(e);
     if (!db && due.length > 2000) due.shift();
-    if (!timer) timer = setTimeout(flush, 2000);
+    if (!timer) timer = setTimeout(() => flush(), 2000);
     tell(e);
   };
   // what went wrong, wherever it was. The same thing over and over is said once

@@ -161,6 +161,31 @@ const LOCALS = (() => {
           "Aim where it'll be, not where it is. Works for buses as well, I've heard. What's a bus?",
         ],
       },
+      // (he jokes about what people did all day in old online worlds. The words are ours: no names, places or lines out of any game. His model is in tools/blender/animals.py)
+      knight: {
+        name: "Sir Trimley",
+        isle: "loose",
+        at: FOLK_AT.loose[1],
+        size: 20,
+        likes: ["fish", "d_pie", "d_cake"],
+        do: "trim",
+        first:
+          "Halt! Free armour trimming! Black, with gold round the edges, did it myself. Just hand yours over and look the other way. …Why does everybody walk off?",
+        says: [
+          "I've been chopping the same tree for nine years. I'm level 92. That's halfway to 99. I've done the sums. I cried.",
+          "A stranger asked me to follow him north and bring everything I own. Lovely chap. I own a bucket now.",
+          "I walk one square at a time. You just sort of… slide about, don't you? Disgusting.",
+          "I've caught forty thousand lobsters. I don't like lobster. It's the cape I'm after.",
+          "I hit a goblin for zero. He hit me for zero. It went on until lunch. I'm godfather to his children.",
+          "I sold a paper hat for a sandwich once. Please don't tell me what it's worth now.",
+          "I bury every bone I find. It makes me holier. Nobody's ever explained how, and the dog's furious.",
+          "One man wanted an egg, some milk and some flour. I gave him all three. That was the greatest quest of my life.",
+          "I went to fetch a drink in the middle of a dragon. There's a gravestone. It's quite tasteful.",
+          "I can't come tonight. I'm watching a bar fill up.",
+          "I burnt the fish. I burnt the next fish. The ninth fish was perfect, and I'd eaten nothing for a week.",
+          "My bank's got four hundred things in it and I'm using a stick.",
+        ],
+      },
       echo: {
         name: "Echo",
         isle: "gold",
@@ -293,6 +318,24 @@ const LOCALS = (() => {
     stones: { word: "Stack stones", go: (k, b) => (STONES.go(b), daily(k, b)) },
     arrows: { word: "Shoot some arrows", go: (k, b) => (ARCHERY.go(b), daily(k, b)) },
     chess: { word: "Play chess", go: (k, b) => (CHESS.come(), daily(k, b)) },
+    trim: {
+      word: "Get your armour trimmed",
+      go: (k, b) => {
+        say(
+          b,
+          H.fresh([
+            "Right, hand it over. …You're not wearing any. Fastest trim I've ever done. No charge.",
+            "Done! It's a very subtle trim. You can only see it if you've paid. You haven't paid.",
+            "Hold still. Hold still. …That was your elbow. The elbow's trimmed.",
+            "I could double your shells instead? No? Smart. That's how I lost the horse.",
+            "Trade accepted! Wait. You were meant to put something in the other side.",
+          ]),
+        );
+        SOUND.clink();
+        for (let n = 0; n < 18; n++) spark(A.st.me.x + rnd(-4, 4), A.st.me.y + rnd(2, 14), A.st.me.z + rnd(-4, 4), [1, 0.8, 0.3], rnd(3, 8)); // prettier-ignore
+        daily(k, b);
+      },
+    },
     listen: { word: "Ask about Storm", go: (k, b) => (STORM.listen(k, b), daily(k, b)) },
     dash: {
       word: "Race the pads",

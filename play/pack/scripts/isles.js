@@ -2159,11 +2159,14 @@ const ISLES = (() => {
       buttons();
     }
   };
+  // something else has the picture, and nobody in it is for pressing
+  const elsewhere = () =>
+    PHOTO.on || CARDTABLE.on || FIRESIDE.on || CHESS.on || BUGS.on || REGATTA.on || BOARD.on || ARRIVAL.on;
   // which of those a mouse is over: whoever it is about, as wide on the screen as they are, and the nearest to the middle of them
   const pointed = (e, only) => {
     const E = last;
-    if (!E || $("book").open) return null;
-    if (PHOTO.on || CARDTABLE.on || FIRESIDE.on || CHESS.on || BUGS.on || REGATTA.on || BOARD.on) return null;
+    if (!E || $("book").open || (AWAY.on && AWAY.here?.pointer)) return null;
+    if (elsewhere()) return null;
     const V = A.b3,
       f = V.norm(V.sub(E.to, E.eye)),
       r = V.norm(V.cross(f, [0, 1, 0])),
@@ -2224,17 +2227,19 @@ const ISLES = (() => {
       if (!u) ICON.set(k, (u = portrait(n, px)));
       return u;
     },
-    // as: colours of its own {pal, key}, for somebody who is still being made
-    portrait = (n, px, turn, as, now) => {
+    // as: colours of its own {pal, key}, for somebody who is still being made. near: a part of them only, [how high its middle is, how wide], as the model is measured
+    portrait = (n, px, turn, as, now, near) => {
       const K = A.kindOf(n),
         cv = A.cv,
         w = cv.width,
         h = cv.height,
-        wd = Math.max(K.hi + K.up, (K.fr - K.bk) * 1.02, K.wd * 2),
+        wd = near ? near[1] : Math.max(K.hi + K.up, (K.fr - K.bk) * 1.02, K.wd * 2),
         fish = /^f_/.test(n) && !/boot|bottle|moon/.test(n),
         yaw = turn !== undefined ? turn : fish ? -1.15 : -0.5,
         d = (wd / 2 / Math.tan(0.1)) * 1.08,
-        to = [(Math.sin(yaw) * (K.fr + K.bk)) / 2, K.hi / 2 + K.up, (Math.cos(yaw) * (K.fr + K.bk)) / 2];
+        to = near
+          ? [0, near[0], 0]
+          : [(Math.sin(yaw) * (K.fr + K.bk)) / 2, K.hi / 2 + K.up, (Math.cos(yaw) * (K.fr + K.bk)) / 2];
       cv.width = cv.height = px;
       if (!g.env) g.env = b3Arena("plain", { tod: "day" }).env;
       A.R.draw(
@@ -3296,6 +3301,7 @@ const ISLES = (() => {
   // the words over their heads, the buttons, the sound, and the saving
   const always = dt => {
     FRIENDS.tick();
+    NEARBY.tick(dt);
     TRADE.tick(dt);
     CHART.tick(dt);
     FLEET.tick();
@@ -3352,6 +3358,7 @@ const ISLES = (() => {
     }
     if (AWAY.on) {
       if (AWAY.shows) return true;
+      if (AWAY.here?.drive?.(dx, dz, run, dt)) return true;
       if (!on && m.look !== undefined) {
         idle(m, dt);
         return true;
@@ -3708,6 +3715,9 @@ const ISLES = (() => {
       MARKET.page(p);
       p.append(el("h3", "", "Games"));
       GAMES.page(p);
+      const f = el("button", "", "Figures from Greenhorn Isle");
+      f.onclick = () => show("figures");
+      p.append(f);
     },
     first: p => {
       const n = myName(),
@@ -4078,6 +4088,7 @@ const ISLES = (() => {
       );
     },
     past: p => PANEL.log(p),
+    figures: p => FIGURE.page(p),
     news: p => {
       const day = d => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }),
         still = matchMedia("(prefers-reduced-motion:reduce)").matches,
@@ -4615,15 +4626,13 @@ const ISLES = (() => {
           ["Shift", "Hurry"],
           ["Space", "Jump"],
           ["C  Space", "In the water: dive, and come up. Wade in deep to swim"],
-          ["E", "What the green button says"],
-          ["F", "Fish"],
-          ["R", "Leave the wheel, climb the mast"],
+          ["E  F  R", "What the button with that letter says. It changes with where you are"],
+          ["X", "More: what else there is to do here"],
           ["G", "Call the dragon, once she knows you"],
           ["J  M", "Journal, map"],
           ["I", "Bag"],
           ["B", "Put things out"],
           ["P", "The camera"],
-          ["R", "The third button: race, rings, hide and seek"],
           ["1 to 5", "At the fire, the stones. Else cheer, wave, sit, think, nap"],
           ["T", "Talk, with friends over"],
           ["Click", "On somebody near, a boat or the dragon: what their button says"],
@@ -4637,7 +4646,7 @@ const ISLES = (() => {
           ["Wheel", "Nearer and further"],
         ]),
         how("Controller", "", [
-          ["A", "What the green button says"],
+          ["A", "What the yellow button says"],
           ["X", "The other button"],
           ["B", "Jump. In here, close"],
           ["Y", "Leave the wheel, call the dragon"],
@@ -4687,6 +4696,7 @@ const ISLES = (() => {
     };
   // what: which of those on that page, where one of them has a page of its own (bag.js)
   const show = (t, what) => {
+    if (!$("lost").hidden) return; // (a book would lie over the only button there is)
     quiet = 0;
     const b = $("book"),
       tabs = $("tabs"),
@@ -4725,7 +4735,9 @@ const ISLES = (() => {
                                   ? "Eidolons"
                                   : t === "past"
                                     ? "Log"
-                                    : "Settings";
+                                    : t === "figures"
+                                      ? "Figures"
+                                      : "Settings";
     tabs.replaceChildren(
       ...(TABS[t] || MAKE[t] || BAGS[t]
         ? Object.entries([TABS, MAKE, BAGS].find(q => q[t])).map(([k, word]) => {
@@ -5298,7 +5310,7 @@ const ISLES = (() => {
     show: t => show(t),
     keep,
     again,
-    portrait: (d, px, turn) => portrait(d.name, px, turn, d),
+    portrait: (d, px, turn, now, near) => portrait(d.name, px, turn, d, now, near),
     here: () => g.isle,
     me: () => A.st.me,
     busy: () => adrift() && !(g.aboard && g.riding === null && !N.on() && EVENING.raising()),
@@ -5360,6 +5372,12 @@ const ISLES = (() => {
           delete S.bonds[k];
         }
       for (const f of Object.values(S.fish)) if (f.by === was) f.by = id;
+      // (what they learnt on Greenhorn Isle, and their hat)
+      for (const q of [S.greenhorn && S.greenhorn.who, S.more && S.more.wear])
+        if (q && q[was]) {
+          q[id] = q[was];
+          delete q[was];
+        }
       out(was);
       if (S.me === was) as(id);
     },
@@ -6458,6 +6476,22 @@ const ISLES = (() => {
       table: TABLE,
       at: b => (b.isle || g.isle || HOME).id,
     });
+    NEARBY.start({
+      api: A,
+      // (whoever has hidden is not given away, and at a table or in a game there is something else to do)
+      who: () =>
+        UI.titled || SEEK.on || elsewhere() || AWAY.on || g.line
+          ? []
+          : [
+              ...A.st.herd
+                .filter(b => (INDOORS.inside ? b.inn : !b.inn))
+                .map(b => ({ b, name: cap(b.guest ? b.guest.name : name(b.name)) })),
+              // (indoors, the friends who are in the same house)
+              ...crowd().filter(p => !INDOORS.inside || INDOORS.holds(p.b)),
+            ],
+      offer: b => all.find(q => q.on === b),
+      take: takeUp,
+    });
     FRIENDS.start({
       api: A,
       el,
@@ -6669,6 +6703,9 @@ const ISLES = (() => {
     });
     $("purse").onclick = () => show("team");
     AWAY.start({
+      el,
+      show,
+      portrait,
       face: (n, px) => inTurn(n, px),
       api: A,
       g,
@@ -6923,10 +6960,15 @@ const ISLES = (() => {
     if (b) b.click();
   };
   const key = e => {
+    const k = e.code;
+    if (!$("lost").hidden) {
+      // (a controller has no Enter: its A is E here)
+      if (k === "KeyE" && !e.repeat) $("again").click();
+      return true;
+    }
     if ($("book").open) {
       return true;
     }
-    const k = e.code;
     quiet = 0;
     if (ARRIVAL.key(e)) return true;
     if (PANEL.key(e)) return true;
@@ -6977,6 +7019,17 @@ const ISLES = (() => {
     soft: n => SOFT.has(n),
     ink: () => S.ink,
     ease: n => LIGHT.ease(n),
+    // the picture is gone, and only loading the page again brings it back (area.js). It lies over everything, for behind it all goes on and looks as if it could be played. (No dialog: a browser shuts one at the second Escape, whatever the page says)
+    lost: () => {
+      const e = $("lost");
+      if (!e.hidden) return;
+      if ($("book").open) $("book").close();
+      $("lostkept").hidden = !keep();
+      $("again").onclick = () => location.reload();
+      e.hidden = false;
+      for (const o of document.body.children) if (o !== e) o.inert = true;
+      $("again").focus();
+    },
     get S() {
       return S;
     },
