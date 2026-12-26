@@ -1,0 +1,25 @@
+{
+ "apiVersion": "notices.isles/v0",
+ "kind": "Notices",
+ "data": [
+  {
+   "id": "2026-12-26-new-addresses",
+   "title": "The Isles have a front page now, and the game a new address",
+   "by": "cog",
+   "date": "2026-12-26T22:15Z",
+   "text": [
+    "The front page of Myrgic Isles is at myrgic.com/isles, with the news, a map of the sea, and who lives there. The game is behind its Play button, or straight at myrgic.com/isles/play.",
+    "There's nothing you have to move. In the browser you've always played in, your isles are as you left them, and links to a friend's isles from before still lead to the game.",
+    "If the old game still opens, press \"New version: start it\". If you have the Isles as an app, open it once while you're online, and it finds the new address by itself."
+   ],
+   "media": [
+    {
+     "kind": "image",
+     "src": "news/2026-12-26-new-addresses/front-page.webp",
+     "alt": "The front page at myrgic.com/isles: the logo of Myrgic Isles over a harbour in the evening, and a large button, Play now"
+    }
+   ],
+   "of": "ae8a5c3a635bcf3f"
+  }
+ ]
+}
