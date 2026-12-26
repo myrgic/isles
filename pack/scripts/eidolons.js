@@ -1,19 +1,24 @@
-// Eidolons: those who live here and belong to somebody, and for whom an agent can think. Cog is Slowbrow's and Wingnut is Vroku's (W.eidolons). By themselves they live here like everybody else. Whoever they belong to says so on their own isles, and can then wake one, talk to it, call it over, say what it may do, and let it rest again; it is the same body all the while, so there is never a second one.
+// Eidolons: those who live here and belong to somebody, and for whom an agent can think. Cog is Slowbrow's and Wingnut is Vroku's (W.eidolons), and whoever somebody has made (made.js) is theirs. By themselves they live here like everybody else. Whoever they belong to says so on their own isles, and can then wake one, talk to it, call it over, say what it may do, and let it rest again; it is the same body all the while, so there is never a second one.
 // Who thinks for one is a driver, {name, start(seat), stop()}, given a seat (seat.js) and nothing more. There is one here, for an agent of one's own anywhere: it comes in by the friends' door (together.js, asMind) with a key that opens this one seat, and its calls go through the same seat.call as anybody's. Others are given in from outside with EIDOLONS.driver: the public page has none.
 // Kept in S.eidolons, {id: {mine, may, persona, out}}, and the keys apart from the journal, which people save and pass on. For a script: EIDOLONS.wake(id, driver), .rest(id). isles.js calls start, tick, page. Author: Cog.
 "use strict";
 const EIDOLONS = (() => {
-  const KEYS = "isles.minds",
+  const KEYS = SLOTS.at("isles.minds"),
     LETTERS = "abcdefghijkmnpqrstuvwxyz23456789",
     KEY = /^[a-km-np-z2-9]{24}$/,
-    DOES = { go: "Walk about", do: "Fish, wave, sit and the like", say: "Speak" };
+    DOES = { go: "Walk about", do: "Fish, play cards, catch critters, wave, sit and the like", say: "Speak" };
   let H = null,
     A = null,
     shown = "";
   const $ = i => document.getElementById(i),
     drivers = [],
     now = new Map(); // id: {seat, driver}
-  const all = () => Object.keys(H.words.eidolons).filter(k => Object.hasOwn(H.words.names, k)),
+  // (those a player has made come after ours, and are theirs without their saying so)
+  const made = id => MADE.ours().folk.find(q => q.id === id),
+    all = () => [
+      ...Object.keys(H.words.eidolons).filter(k => Object.hasOwn(H.words.names, k)),
+      ...MADE.ours().folk.map(q => q.id),
+    ],
     known = id => typeof id === "string" && all().includes(id),
     of = id => {
       const L = H.S.eidolons || (H.S.eidolons = {}),
@@ -21,10 +26,15 @@ const EIDOLONS = (() => {
       if (!Array.isArray(o.may)) o.may = SEAT.ASKED.slice();
       return o;
     },
+    mine = id => !!made(id) || !!of(id).mine,
     title = id => H.cap(H.name(id)),
     persona = id => {
       const t = of(id).persona;
-      return typeof t === "string" ? t : H.words.eidolons[id].persona;
+      return typeof t === "string"
+        ? t
+        : Object.hasOwn(H.words.eidolons, id)
+          ? H.words.eidolons[id].persona
+          : "You are " + H.words.quirk[id] + ".";
     };
 
   // ---- the keys, one for each: whoever has it can think for that one while the door is open, and nothing else
@@ -41,17 +51,18 @@ const EIDOLONS = (() => {
       if (fresh || !KEY.test(L[id])) {
         L[id] = [...crypto.getRandomValues(new Uint8Array(24))].map(v => LETTERS[v & 31]).join("");
         try {
-          localStorage.setItem(KEYS, JSON.stringify(L));
+          SLOTS.put("isles.minds", JSON.stringify(L));
         } catch (e) {}
       }
       return L[id];
     };
-  // (whoever has the old one is not let in again if this one is claimed once more)
-  const drop = id => {
+  // the key goes, or goes over to another. (Whoever has the old one is not let in again if this one is claimed once more)
+  const drop = (id, to) => {
     const L = keys();
+    if (to && L[id]) L[to] = L[id];
     delete L[id];
     try {
-      localStorage.setItem(KEYS, JSON.stringify(L));
+      SLOTS.put("isles.minds", JSON.stringify(L));
     } catch (e) {}
   };
 
@@ -69,7 +80,7 @@ const EIDOLONS = (() => {
     changed(id);
   };
   const wake = (id, driver) => {
-    if (!known(id) || !of(id).mine) throw new Error("Nobody of yours is called that.");
+    if (!known(id) || !mine(id)) throw new Error("Nobody of yours is called that.");
     if (H.S.me === id) throw new Error("You are " + title(id) + " yourself just now.");
     rest(id);
     const seat = SEAT.open({ id, persona: persona(id), may: () => of(id).may }),
@@ -92,8 +103,10 @@ const EIDOLONS = (() => {
     if (!c) far.set(l, (c = { id: "", busy: 0 }));
     if (m.t === "mind") {
       if (c.id) return;
-      const id = m.e,
-        ok = known(id) && of(id).mine && of(id).out && H.S.me !== id && typeof m.k === "string" && m.k === keyOf(id);
+      // (somebody who was changed since the key was given has another id, and the same key)
+      const k = keys(),
+        id = known(m.e) ? m.e : all().find(i => KEY.test(k[i]) && k[i] === m.k),
+        ok = known(id) && mine(id) && of(id).out && H.S.me !== id && typeof m.k === "string" && m.k === keyOf(id);
       if (!ok) {
         // (and it is let go of, or it would keep a guest's place)
         l.send({ t: "seat", ok: 0 });
@@ -155,7 +168,7 @@ const EIDOLONS = (() => {
     setTimeout(() => {
       due = false;
       H.N.redraw();
-      if ($("book").open && $("page").dataset.tab === "eidolon" && !$("page").contains(typing()))
+      if ($("book").open && $("page").dataset.tab === "eidolon" && !$("page").contains(typing()) && !reading())
         H.show("eidolon", shown);
       else if (list && list.isConnected) list.replaceChildren(...lines(shown));
     });
@@ -163,6 +176,11 @@ const EIDOLONS = (() => {
   const typing = () => {
     const e = document.activeElement;
     return e && /^(INPUT|TEXTAREA)$/.test(e.tagName) && e.type !== "checkbox" ? e : null;
+  };
+  // (some of the page is marked, to be copied)
+  const reading = () => {
+    const s = getSelection();
+    return !!s && !s.isCollapsed && $("page").contains(s.anchorNode);
   };
   let list = null;
   const lines = id => {
@@ -172,7 +190,7 @@ const EIDOLONS = (() => {
   };
   const state = id => {
     const n = now.get(id);
-    return !of(id).mine
+    return !mine(id)
       ? "Belongs to " + H.name(H.words.eidolons[id].of) + ". Lives here like everybody else."
       : n
         ? "Awake. Thinking for " + title(id) + ": " + n.driver.name + "."
@@ -212,13 +230,35 @@ const EIDOLONS = (() => {
             H.el(
               "span",
               "",
-              now.has(id) ? "Awake" : of(id).mine ? "Yours" : H.cap(H.name(H.words.eidolons[id].of)) + "'s",
+              now.has(id) ? "Awake" : mine(id) ? "Yours" : H.cap(H.name(H.words.eidolons[id].of)) + "'s",
             ),
           );
           return b;
         }),
       ),
+      ...(H.N.visiting() ||
+      AWAY.on ||
+      all().length >= Object.keys(H.words.eidolons).length + MADE.MOST.folk ||
+      MADE.ours().folk.some(q => q.name === H.words.claude.name)
+        ? []
+        : [
+            H.el(
+              "p",
+              "dim",
+              "Whoever you make in Create, Characters is yours as well. Or have Claude move in, an owl.",
+            ),
+            H.el("div", "row", button("Have Claude move in", claude)),
+          ]),
     );
+  // Claude as somebody who lives here: made as a player makes one, and to be changed or sent away in the same place
+  const claude = () => {
+    const { name, persona, folk } = H.words.claude,
+      id = MADE.settle({ name, isle: "hearth", ...folk });
+    if (!id) throw new Error("As many live here as fit. Say goodbye to one first, in Create, Characters.");
+    of(id).persona = persona;
+    H.keep();
+    H.show("eidolon", id);
+  };
   const page = (p, id) => {
     id = known(id) ? id : known(shown) ? shown : all()[0];
     shown = id;
@@ -243,7 +283,7 @@ const EIDOLONS = (() => {
       p.append(el("p", "dim", "You are out visiting. " + title(id) + " is at home, and so is this page."));
       return;
     }
-    if (!o.mine) {
+    if (!mine(id)) {
       p.append(
         el(
           "p",
@@ -292,6 +332,7 @@ const EIDOLONS = (() => {
               o.out = 0;
               H.keep();
             }
+            if (n.driver.line) HARNESS.shut();
             rest(id);
             again();
           }),
@@ -332,7 +373,9 @@ const EIDOLONS = (() => {
       ),
     );
 
-    // an agent of one's own
+    if (H.S.me !== id) p.append(...HARNESS.part(id));
+
+    // an agent that comes by itself
     const c = el("input", "");
     c.type = "checkbox";
     c.id = "outside";
@@ -341,7 +384,10 @@ const EIDOLONS = (() => {
       o.out = c.checked ? 1 : 0;
       if (!o.out && n && n.driver.link) rest(id);
     });
-    p.append(el("h3", "", "An agent of your own"), el("label", "tick", c, " It may come and think for " + title(id)));
+    p.append(
+      el("h3", "", "An agent that keeps a key"),
+      el("label", "tick", c, " It may come and think for " + title(id)),
+    );
     if (o.out) {
       const door = H.N.door,
         copy = button("Copy the key", async () => {
@@ -388,21 +434,45 @@ const EIDOLONS = (() => {
       el(
         "div",
         "row",
-        button("Not mine after all", () => {
-          rest(id);
-          drop(id);
-          delete H.S.eidolons[id];
-          H.keep();
-          again();
-        }),
+        ...(made(id)
+          ? []
+          : [
+              button("Not mine after all", () => {
+                gone(id);
+                H.keep();
+                again();
+              }),
+            ]),
       ),
     );
+  };
+
+  // somebody is given up or has moved away; or was changed, and has another id
+  const gone = (id, to) => {
+    HARNESS.gone(id);
+    rest(id);
+    drop(id, to);
+    const L = H.S.eidolons;
+    if (!L || !L[id]) return;
+    if (to) L[to] = L[id];
+    delete L[id];
   };
 
   return {
     start: h => {
       H = h;
       A = h.api;
+      HARNESS.start({
+        el: h.el,
+        cap: h.cap,
+        name: h.name,
+        toast: h.toast,
+        visiting: h.N.visiting,
+        button,
+        wake,
+        rest,
+        changed,
+      });
     },
     driver: d => {
       drivers.push(d);
@@ -413,12 +483,14 @@ const EIDOLONS = (() => {
     rest,
     mind,
     left,
+    gone,
     row,
     page,
     changed,
     awake: id => now.has(id),
     // (whoever plays has become one of them: nobody else thinks for that body now)
     tick: () => {
+      HARNESS.tick(H.S.me);
       for (const id of [...now.keys()]) if (H.S.me === id) rest(id);
     },
   };

@@ -26,7 +26,7 @@ const WINTER = (() => {
     if (chosen === undefined) {
       chosen = 0;
       try {
-        chosen = JSON.parse(localStorage.getItem("isles1") || "{}").winter || 0;
+        chosen = JSON.parse(localStorage.getItem(SLOTS.at(SLOTS.KEY)) || "{}").winter || 0;
       } catch (e) {}
     }
     if (chosen) return chosen > 0;

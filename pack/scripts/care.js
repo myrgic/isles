@@ -14,6 +14,12 @@ const CARE = (() => {
       "brings it back. Then takes it away again.",
     ],
   };
+  // (what it likes best)
+  const BEST = [
+    "is so happy that it walks into a wall.",
+    "hums while it eats. You didn't know it could.",
+    "eats very slowly, so that there is more of it.",
+  ];
   let H = null,
     own = null,
     me = "";
@@ -28,10 +34,7 @@ const CARE = (() => {
       return PET.right(own, minute());
     },
     all = () => (H.S.bugs ? [...H.S.bugs.team, ...H.S.bugs.box] : []),
-    named = m =>
-      typeof m.id === "string" && /^[\w-]{1,24}$/.test(m.id)
-        ? m.id
-        : (m.id = Array.from({ length: 8 }, () => ((Math.random() * 16) | 0).toString(16)).join("")),
+    named = m => (typeof m.id === "string" && /^[\w-]{1,24}$/.test(m.id) ? m.id : (m.id = CRITTERS.newId())),
     one = L => L[Math.floor(Math.random() * L.length)],
     now = () => PET.now(mine(), minute()),
     trip = () => {
@@ -113,6 +116,22 @@ const CARE = (() => {
     of: m => (m.id ? PET.one(mine(), m.id, minute()) : Object.assign(PET.one(PET.none(), "x", minute()))),
     // what it does about it, in words
     does: (m, a) => (act(m, a) ? H.nm(m) + " " + one(SAYS[a]) : ""),
+    // something out of the pantry. What it does about it, in words
+    snack: (m, f) => {
+      if (!(MORE.mine().pantry[f] > 0) || !act(m, "feed")) return "";
+      MORE.add(f, -1);
+      const best = SNACKS.likes(m.k, f),
+        more = H.learnt(m, SNACKS.learn(m.k, f));
+      SNACKS.learns(m, f);
+      H.keep();
+      return (
+        H.nm(m) +
+        " " +
+        one(best ? BEST : SAYS.feed) +
+        (best ? " There is nothing it likes better." : "") +
+        (more ? " It learnt something, too." : "")
+      );
+    },
     trip,
     span,
     told,

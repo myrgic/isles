@@ -1,0 +1,17 @@
+// How fast people get about on foot, in units a second: the same for everybody, however long the legs. Without this each goes by its own stride (`speed` in area/area.js), and Rince was over three times as fast as Slowbrow. Animals, mobs and the dragon still go by theirs.
+//   SPEED.by          how much faster whoever plays is than that, on foot and on deck: 1 unless somebody has set it
+//   SPEED.set(1.5)    sets it, from SPEED.least to SPEED.most, and gives back what it is now; anything but a number changes nothing
+// It is for trying things out: it isn't kept, and it stands beside A.st.haste, which hats, the hoverboard and High Tide use. Friends only see where somebody is, so they need to know nothing of it. Author: Cog.
+const SPEED = {
+  walk: 18,
+  run: 44,
+  by: 1,
+  least: 0.25,
+  most: 3,
+  set(v) {
+    if (Number.isFinite(v)) this.by = Math.min(this.most, Math.max(this.least, v));
+    return this.by;
+  },
+  // whom it is for: people, those a player has made too
+  evens: b => !b.K.flies && Object.hasOwn(WORDS.names, b.name),
+};

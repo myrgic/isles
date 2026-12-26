@@ -3,7 +3,7 @@
 const BAG = (() => {
   const TABS = {
       team: "Team",
-      bugs: "Collection",
+      bugs: "Dex",
       items: "Items",
       kitchen: "Kitchen",
       garden: "Garden",
@@ -26,7 +26,10 @@ const BAG = (() => {
   let H = null,
     K = null, // BUGS.book
     back = null, // where a page of one of them leads back to: {tab, top}
-    turned = new Map();
+    turned = new Map(),
+    // the dex: which side of it is open, and which kinds are shown
+    side = "kinds",
+    show = { which: "all", at: "" };
   const el = (t, c, ...k) => {
       const e = document.createElement(t);
       if (c) e.className = c;
@@ -57,6 +60,8 @@ const BAG = (() => {
     };
 
   // ---- from one page to another
+  // what the page that was drawn last is of
+  let shown;
   // what: {m: one of mine} or {k: a kind}
   const open = (tab, what) => {
     const p = document.getElementById("page");
@@ -261,7 +266,7 @@ const BAG = (() => {
           },
           t,
         ),
-      word = el("p", "answer", said && said.m === m ? said.t : ""),
+      word = el("p", "answer", said && said.m === m && !said.ate ? said.t : ""),
       hearts = el("span", "hearts", "♥".repeat(p.hearts) + "♡".repeat(HEART - p.hearts)),
       go = el("div", "goes");
     word.role = "status";
@@ -315,6 +320,84 @@ const BAG = (() => {
       word,
       el("h3", "", "Send it out"),
       go,
+    );
+  };
+  // ---- out of the kitchen: to eat now, or to hold for a battle
+  const snacks = (m, again) => {
+    const L = SNACKS.got(),
+      known = DEX.of(m.k).likes,
+      ate = el("p", "answer", said && said.m === m && said.ate ? said.t : ""),
+      then = f => () => {
+        const t = f();
+        said = t ? { m, t, ate: 1 } : null;
+        H.keep();
+        stay(again);
+      };
+    ate.role = "status";
+    const top = el("h3", "", "Something from the kitchen");
+    top.tabIndex = -1;
+    return el(
+      "section",
+      "snacks",
+      top,
+      el(
+        "p",
+        "dim",
+        "It can eat it now, or hold it: then it eats it by itself, when it is down to half its health in a battle (a lotus: when it has been put to sleep). " +
+          (known
+            ? "It likes " + SNACKS.name(SNACKS.BEST[K.bugs[m.k].t]) + " best, and gets more out of it."
+            : "There is something it likes best."),
+      ),
+      ate,
+      m.holds
+        ? el(
+            "p",
+            "holds",
+            H.face(m.holds),
+            el("span", "", el("b", "", "It holds: " + SNACKS.name(m.holds)), el("small", "", SNACKS.does(m.holds))),
+            press(
+              "",
+              then(() => SNACKS.hold(m) && ""),
+              "Take it back",
+            ),
+          )
+        : "",
+      L.length
+        ? el(
+            "ul",
+            "",
+            L.map(([f, n]) => {
+              const eat = press(
+                  "",
+                  then(() => {
+                    const t = CARE.snack(m, f);
+                    if (t && mine().team[0] === m) BUGS.gladden();
+                    return t;
+                  }),
+                  "Feed",
+                ),
+                hold = press(
+                  "",
+                  then(() => SNACKS.hold(m, f) && ""),
+                  "Hold",
+                );
+              eat.setAttribute("aria-label", "Feed it " + SNACKS.name(f));
+              hold.setAttribute("aria-label", "Let it hold " + SNACKS.name(f));
+              return el(
+                "li",
+                "",
+                H.face(f),
+                el("span", "", el("b", "", MORE.FOODS[f]), " " + n, el("small", "", SNACKS.does(f))),
+                eat,
+                hold,
+              );
+            }),
+          )
+        : el(
+            "p",
+            "",
+            "There is nothing in your kitchen. Things to eat lie about on every island, and trees can be shaken.",
+          ),
     );
   };
   // ---- one of mine
@@ -427,6 +510,7 @@ const BAG = (() => {
       ),
       acts,
       away ? "" : care(m, again),
+      away ? "" : snacks(m, again),
       el(
         "div",
         "two",
@@ -444,32 +528,116 @@ const BAG = (() => {
         ),
       ),
       ...(line(m.k) || []),
+      ...story(m),
       since(m)
         ? el(
             "p",
             "dim",
             "With you since " +
               new Date(m.from.on).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) +
-              (m.from.at ? ", from " + H.isleName(m.from.at) : "") +
-              ".",
+              (typeof m.from.of === "string"
+                ? ", from " + m.from.of
+                : m.from.at
+                  ? ", from " + H.isleName(m.from.at)
+                  : "") +
+              "." +
+              (m.born && typeof m.born.at === "string" ? " First met on " + H.isleName(m.born.at) + "." : ""),
           )
         : "",
     );
   };
+  // ---- what happened, a line each
+  const when = t =>
+      new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+    lines = L =>
+      el(
+        "ul",
+        "log",
+        L.map(e => el("li", "", el("time", "", [when(e.t), DEX.place(e)].filter(Boolean).join(" · ")), DEX.words(e))),
+      ),
+    story = m => {
+      const L = DEX.log(m);
+      return L.length ? [el("h3", "", "Its story so far"), lines(L)] : [];
+    },
+    // the page is drawn again, or the next one like it: one stays where one was, on the same button (what it says may have changed, so by its place. Not in the kitchen, where the next one is another food, and to press once more would feed it away: there it is the same button, or the heading over them)
+    stay = f => {
+      const p = document.getElementById("page"),
+        all = () => [...p.querySelectorAll(".seg button, .sift select, .turn button, .snacks button")],
+        i = all().indexOf(document.activeElement),
+        was = i >= 0 && document.activeElement.textContent.startsWith("‹"),
+        top = p.scrollTop,
+        says = b => b.getAttribute("aria-label") || b.textContent,
+        food = i >= 0 && document.activeElement.closest(".snacks") && says(document.activeElement);
+      f();
+      p.scrollTop = top;
+      if (food) {
+        const to =
+          [...p.querySelectorAll(".snacks button")].find(b => says(b) === food) || p.querySelector(".snacks h3");
+        if (to) to.focus({ preventScroll: true });
+        return;
+      }
+      const turn = [...p.querySelectorAll(".turn button")],
+        to = turn.length
+          ? turn.find(b => b.textContent.startsWith("‹") === was) || turn[0]
+          : all()[Math.min(i, all().length - 1)];
+      if (i >= 0 && to) to.focus({ preventScroll: true });
+    },
+    // a few to choose from, side by side
+    choice = (label, L, is, f) => {
+      const e = el(
+        "div",
+        "seg",
+        L.map(([k, t]) => {
+          const b = press("", () => f(k), t);
+          b.setAttribute("aria-pressed", k === is);
+          return b;
+        }),
+      );
+      e.role = "group";
+      e.setAttribute("aria-label", label);
+      return e;
+    };
   // ---- a kind of them
   const kind = (p, k) => {
     const q = K.bugs[k],
       got = mine().got[k],
-      L = all().filter(m => m.k === k);
+      L = all().filter(m => m.k === k),
+      D = DEX.of(k),
+      day = t => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }),
+      // (from one that has been seen to the next)
+      N = Object.keys(K.bugs).filter(o => mine().seen[o]),
+      i = N.indexOf(k),
+      turn = [
+        [N[i - 1], "‹ "],
+        [N[i + 1], ""],
+      ].map(([o, a]) =>
+        i >= 0 && o ? press("", () => stay(() => open("bugs", { k: o })), a + K.bugs[o].name + (a ? "" : " ›")) : null,
+      ),
+      facts = [
+        D.on ? ["First seen", day(D.on) + (D.at ? ", " + H.isleName(D.at) : "")] : null,
+        D.first ? ["First yours", day(D.first) + (D.from ? ", " + H.isleName(D.from) : "")] : null,
+        D.since ? ["With you since", day(D.since)] : null,
+        D.met ? [D.late ? "Met since the dex began" : "Met", D.met === 1 ? "Once" : D.met + " times"] : null,
+        D.likes ? ["Likes best", MORE.FOODS[SNACKS.BEST[q.t]]] : null,
+        D.best ? ["Furthest along", "Level " + D.best] : null,
+      ].filter(Boolean);
     p.append(
       backTo(),
+      el("div", "acts turn", turn),
       head(
         k,
         el("h3", "named", q.name),
-        el("span", "", q.title),
+        el("span", "", number(k) + " · " + q.title),
         el("p", "quote", got ? q.say : "Seen, and not caught yet."),
         el("p", "", where(k) + "."),
       ),
+      facts.length
+        ? el(
+            "dl",
+            "facts",
+            facts.map(([a, b]) => el("div", "", el("dt", "", a), el("dd", "", b))),
+          )
+        : "",
       ...(L.length
         ? [
             el("h3", "", "Yours"),
@@ -501,6 +669,7 @@ const BAG = (() => {
     );
   };
 
+  const number = k => "No. " + String(DEX.no(k)).padStart(3, "0");
   // (out of a file it may be anything)
   const since = m => (m.from && Number.isFinite(m.from.on) && m.from.on) || 0;
   const tile = (m, tab) =>
@@ -517,6 +686,8 @@ const BAG = (() => {
   const PAGE = {
     team: p => {
       const S = mine();
+      // (one that is put by, till a swap is settled)
+      for (const t of TRADE.words()) p.append(el("p", "dim", t));
       if (!S.team.length) {
         p.append(
           el(
@@ -620,8 +791,54 @@ const BAG = (() => {
     bugs: p => {
       const S = mine(),
         N = Object.keys(K.bugs),
-        many = k => all().filter(m => m.k === k).length;
+        many = k => all().filter(m => m.k === k).length,
+        again = f => k => {
+          f(k);
+          stay(() => H.show("bugs"));
+        };
       p.append(
+        choice(
+          "Kinds, or what happened",
+          [
+            ["kinds", "Kinds"],
+            ["log", "Log"],
+          ],
+          side,
+          again(k => (side = k)),
+        ),
+      );
+      if (side === "log") {
+        const L = DEX.log();
+        p.append(
+          L.length
+            ? lines(L)
+            : el("p", "", "Nothing yet. Whatever happens to your critters from now on is written down here."),
+        );
+        return;
+      }
+      const here = [...new Set(N.flatMap(k => K.bugs[k].where))].map(w => [w, H.isleName(w)]),
+        // (a pack may have gone since, and its places with it)
+        at = here.some(([w]) => w === show.at) ? show.at : "",
+        pick = el(
+          "select",
+          "",
+          [["", "Anywhere"], ...here.sort((a, b) => a[1].localeCompare(b[1]))].map(([w, t]) => {
+            const o = el("option", "", t);
+            o.value = w;
+            return o;
+          }),
+        ),
+        L = N.filter(
+          k => (show.which === "all" || !!S.got[k] === (show.which === "got")) && (!at || K.bugs[k].where.includes(at)),
+        );
+      pick.value = at;
+      pick.setAttribute("aria-label", "Where");
+      pick.onchange = () => {
+        show.at = pick.value;
+        stay(() => H.show("bugs"));
+      };
+      p.append(
+        H.found(N.filter(k => S.seen[k]).length, N.length, "seen"),
         H.found(N.filter(k => S.got[k]).length, N.length, "caught"),
         H.found(N.filter(k => (S.gold || {})[k]).length, N.length, "in odd colours"),
         el(
@@ -632,18 +849,35 @@ const BAG = (() => {
         ),
         el(
           "div",
+          "sift",
+          choice(
+            "Which ones",
+            [
+              ["all", "All"],
+              ["got", "Caught"],
+              ["not", "Missing"],
+            ],
+            show.which,
+            again(k => (show.which = k)),
+          ),
+          pick,
+        ),
+        L.length ? "" : el("p", "", show.which === "got" ? "None of those yet." : "You have had all of them."),
+        el(
+          "div",
           "grid",
-          N.map(k => {
+          L.map(k => {
             const q = K.bugs[k],
               n = many(k),
               in1 = [
                 picture(K.skin({ k, s: (S.gold || {})[k] }), 96, !S.seen[k]),
+                el("small", "no", number(k)),
                 el("b", (S.gold || {})[k] ? "shiny" : "", S.seen[k] ? q.name : "Not seen yet"),
                 S.seen[k] ? K.nature(q.t) : null,
                 el(
                   "small",
                   "",
-                  S.got[k] ? (n > 1 ? "You have " + n : n ? "You have one" : "Grown up since") : where(k),
+                  S.got[k] ? (n > 1 ? "You have " + n : n ? "You have one" : "None with you now") : where(k),
                 ),
               ];
             return S.seen[k]
@@ -688,7 +922,13 @@ const BAG = (() => {
           "div",
           "grid",
           things.map(t => {
-            const b = press("it", () => H.take(t), H.pic(H.sight(t.id)), el("b", "", t.name));
+            const b = press(
+              "it",
+              () => H.take(t),
+              H.pic(H.sight(t.id)),
+              el("b", "", t.name),
+              el("small", "", LURES.says(t.id)),
+            );
             b.disabled = !!no;
             return b;
           }),
@@ -729,6 +969,7 @@ const BAG = (() => {
       d.addEventListener("close", () => (back = null));
     },
     page: (t, p, what) => {
+      shown = what;
       if (what && what.m && all().includes(what.m)) return one(p, what.m);
       if (what && what.k) return kind(p, what.k);
       back = null;
@@ -737,6 +978,16 @@ const BAG = (() => {
       else if (t === "hats") MORE.hats(p);
       else if (t === "league") LEAGUE.page(p);
       else PAGE[t](p);
+    },
+    // critters of mine have come or gone while a page was open: each of its buttons is for one of them, or for a place in the team, as it was. The page of one that has gone leads back to the list
+    changed: () => {
+      const p = document.getElementById("page"),
+        t = p.dataset.tab,
+        top = p.scrollTop;
+      if (!document.getElementById("book").open || !["team", "bugs"].includes(t)) return;
+      if (shown && shown.m && !all().includes(shown.m)) return back ? leave() : H.show(t);
+      H.show(t, shown);
+      p.scrollTop = top;
     },
     // is one of them open, and not a list?
     get deep() {

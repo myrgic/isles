@@ -326,7 +326,8 @@ const B3_ISLES = (() => {
     };
   };
   // where there is open water enough for one more: room for a boat between any two, and before every landing stage
-  const EDGE = 990,
+  // (as wide as the chart: chart.js)
+  const EDGE = 1800,
     room = (x, z, r, L) =>
       Math.hypot(x, z) + r * 1.4 <= EDGE &&
       L.every(
@@ -545,7 +546,9 @@ const B3_ISLES = (() => {
       const r = M.seed;
       // the sea, in squares, and none under dry land: a sheet that size laid close beneath the ground shows through it
       const sq = 32,
+        // (as far out as there are main islands; beyond, where it is mostly water, in larger pieces, and at last in four)
         far = 1088,
+        wide = far + 128 * 6,
         wat = H(0x3f9fc8),
         quad = (x0, z0, x1, z1) =>
           M.quad(
@@ -583,7 +586,7 @@ const B3_ISLES = (() => {
               return;
             }
           }
-          if ((n || i) && w > 5) {
+          if (((n || i) && w > 5) || (w > sq && L.some(i => Math.hypot(x + w / 2 - i.x, z + w / 2 - i.z) < i.r + w))) {
             const q = w / 2;
             cut(x, z, q);
             cut(x + q, z, q);
@@ -594,14 +597,16 @@ const B3_ISLES = (() => {
           quad(x, z, x + w, z + w);
         };
       for (let x = -far; x < far; x += sq) for (let z = -far; z < far; z += sq) cut(x, z, sq);
+      for (let x = -wide; x < wide; x += 128)
+        for (let z = -wide; z < wide; z += 128) if (x < -far || x >= far || z < -far || z >= far) cut(x, z, 128);
       for (let k = 0; k < 4; k++)
         for (let j = -3; j < 3; j++) {
-          const E = 2200,
+          const E = 3200,
             c = [
-              [-E, -E, E, -far],
-              [-E, far, E, E],
-              [-E, -far, -far, far],
-              [far, -far, E, far],
+              [-E, -E, E, -wide],
+              [-E, wide, E, E],
+              [-E, -wide, -wide, wide],
+              [wide, -wide, E, wide],
             ][k];
           if (j === -3) quad(...c);
         }
@@ -610,6 +615,31 @@ const B3_ISLES = (() => {
           land = H(i.land),
           path = mix(sand, H(0xc9a870), 0.5),
           f = (x, z) => on(i, x, z),
+          // its ground is drawn in rings and sectors (M.ground), flat between their corners: `drawn` is how high that is, for what lies close on it. f is as much as two units off on a steep slope
+          wide = i.r * 1.36,
+          rings = Math.round(i.r * 0.34),
+          sectors = Math.round(i.r * 0.82),
+          drawn = (x, z) => {
+            const w = TAU / sectors,
+              a = (Math.atan2(i.z - z, x - i.x) + TAU) % TAU,
+              s = Math.floor(a / w),
+              d = Math.hypot(x - i.x, z - i.z) / Math.sin(w),
+              // so far along the one edge of the sector, and so far along the other
+              p = d * Math.sin((s + 1) * w - a),
+              q = d * Math.sin(a - s * w),
+              j = Math.min(rings - 1, Math.floor(rings * ((p + q) / wide) ** (1 / 1.7))),
+              r0 = wide * (j / rings) ** 1.7,
+              r1 = wide * ((j + 1) / rings) ** 1.7,
+              y = (r, e) => f(i.x + Math.cos((s + e) * w) * r, i.z - Math.sin((s + e) * w) * r);
+            if (!r0 || p / r0 + q / r1 > 1) {
+              const v = q / r1,
+                u = (p - r0 * (1 - v)) / (r1 - r0);
+              return y(r0, 0) * (1 - u - v) + y(r1, 0) * u + y(r1, 1) * v;
+            }
+            const u = p / r0,
+              v = (q - r0 * (1 - u)) / (r1 - r0);
+            return y(r0, 0) * u + y(r1, 1) * v + y(r0, 1) * (1 - u - v);
+          },
           lead = typeof B3_MORE !== "undefined" ? B3_MORE.lines(i) : [],
           inland = (x, z) => sm(0.8, 0.72, out(i, x, z) + 0.03 * Math.sin(x * 0.5) * Math.cos(z * 0.6)),
           way = (x, z) => {
@@ -623,9 +653,9 @@ const B3_ISLES = (() => {
         else
           M.ground(
             0,
-            i.r * 1.36,
-            Math.round(i.r * 0.34),
-            Math.round(i.r * 0.82),
+            wide,
+            rings,
+            sectors,
             f,
             (x, z) => {
               const y = f(x, z),
@@ -931,17 +961,12 @@ const B3_ISLES = (() => {
                   P = (p, y) => [p[0], p[1] - y, p[2]],
                   w = [(k / 5) * 1.5, (k / 5) * 1.5, ((k + 1) / 5) * 1.5, ((k + 1) / 5) * 1.5],
                   col = k === 3 || (j === 3 && k % 2) ? e : c;
-                M.quad(P(A, y0), P(B, y0), P(B, y1), P(A, y1), col, 8, w, n);
-                M.quad(
-                  P(A, y1),
-                  P(B, y1),
-                  P(B, y0),
-                  P(A, y0),
-                  mul(col, 0.8),
-                  8,
-                  [w[2], w[2], w[0], w[0]],
-                  b3.mul(n, -1),
-                );
+                M.sides([P(A, y0), P(B, y0), P(B, y1), P(A, y1)], col, mul(col, 0.8), {
+                  kind: 8,
+                  num: w,
+                  n,
+                  m: b3.mul(n, -1),
+                });
               }
             });
           }
@@ -1018,8 +1043,8 @@ const B3_ISLES = (() => {
                 const A = rib(-13 + k * 3.1, q, 6),
                   B = rib(-13 + (k + 1) * 3.1, q, 6),
                   c = mul(old, 0.86 + ((k * 3 + j * 5) % 5) * 0.07);
-                M.quad(A[j], B[j], B[j + 1], A[j + 1], c, 0);
-                M.quad(A[j + 1], B[j + 1], B[j], A[j], mul(c, 0.7), 0);
+                const P = [A[j], B[j], B[j + 1], A[j + 1]];
+                M.sides(q > 0 ? P.reverse() : P, c, mul(c, 0.7));
               }
           beam(W(-4, 2, 3), W(-9, 5, 25), 0.8, 0.5, mul(old, 0.8));
           {
@@ -1185,15 +1210,13 @@ const B3_ISLES = (() => {
                   sag = a => h - 0.5 * Math.sin(((a + L / 2) / L) * Math.PI),
                   c = k === 2 || k === 3 ? H(0xfff0d8) : cloth;
                 const P = [g(a0, q * w, 0.1), g(a1, q * w, 0.1), g(a1, 0, sag(a1)), g(a0, 0, sag(a0))];
-                M.quad(P[0], P[1], P[2], P[3], c, 0);
-                M.quad(P[3], P[2], P[1], P[0], mul(c, 0.55), 0);
+                M.sides(q > 0 ? P.reverse() : P, c, mul(c, 0.55));
               }
-            M.tri(g(-L / 2, w, 0.1), g(-L / 2, -w, 0.1), g(-L / 2, 0, h), dark);
-            M.tri(g(-L / 2, 0, h), g(-L / 2, -w, 0.1), g(-L / 2, w, 0.1), mul(dark, 0.5));
+            M.sides([g(-L / 2, w, 0.1), g(-L / 2, -w, 0.1), g(-L / 2, 0, h)], dark, mul(dark, 0.5));
             // (the front: two flaps tied back, a lamp left on inside)
             for (const q of [1, -1]) {
-              M.tri(g(L / 2, q * w, 0.1), g(L / 2 + 0.6, q * 2.6, 0.1), g(L / 2, 0, h), dark);
-              M.tri(g(L / 2, 0, h), g(L / 2 + 0.6, q * 2.6, 0.1), g(L / 2, q * w, 0.1), mul(dark, 0.7));
+              const P = [g(L / 2, q * w, 0.1), g(L / 2 + 0.6, q * 2.6, 0.1), g(L / 2, 0, h)];
+              M.sides(q > 0 ? P.reverse() : P, dark, mul(dark, 0.7));
             }
             beam(g(-L / 2 - 0.8, 0, h + 0.1), g(L / 2 + 1.4, 0, h + 0.1), 0.22, 0.22, H(0x7a5638));
             const l = g(0.5, 0, 0);
@@ -1268,22 +1291,25 @@ const B3_ISLES = (() => {
           ])
             M.rock(x + u, z + v, s, s * 1.6, H(0xa8a49c), { y: f(x + u, z + v) });
         } else if (i.id === "ember") {
-          M.ground(0, i.r * 0.145, 5, 26, () => 31.4, H(0xff7a22), { kind: 4, x: i.x, z: i.z });
+          // (the floor of the crater is level at 31.4, and what lies at just that height shows through in rays. No more than 0.4 above it, or nobody could walk there: at1 in area/area.js)
+          M.ground(0, i.r * 0.145, 5, 26, () => 31.75, H(0xff7a22), { kind: 4, x: i.x, z: i.z });
           // it runs over the rim and down to the stones, and lies there in pools
-          for (const [a0, long, wide, bend] of LAVA) {
+          for (const [a0, long, half, bend] of LAVA) {
             const at = (u, v) => {
               const d = i.r * (0.15 + (long - 0.15) * u),
                 a = a0 + bend * Math.sin(u * 5 + a0 * 3) * u,
-                w = (wide * (1.15 - u * 0.45) + 0.35 * Math.sin(u * 19 + a0)) * v,
+                w = (half * (1.15 - u * 0.45) + 0.35 * Math.sin(u * 19 + a0)) * v,
                 x = i.x + Math.cos(a) * d - Math.sin(a) * w,
                 z = i.z + Math.sin(a) * d + Math.cos(a) * w;
-              return [x, f(x, z) + 0.16 + 0.22 * (1 - v * v), z];
+              return [x, drawn(x, z) + 0.16 + 0.22 * (1 - v * v), z];
             };
-            const n = 26;
+            const n = 78;
             for (let k = 0; k < n; k++)
               for (const [v0, v1] of [
-                [1, 0],
-                [0, -1],
+                [1, 0.5],
+                [0.5, 0],
+                [0, -0.5],
+                [-0.5, -1],
               ])
                 M.quad(
                   at(k / n, v0),
@@ -1296,7 +1322,7 @@ const B3_ISLES = (() => {
                   [0, 1, 0],
                 );
             const [x, , z] = at(1, 0);
-            M.ground(0, wide * 1.7, 3, 14, (x, z) => f(x, z) + 0.18, H(0xff7a22), { kind: 4, x, z });
+            M.ground(0, half * 1.7, 4, 18, (x, z) => drawn(x, z) + 0.3, H(0xff7a22), { kind: 4, x, z });
           }
           strew(26, 0.55, 0.86, (x, z, y) => M.rock(x, z, 1.4 + r() * 2.6, 1.8 + r() * 3, H(0x54464a), { y }), 9);
           strew(
@@ -1508,14 +1534,14 @@ const B3_ISLES = (() => {
               { flat: true },
             );
             M.ball(x, y + 36, z, 0.8, 0.8, 0.8, brass, { kind: 5 });
-            const e = (h1, w, g, k) => {
-              const r1 = 8 - (h1 / 24) * 2.4;
+            const e = (h1, w, g, k, out = 0) => {
+              const r1 = 8 - (h1 / 24) * 2.4 + out;
               M.box(x + i.dx * r1, y + h1 - g / 2, z + i.dz * r1, w, g, 0.8, k, k === lampC ? 1 : 0, 0, face);
             };
             e(4, 4.6, 8, H(0x7a4a34));
-            e(4, 3.8, 7.2, H(0x3c8884));
+            e(4, 3.8, 7.2, H(0x3c8884), 0.1);
             e(15, 3.4, 3.8, H(0x7a4a34));
-            e(15.1, 2.5, 3, lampC);
+            e(15.1, 2.5, 3, lampC, 0.1);
             const [px, pz] = [x - i.dz * 7.4, z + i.dx * 7.4];
             M.lathe(
               px,

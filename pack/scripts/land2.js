@@ -932,7 +932,7 @@ const B3_MORE = (() => {
       };
       PADS.forEach(([u, v, R], k) => {
         const [x, z] = at(u, v);
-        pad(x, z, R, SEA + 1.1, mix(H(0x4c9c48), H(0x7cc054), (k % 4) / 3), k * 1.3);
+        pad(x, z, R, SEA + 1.1 + (k % 5) * 0.03, mix(H(0x4c9c48), H(0x7cc054), (k % 4) / 3), k * 1.3);
         if (k % 3 === 1)
           bloom(
             x + Math.cos(k * 1.3 + 3) * R * 0.75,
@@ -1065,13 +1065,16 @@ const B3_MORE = (() => {
         M.stands.push([x - 4 * K, z, 4.4 * K], [x + 4 * K, z, 4.4 * K], [x, z - 3 * K, 4.4 * K]);
       }
       // boards over the wet, from the way up to the pools
+      // (each stretch a hair above the last: where two meet, their boards lie over one another)
+      let ways = 0;
       const planks = (a, b) => {
+        const up = 0.05 + (ways++ % 4) * 0.03;
         const l = Math.hypot(b[0] - a[0], b[1] - a[1]),
           n = Math.round(l / 1.7),
           yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
         for (let k = 0; k <= n; k++) {
           const [x, z] = at(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n);
-          M.box(x, Math.max(f(x, z), SEA + 1.4) + 0.05, z, 5.2, 0.4, 1.5, mul(wood, 0.86 + r() * 0.26), 0, 0, yaw);
+          M.box(x, Math.max(f(x, z), SEA + 1.4) + up, z, 5.2, 0.4, 1.5, mul(wood, 0.86 + r() * 0.26), 0, 0, yaw);
         }
       };
       for (const w of PLAN.marsh.ways) for (let k = 1; k < w.length; k++) planks(w[k - 1], w[k]);
@@ -1097,25 +1100,16 @@ const B3_MORE = (() => {
               Z = z + Math.sin(a) * d,
               t = [-Math.sin(a) * 0.32, 0, Math.cos(a) * 0.32],
               e = [Math.cos(a), 0.2, Math.sin(a)];
-            M.quad(
-              [X + t[0], h1, Z + t[2]],
-              [X - t[0], h1, Z - t[2]],
-              [X - t[0] * 2, h0, Z - t[2] * 2],
-              [X + t[0] * 2, h0, Z + t[2] * 2],
+            M.sides(
+              [
+                [X + t[0], h1, Z + t[2]],
+                [X - t[0], h1, Z - t[2]],
+                [X - t[0] * 2, h0, Z - t[2] * 2],
+                [X + t[0] * 2, h0, Z + t[2] * 2],
+              ],
               mix(c, H(0xd0e088), r() * 0.5),
-              2,
-              [1, 1, 0.2, 0.2],
-              e,
-            );
-            M.quad(
-              [X - t[0], h1, Z - t[2]],
-              [X + t[0], h1, Z + t[2]],
-              [X + t[0] * 2, h0, Z + t[2] * 2],
-              [X - t[0] * 2, h0, Z - t[2] * 2],
               mul(c, 0.8),
-              2,
-              [1, 1, 0.2, 0.2],
-              e,
+              { kind: 2, num: [1, 1, 0.2, 0.2], n: e },
             );
           }
           trunk(x, z, 1.2);

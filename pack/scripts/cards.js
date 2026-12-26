@@ -102,6 +102,7 @@ const CARDS = (() => {
       return true;
     }
     ready(force) {
+      if (this.phase !== "bets") return;
       const B = this.seats.filter(s => s.bet);
       if (B.length && (force || B.length === this.seats.length)) this.deal();
     }
@@ -120,7 +121,7 @@ const CARDS = (() => {
       this.phase = "play";
       this.turn = -1;
       this.word = "deal";
-      for (const s of this.seats) if (!s.bet) s.state = "out";
+      for (const s of this.seats) if (!s.bet) ((s.state = "out"), (s.missed = (s.missed || 0) + 1));
       for (let k = 0; k < 2; k++) {
         for (const s of this.seats) if (s.bet) s.hand.push(this.P.pop());
         this.dealer.push(this.P.pop());
@@ -206,7 +207,7 @@ const CARDS = (() => {
         else this.settle();
         return true;
       }
-      const more = this.seats.filter(s => !s.npc).length > 1; // (one alone with the friends who live here has all the time there is)
+      const more = this.seats.filter(s => !s.npc && !s.mind).length > 1; // (one alone with the friends who live here, whoever thinks for them, has all the time there is)
       if (this.phase === "bets" && more && this.t > 15 && this.seats.some(s => s.bet)) {
         this.ready(true);
         return true;
@@ -353,22 +354,25 @@ const CARDS = (() => {
     const e = document.getElementById("cardsay"),
       n = s && s.hand.length ? count(s.hand).n : 0;
     if (e)
-      e.textContent = [
-        v.dealer.length ? "The dealer shows " + v.dealer.map(said).join(", ") + "." : "",
-        n ? "You have " + s.hand.map(said).join(", ") + ": " + n + "." : "",
-        v.turn === me() ? "Your turn." : "",
-        v.phase === "done" && s && s.bet
-          ? s.net > 0
-            ? "You won " + s.net + "."
-            : s.net < 0
-              ? "You lost " + -s.net + "."
-              : "Evens."
-          : "",
-      ]
-        .filter(Boolean)
-        .join(" ");
+      e.textContent = !s
+        ? ""
+        : [
+            v.dealer.length ? "The dealer shows " + v.dealer.map(said).join(", ") + "." : "",
+            n ? "You have " + s.hand.map(said).join(", ") + ": " + n + "." : "",
+            v.turn === me() ? "Your turn." : "",
+            v.phase === "done" && s && s.bet
+              ? s.net > 0
+                ? "You won " + s.net + "."
+                : s.net < 0
+                  ? "You lost " + -s.net + "."
+                  : "Evens."
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
   };
   const share = () => {
+    pay();
     const v = T.view(dealer ? dealer.name : "duke");
     show(v);
     if (N.role === "host") N.send({ t: "table", T: v });
@@ -378,9 +382,10 @@ const CARDS = (() => {
     if (a === "sit") {
       // (a friend who lives here makes room for one who has come over)
       const s = T.seat(i);
-      if (s && s.npc) T.up(i);
+      if (s && s.mind && !s.gone && chair() !== undefined) s.id = chair();
+      else if (s && (s.npc || s.mind)) T.up(i);
       else if (!s && T.seats.filter(q => !q.gone).length >= 4) {
-        const q = T.seats.find(q => q.npc && !q.gone);
+        const q = T.seats.find(q => q.npc && !q.gone) || T.seats.find(q => q.mind && !q.gone);
         if (q) T.up(q.id);
       }
       T.sit(i, name);
@@ -427,8 +432,17 @@ const CARDS = (() => {
       dealer = null;
       return;
     }
+    // (a friend who comes over may be given the number an agent's chair has)
+    for (const s of T.seats)
+      if (s.mind && !s.gone && N.on() && H.over(s.id)) {
+        const i = chair();
+        if (i === undefined) T.up(s.id);
+        else s.id = i;
+        share();
+      }
     if (!people()) {
-      // (nobody left to play with: the others get up as well)
+      // (nobody left to play with: the others get up as well, once a hand an agent walked away from is over)
+      finish();
       T = null;
       dealer = null;
       return;
@@ -436,11 +450,11 @@ const CARDS = (() => {
     // what has happened is seen to happen before anything more does
     if (!CARDTABLE.busy) {
       const was = T.phase + T.round;
-      if (T.tick(dt) || plays() || company()) share();
+      if (T.tick(dt) || plays() || slow() || company()) share();
       if (was !== T.phase + T.round) T.t = 0;
     }
     const was = dealer && dealer.name;
-    if (!dealer || !H.here(dealer)) dealer = H.fetch();
+    if (!dealer || dealer.held || !H.here(dealer)) dealer = H.fetch();
     if (dealer) {
       H.call(dealer);
       if (was !== dealer.name) share();
@@ -463,13 +477,15 @@ const CARDS = (() => {
     if (!people()) return;
     const here = T.seats.filter(s => !s.gone);
     if (here.length >= CHAIRS || (T.phase !== "bets" && T.phase !== "done")) return;
-    const id = [3, 2, 1, 0].find(i => i !== me() && !T.seat(i) && !(N.on() && H.over(i))),
+    const id = chair(),
       who = H.company().find(n => !(dealer && dealer.name === n) && !here.some(s => s.as === n));
     if (id === undefined || !who) return;
     T.sit(id, H.cap(H.name(who)));
     Object.assign(T.seat(id), { npc: 1, as: who });
     return true;
   };
+  // a chair nobody has, nor any friend who is over could want
+  const chair = () => [3, 2, 1, 0].find(i => i !== me() && !T.seat(i) && !(N.on() && H.over(i)));
   const plays = () => {
     const s = T.at;
     if (T.phase === "bets" && T.t > 0.3 && T.seats.some(q => !q.npc && q.bet)) {
@@ -485,6 +501,132 @@ const CARDS = (() => {
     const stop = q.soft ? 18 : up >= 4 && up <= 6 && w.stop < 18 ? 13 : w.stop;
     if (w.double && s.hand.length === 2 && (q.n === 11 || q.n === 10) && up < 10) return T.double(s.id);
     return q.n < stop ? T.hit(s.id) : T.stand(s.id);
+  };
+  // ---- those who live here and for whom an agent thinks (seat.js): each has a chair like anybody else, plays as the agent says, and has a purse of its own, kept with what else is known of them (S.eidolons)
+  const LATE = { bets: 15, play: 30, rounds: 2 }, // (how long the others wait for one, and how many rounds it may miss in a row before it gives up its chair)
+    chairOf = id => (T && T.seats.find(s => s.mind === id && !s.gone)) || null,
+    kept = id => {
+      const o = v => (v && typeof v === "object" && !Array.isArray(v) ? v : {}),
+        L = (S().eidolons = o(S().eidolons));
+      return (L[id] = o(L[id]));
+    },
+    purseOf = id => {
+      const n = kept(id).shells;
+      return Number.isFinite(n) && n >= 0 ? Math.floor(n) : START;
+    },
+    // what a round came to, once
+    pay = () => {
+      if (T.phase !== "done") return;
+      for (const s of T.seats) {
+        if (!s.mind || !s.bet || s.paid === T.round) continue;
+        s.paid = T.round;
+        const n = purseOf(s.mind) + s.net;
+        s.lent = n < STAKES[0];
+        kept(s.mind).shells = s.lent ? n + LOAN : n;
+        H.keep();
+      }
+    },
+    slow = () => {
+      const away = T.seats.find(q => q.mind && !q.gone && !q.bet && q.missed >= LATE.rounds);
+      if (away) {
+        T.up(away.id);
+        return true;
+      }
+      const s = T.at;
+      if (s && s.mind && T.t > LATE.play) return T.stand(s.id);
+      // (whoever hasn't staked by then sits this one out)
+      if (T.phase !== "bets" || T.t < LATE.bets || !T.seats.some(q => q.bet)) return;
+      if (T.seats.some(q => !q.bet && !q.mind)) return;
+      T.ready(true);
+      return true;
+    },
+    // what is staked is staked: a hand somebody left on the table is played to its end at once
+    finish = () => {
+      if (!T.seats.some(s => s.mind && s.bet && s.paid !== T.round) || T.phase === "bets") return;
+      while (T.at) T.stand(T.at.id);
+      while (T.phase === "dealer") T.tick(1);
+      pay();
+    };
+  const minds = {
+    sits: id => !!chairOf(id),
+    // which chair it got, or null
+    sit: id => {
+      if (N.visiting()) return null;
+      if (!T) T = new Table();
+      const had = chairOf(id);
+      if (had) return had.id;
+      // (it may have sat there by itself until now, or somebody else who does makes room)
+      const q =
+        T.seats.find(s => s.npc && s.as === id && !s.gone) ||
+        (T.seats.filter(s => !s.gone).length >= 4 || chair() === undefined
+          ? T.seats.find(s => s.npc && !s.gone)
+          : null);
+      if (q) T.up(q.id);
+      const i = q ? q.id : chair();
+      if (i === undefined || i === null || T.seats.filter(s => !s.gone).length >= 4) return null;
+      T.sit(i, H.cap(H.name(id)));
+      Object.assign(T.seat(i), { mind: id, as: id });
+      share();
+      return i;
+    },
+    up: id => {
+      const s = chairOf(id);
+      if (!s) return;
+      T.up(s.id);
+      share();
+    },
+    // what it can do just now. Nothing while whoever plays here is still being shown what has happened
+    can: id => {
+      const s = chairOf(id),
+        n = s ? purseOf(id) : 0;
+      if (!s || CARDTABLE.busy) return [];
+      if (T.phase === "done" || (T.phase === "bets" && !s.bet)) return STAKES.filter(k => k <= n).map(k => "bet " + k);
+      if (T.at !== s) return [];
+      return ["hit", "stand", ...(s.hand.length === 2 && s.bet * 2 <= n ? ["double"] : [])];
+    },
+    act: (id, what, n) => {
+      const s = chairOf(id);
+      if (!s || !minds.can(id).includes(what === "bet" ? "bet " + n : what)) return false;
+      if (what === "bet") {
+        s.missed = 0;
+        T.bet(s.id, n);
+      } else if (what === "hit") T.hit(s.id);
+      else if (what === "stand") T.stand(s.id);
+      else T.double(s.id);
+      share();
+      return true;
+    },
+    // how things stand, in words, and no more than anybody at the table can see
+    tell: id => {
+      const s = chairOf(id);
+      if (!s) return "You don't sit at the card table.";
+      const v = T.view("duke"),
+        hand = L =>
+          L.map(said).join(", ") + " (" + count(L.filter(c => c !== "?")).n + (L.includes("?") ? " showing" : "") + ")",
+        came = q => (q.net > 0 ? "won " + q.net : q.net < 0 ? "lost " + -q.net : "came out even"),
+        // (a name is what somebody calls themselves)
+        line = q =>
+          (q.id === s.id ? "You" : JSON.stringify(q.name)) +
+          ": " +
+          (q.bet
+            ? q.bet + " staked" + (q.hand.length ? ", " + hand(q.hand) : "") + (q.state ? ", " + q.state : "")
+            : v.phase === "bets" || v.phase === "done"
+              ? "nothing staked"
+              : "sits this one out") +
+          (v.phase === "done" && q.bet ? ", " + came(q) : "") +
+          ".",
+        can = minds.can(id);
+      return [
+        v.dealer.length ? "The dealer: " + hand(v.dealer) + "." : "No cards are dealt yet.",
+        ...v.seats.map(line),
+        "You have " +
+          purseOf(id) +
+          " shells" +
+          (s.lent && v.phase === "done" ? ", " + LOAN + " of them lent to you, for you had none left" : "") +
+          ".",
+        can.length ? "You can now: " + can.join(", ") + ", or get up." : "It is not your turn.",
+      ].join("\n");
+    },
   };
   const start = h => {
     H = h;
@@ -516,6 +658,7 @@ const CARDS = (() => {
     // so many more in the purse
     earn: n => (S().shells = shells() + n),
     purse: shells,
+    minds,
     Table,
     count,
     natural,

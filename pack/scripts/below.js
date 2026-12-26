@@ -554,10 +554,10 @@ const BELOW = (() => {
         box(x, at + e - 0.6, z, w, 0.6, d, c, 0, a);
         box(
           x - Math.sin(a) * -0 + Math.sin(a) * (-d / 2 + 0.3),
-          at,
+          at + 0.04,
           z + Math.cos(a) * (-d / 2 + 0.3),
-          w,
-          e,
+          w - 0.08,
+          e - 0.08,
           0.7,
           mul(c, 0.8),
           0,

@@ -5,9 +5,12 @@
 const SEAT = (() => {
   const FREE = ["look", "wait", "stop"],
     ASKED = ["go", "do", "say"],
+    ALSO = { cards: "do", critters: "do" }, // (who may do things may do these as well)
+    PLAYS = ["look", "sit", "bet", "hit", "stand", "double", "up"],
     MOODS = ["wave", "cheer", "dance", "laugh", "flex", "sit", "think", "sleep"],
     LONGEST = 120,
     EARS = 75,
+    REACH = 26, // (how near the card table one has to be to sit down at it)
     WAYS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"],
     far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
     q = s => JSON.stringify(String(s)),
@@ -48,6 +51,21 @@ const SEAT = (() => {
     tool("say", "Say something aloud, over your head. " + LONGEST + " letters at most.", { text: str("what to say") }, [
       "text",
     ]),
+    tool(
+      "cards",
+      'Blackjack for shells at the round table on Hearth Isle (go to "card table" first). Sit down, bet 2, 4 or 10, then hit, stand or double when it is your turn; look says how things stand, up gets you up. Twenty-one or the nearest below it wins, the dealer stands on 17, and the first two cards at twenty-one pay three for two. It answers when there is something for you to decide, or how the round came out.',
+      {
+        what: { type: "string", enum: PLAYS, description: "one of them" },
+        shells: { type: "number", enum: [2, 4, 10], description: "how many to bet" },
+      },
+      ["what"],
+    ),
+    tool(
+      "critters",
+      'Critters of your own. look says which you have, which wild ones are about, how a battle stands, and what you can do just now, one line each: catch one that is near (go there first), battle somebody at the round table or whoever plays here, a move, a swap. Do one of those with the words before the brackets, such as "catch 3" or "move nudge". It answers when there is something for you to decide, or how it went.',
+      { what: str("look, or one of the things it says you can do") },
+      ["what"],
+    ),
     tool("stop", "Stand still, and stop whatever you are doing."),
   ];
   let H = null,
@@ -79,6 +97,7 @@ const SEAT = (() => {
     b.path = b.then = b.fishing = b.job = null;
     b.seat = undefined;
     b.hurry = false;
+    CARDS.minds.up(b.name);
     if (b.act) H.rest(b);
   };
   const release = b => {
@@ -92,7 +111,7 @@ const SEAT = (() => {
   const players = () =>
       [
         { name: H.N.myName, b: A.st.me, own: true },
-        ...[...H.N.people.values()].filter(p => p.b).map(p => ({ name: p.who, b: p.b })),
+        ...[...H.N.people.values()].filter(p => p.b && H.N.here(p)).map(p => ({ name: p.who, b: p.b })),
       ].map(p => Object.assign(p, { player: true })),
     others = b =>
       [...A.st.herd, ...H.g.crew]
@@ -122,6 +141,7 @@ const SEAT = (() => {
     places = b => ({
       home: { x: H.homeOf(b).x + 12, z: H.homeOf(b).z + 12, isle: H.homeOf(b), near: 14 },
       fire: { x: 9, z: 9, isle: H.isles.L[0] },
+      "card table": { x: H.table.x + 13, z: H.table.z + 7, isle: H.isles.L[0] },
       dock: end(b.isle),
     });
   // where that is: {name, near, at()}; at() is null when there is nobody there any more
@@ -171,7 +191,10 @@ const SEAT = (() => {
       log = [],
       ears = new Set();
     const name = H.cap(H.name(id)),
-      allowed = () => (typeof may === "function" ? may() : may).filter(k => ASKED.includes(k)).concat(FREE),
+      allowed = () => {
+        const L = (typeof may === "function" ? may() : may).filter(k => ASKED.includes(k));
+        return [...L, ...Object.keys(ALSO).filter(k => L.includes(ALSO[k])), ...FREE];
+      },
       note = (L, t) => {
         L.push(t);
         if (L.length > 40) L.shift();
@@ -297,6 +320,7 @@ const SEAT = (() => {
           (WEATHER.wet > 0.4 ? " and wet" : "") +
           ".",
       );
+      if (CARDS.minds.sits(id)) o.push("You sit at the card table.", CARDS.minds.tell(id));
       if (X.trip) o.push((X.trip.follow ? "You are following " : "You are on the way to ") + q(X.trip.name) + ".");
       for (const p of players())
         o.push(H.cap(whose(p)) + ", as " + q(H.cap(H.name(p.b.name))) + ": " + away(b, p.b) + ", " + doing(p.b) + ".");
@@ -412,6 +436,71 @@ const SEAT = (() => {
         write("spoke", t);
         return { ok: true, text: "Said." };
       },
+      cards: async ({ what, shells }) => {
+        const M = CARDS.minds,
+          b = X.b,
+          no = text => ({ ok: false, text });
+        if (what === "up") {
+          if (!M.sits(id)) return no("You don't sit at the card table.");
+          still(b);
+          write("did", "Gets up from the card table");
+          return { ok: true, text: "You get up." };
+        }
+        if (what === "sit" && !M.sits(id)) {
+          if (aboard(b) || far(b, H.table) > REACH) return no('Too far away. Go to "card table" first.');
+          over(false, "You sat down for cards instead.");
+          still(b);
+          const i = M.sit(id);
+          if (i === null) return no("There is no chair free at the table.");
+          X.busy = true;
+          // (beside its chair: whoever sits at the table sees it on one)
+          const a = [2.1, -1.12, 1.12, 2.8][i];
+          H.send(b, [H.table.x + Math.sin(a) * 13, H.table.z + Math.cos(a) * 13], () => {
+            b.look = Math.atan2(H.table.x - b.x, H.table.z - b.z);
+            H.pose(b, "sit");
+            b.t = 3.5;
+          });
+          write("did", "Sits down for cards");
+          return { ok: true, text: "You sit down.\n\n" + M.tell(id) };
+        }
+        if (!M.sits(id)) return no("Sit down first.");
+        // until there is something to decide, or until it has taken too long
+        const turn = async s => {
+          const till = performance.now() + s * 1000;
+          while (performance.now() < till && X.b && !X.shut && M.sits(id) && !M.can(id).length)
+            await new Promise(ok => setTimeout(ok, 150));
+          return M.sits(id);
+        };
+        if (what === "sit" || what === "look") return { ok: true, text: M.tell(id) };
+        if (what === "bet" && !shells) return no("Bet how many shells? 2, 4 or 10.");
+        let done = false;
+        // (something else may happen at the table between its turn and its move)
+        for (const till = performance.now() + 20000; !done && performance.now() < till;) {
+          if (!(await turn((till - performance.now()) / 1000))) return no("You don't sit at the card table any more.");
+          if (!allowed().includes("cards")) return no("You are not allowed to play cards just now.");
+          done = M.act(id, what, shells);
+          if (M.can(id).length) break;
+        }
+        if (!done) return no("That can't be done now.\n\n" + M.tell(id));
+        write(
+          "did",
+          what === "bet" ? "Bets " + shells : { hit: "Takes a card", stand: "Stands", double: "Doubles" }[what],
+        );
+        if (!(await turn(30))) return no("You don't sit at the card table any more.");
+        return { ok: true, text: M.tell(id) };
+      },
+      critters: async ({ what }) => {
+        const b = X.b,
+          w = H.clean(what, 40);
+        if (aboard(b)) return { ok: false, text: "Not in a boat." };
+        if (w !== "look") {
+          over(false, "You stopped for a critter instead.");
+          still(b);
+        }
+        const r = await MINDING.act(id, b, w);
+        if (r.ok && w !== "look") write("did", "With critters: " + w);
+        return r;
+      },
       stop: () => {
         over(false, "Stopped.");
         if (!aboard(X.b)) still(X.b);
@@ -431,7 +520,14 @@ const SEAT = (() => {
         t = TOOLS.find(t => t.name === n);
       if (!t) return no("There is no such tool.");
       if (X.shut) return no(gone());
-      if (!allowed().includes(n)) return no("You are not allowed to " + n + " just now.");
+      if (!allowed().includes(n))
+        return no(
+          "You are not allowed to " +
+            ({ cards: "play cards", critters: "do anything with critters" }[n] || n) +
+            " just now.",
+        );
+      if (["go", "do", "cards"].includes(n) && MINDING.busy(id))
+        return no("You are in the middle of a battle. Play on, or leave it, with critters.");
       if (!args || typeof args !== "object" || Array.isArray(args)) return no("The arguments have to be an object.");
       const { properties: P, required } = t.inputSchema;
       for (const k of required) if (args[k] === undefined) return no(n + " needs " + k + ".");
@@ -465,6 +561,7 @@ const SEAT = (() => {
       },
       close: () => {
         if (X.shut) return;
+        MINDING.gone(id, X.b);
         X.shut = true;
         over(false, "This seat has been taken from you.");
         wake("the seat is shut");
@@ -514,6 +611,8 @@ const SEAT = (() => {
           // (another body, or none: whatever was under way is over)
           if (X.b) X.b.held = false;
           over(false, "Something else began on the way.");
+          CARDS.minds.up(id);
+          MINDING.gone(id, X.b);
           X.b = b;
           if (b) take(b);
         }
@@ -525,12 +624,20 @@ const SEAT = (() => {
           over(false, "You are not allowed to go any more.");
           if (!aboard(b)) still(b);
         }
+        if (X.fights && !L.includes("critters")) MINDING.gone(id, b);
+        X.fights = L.includes("critters");
         if (X.busy && !L.includes("do")) {
           X.busy = false;
           if (!aboard(b)) still(b);
         }
+        if (CARDS.minds.sits(id) && (aboard(b) || far(b, H.table) > REACH + 6)) CARDS.minds.up(id);
         if (aboard(b)) over(false, "You are in the boat now.");
         else walking();
+      },
+      hint: text => {
+        note(X.spoken, H.cap(whose(players()[0])) + " " + text);
+        event({ kind: "ask", from: H.N.myName, own: true, text });
+        wake("you are asked something");
       },
       greeted: p => {
         note(X.happened, H.cap(whose(p)) + " came up to you and said hello.");
@@ -556,6 +663,12 @@ const SEAT = (() => {
     // whoever the body belongs to calls it over, whatever it was about
     fetch: id => seats.has(id) && seats.get(id).come(),
     any: () => seats.size > 0,
+    // is it awake, in its body, and may it do things?
+    sits: id => seats.has(id) && !!seats.get(id).X.b && seats.get(id).seat.tools.some(t => t.name === "critters"),
+    // the bodies of all who are
+    bodies: () => [...seats.keys()].filter(id => SEAT.sits(id)).map(id => seats.get(id).X.b),
+    // whoever plays wants something of it
+    hint: (id, text) => seats.has(id) && seats.get(id).hint(text),
     // a moment of a body somebody thinks for: it goes on with what it was told, and has no ideas of its own
     live: (b, dt) => {
       if (H.walk(b, dt)) return;
@@ -564,6 +677,7 @@ const SEAT = (() => {
     },
     tick: dt => {
       clock += dt;
+      MINDING.tick();
       for (const s of [...seats.values()]) s.tick();
     },
     // m, a player's body, says hello to b: true if somebody thinks for b, who then answers for themselves

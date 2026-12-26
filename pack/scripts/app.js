@@ -44,6 +44,7 @@ const APP = (() => {
         if ($("page").dataset.tab !== "first" && $("book").dispatchEvent(new Event("cancel", { cancelable: true })))
           $("book").close();
       } else if (["attable", "atfire", "shooting"].some(k => c.contains(k))) $("getup").click();
+      else if (c.contains("arriving")) $("skip").click();
       else if (!c.contains("bugs")) {
         left = Date.now() + 2500;
         H.toast("Back once more to leave.");

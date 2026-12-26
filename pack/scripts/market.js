@@ -333,7 +333,8 @@ const MARKET = (() => {
         q.n = 2 + Math.floor(r(20 + i) * 2);
       } else if (q.kind === "fish")
         q.id = one(
-          H.words.fish.filter(f => f.w >= 7 && f.id !== "f_bottle" && !f.wet),
+          // (none out of a pack: it may be off tomorrow)
+          H.words.fish.filter(f => !f.id.includes(":") && f.w >= 7 && f.id !== "f_bottle" && !f.wet),
           10 + i,
         ).id;
       else if (q.kind === "dish")
@@ -346,6 +347,7 @@ const MARKET = (() => {
           Object.keys(BUGDATA.bugs).filter(
             k =>
               BUGDATA.bugs[k].often >= 1.8 &&
+              !BUGDATA.bugs[k].pack && // (which may be gone by tomorrow)
               BUGDATA.wild[BUGDATA.bugs[k].where[0]] &&
               BUGDATA.wild[BUGDATA.bugs[k].where[0]][0] < 15,
           ),

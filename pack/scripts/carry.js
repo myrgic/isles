@@ -71,7 +71,7 @@ const CARRY = (() => {
     if (!s) return;
     if (!s.ok) {
       SOUND.sad();
-      H.toast("No room just here.");
+      H.toast(FLEET.whose(s.x, s.z) ? FLEET.whose(s.x, s.z) + " says what stands here." : "No room just here.");
       return;
     }
     down.push({ ...now, u: 0, from: now.at.slice(), to: [s.x, A.high(s.x, s.z), s.z], yaw2: now.yaw });

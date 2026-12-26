@@ -299,12 +299,14 @@ const CITY = (() => {
             w = 2 + rnd2(i, j, 50 + k) * 4,
             e = [ZONES.plaza.c, zn.c, ZONES.row.c][k + (rnd2(i, j, 60) > 0.5 ? 1 : 0)];
           if (!open(px, pz)) continue;
+          // (no two that touch are as high as one another)
+          const wet = 0.012 + 0.006 * ((i & 1) + 2 * (j & 1) + 4 * k);
           M.lathe(
             px,
             pz,
             [
-              [w, 0.04],
-              [w, 0.05],
+              [w, wet - 0.01],
+              [w, wet],
             ],
             9,
             mix(HX(0x1c1638), mul(e, 0.3), 0.6),
@@ -401,8 +403,8 @@ const CITY = (() => {
                 g.forEach((row, v) =>
                   [...row].forEach((ch, h) => {
                     if (ch !== "1") return;
-                    const p = P(u0 + 0.42, y + 11.6 - L * 4 - v * 1.05, 0.45 + h * 0.62),
-                      p2 = P(u0 - 0.42, y + 11.6 - L * 4 - v * 1.05, 0.45 + h * 0.62);
+                    const p = P(u0 + 0.44, y + 11.6 - L * 4 - v * 1.05, 0.45 + h * 0.62),
+                      p2 = P(u0 - 0.44, y + 11.6 - L * 4 - v * 1.05, 0.45 + h * 0.62);
                     box(p[0], p[1], p[2], 0.14, 0.8, 0.5, c, 1, a);
                     box(p2[0], p2[1], p2[2], 0.14, 0.8, 0.5, c, 1, a);
                   }),
@@ -595,7 +597,7 @@ const CITY = (() => {
           for (let j = 0, n = 1 + ((r() * 4) | 0); j < n; j++)
             box(
               px + (r() - 0.5) * 2,
-              j * 2.6,
+              j * 2.6 - (i % 6) * 0.04, // (no two tops in one place)
               pz + (r() - 0.5) * 2,
               7,
               2.6,
@@ -728,7 +730,7 @@ const CITY = (() => {
   };
   const tick = (dt, moved) => {
     T += dt;
-    if (BUGS.on) return;
+    if (BUGS.on) return RAID.rest(dt);
     if (show) {
       show.t += dt;
       if (show.t > show.of || (moved && show.how === "again" && show.t > 0.8)) {
@@ -746,7 +748,7 @@ const CITY = (() => {
     if (st.pitch < 0.52) st.pitch += (0.52 - st.pitch) * Math.min(1, dt * 3);
     if (st.pitch > 1.1) st.pitch += (1.1 - st.pitch) * Math.min(1, dt * 3);
     // (when one of the big ones is awake it is looked at from further off, and from behind me, unless I look about myself)
-    const f = MMO.state.mobs.find(q => q.boss && q.on === "me" && !q.down);
+    const f = MMO.state.mobs.find(MMO.wakes);
     const far = f ? (f.D.raid ? 2.05 : 1.75) : 0;
     if (st.zoom < far) st.zoom += (far - st.zoom) * Math.min(1, dt * 1.5);
     if (f && T - looked > 2.5) {
@@ -832,6 +834,7 @@ const CITY = (() => {
     if (MMO.rides) put(MMO.board(), { up: 0.7 + Math.sin(T * 5) * 0.3 });
     for (const b of A.st.herd) put(b);
     for (const b of BUGS.beings()) put(b);
+    for (const p of RAID.mates()) put(p.b, MMO.mate1(p));
     MMO.scene(out, put, seen, way);
     s.mons = [];
     s.sprites = L;

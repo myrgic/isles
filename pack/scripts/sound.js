@@ -45,7 +45,8 @@ const SOUND = (() => {
     f.connect(to);
     return f;
   };
-  let deep = false; // (his head is under water)
+  let calm = false, // (a film with a sound of its own is on: reel.js)
+    deep = false; // (his head is under water)
   const build = c => {
     const n = { rough: noise(c, 4, 1), soft: noise(c, 6.4, 0.08) };
     const press = c.createDynamicsCompressor();
@@ -54,7 +55,7 @@ const SOUND = (() => {
     press.connect(c.destination);
     // (all of it goes through this: with one's head under water only what is low gets by)
     n.wet = filter(c, "lowpass", deep ? 620 : 20000, 0.5, press);
-    n.all = gain(c, 0.95 * level, n.wet);
+    n.all = gain(c, calm ? 0 : 0.95 * level, n.wet);
     n.near = gain(c, 1, n.all);
     // a little room for the notes to ring in
     n.music = gain(c, 0.5 * tune, n.all);
@@ -65,6 +66,7 @@ const SOUND = (() => {
     d.connect(dull);
     d.connect(n.music);
     n.echo = d;
+    SCORE.build(c, n.music);
     const run = (buf, type, hz, q) => {
       const s = c.createBufferSource(),
         g = gain(c, 0, n.near),
@@ -487,6 +489,8 @@ const SOUND = (() => {
       I = H.isles,
       g = H.g,
       o = g.aboard ? H.ship() : null;
+    // (what is composed, at sea and on coming home; the few plucked notes are for whenever there is none of it)
+    const played = SCORE.tick(dt);
     if (AWAY.on) return AWAY.id === "above" ? above(dt) : AWAY.id === "city" ? city(dt) : below(dt, g);
     // how near the water: 1 at its edge, less inland, and out at sea more of the swell than of the wash
     let shore = 1e9;
@@ -559,7 +563,7 @@ const SOUND = (() => {
       const w = puff(260, 0.8, 0.42, 0.2, "bandpass");
       if (w) w.frequency.exponentialRampToValueAtTime(130, C.currentTime + 0.4);
     }
-    music(dt);
+    if (!played) music(dt);
   };
   const wake = () => {
     if (C) {
@@ -579,6 +583,7 @@ const SOUND = (() => {
   const start = h => {
     H = h;
     A = h.api;
+    SCORE.start(h);
     if (start.done) return;
     start.done = true;
     for (const k of ["pointerdown", "keydown", "touchend"]) addEventListener(k, wake, { passive: true });
@@ -589,10 +594,16 @@ const SOUND = (() => {
   const set = (l, t) => {
     level = l;
     tune = t;
+    SCORE.set(l > 0 ? t : 0);
     if (!C) return;
-    N.all.gain.setTargetAtTime(0.95 * level, C.currentTime, 0.1);
+    N.all.gain.setTargetAtTime(calm ? 0 : 0.95 * level, C.currentTime, 0.1);
     N.music.gain.setTargetAtTime(0.5 * tune, C.currentTime, 0.1);
     if (level > 0) C.resume();
+  };
+  // nothing of the game is heard as long as this holds
+  const hush = v => {
+    calm = v;
+    if (N) N.all.gain.setTargetAtTime(v ? 0 : 0.95 * level, C.currentTime, v ? 0.05 : 0.3);
   };
   const safe =
     f =>
@@ -638,6 +649,7 @@ const SOUND = (() => {
     door: safe(door),
     boom: safe(boom),
     under,
+    hush,
     step: safe(step),
     // for a script: play into any context, and see what comes out
     into: c => {

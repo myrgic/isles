@@ -65,8 +65,6 @@ const MORE = (() => {
     const S = H.S.more || (H.S.more = {});
     for (const k of ["pantry", "wear", "been"]) if (!S[k] || typeof S[k] !== "object") S[k] = {};
     for (const k of ["shaken", "got", "hats"]) if (!Array.isArray(S[k])) S[k] = [];
-    // (a hat on somebody who has moved away is back in the bag)
-    for (const k in S.wear) if (!Object.hasOwn(H.words.names, k)) delete S.wear[k];
     if (S.day !== today()) {
       S.day = today();
       S.shaken = [];
@@ -593,7 +591,8 @@ const MORE = (() => {
               el("b", "", "Not yet"),
               el("span", "", (h.buy || h.green) + " shells"),
             );
-          const who = Object.keys(S.wear).find(k => S.wear[k] === h.id),
+          // (a hat on somebody who has moved away is back in the bag. If they came with a pack, they have it on again when they are back)
+          const who = Object.keys(S.wear).find(k => S.wear[k] === h.id && Object.hasOwn(H.words.names, k)),
             b = el(
               "button",
               "it",

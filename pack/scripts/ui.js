@@ -151,6 +151,10 @@ const UI = (() => {
   };
   // ---- a little drawing for a thing that can be done, found by the word for it: the first that fits
   const DRAWN = [
+      [
+        /^meet /i,
+        "M8 11a3.500 3.500 0 1 0-.1 0M2 20c0-4 2.500-6 6-6 1.500 0 2.800.4 3.800 1.100M17 12a3 3 0 1 0-.1 0M12 21c0-3.500 2-5.500 5-5.500s5 2 5 5.500",
+      ],
       [/^buy/i, "M4 7h16l-2 9H7L5 3H2M9 20.500h.1M17 20.500h.1"],
       [/^sell/i, "M3 12c4-6 10-6 14 0-4 6-10 6-14 0zM17 12l4-4v8zM7.500 11h.1"],
       [/^cook/i, "M4 10h16v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM2 10h20M9 3v3M13 2v4M17 3v3"],

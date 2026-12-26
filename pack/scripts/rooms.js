@@ -5,7 +5,7 @@
 "use strict";
 const ROOMS = (() => {
   const LINE = typeof STAGE_LINE === "string" ? STAGE_LINE : "",
-    FAR = 1050,
+    FAR = 1900,
     DWELL = 0.8,
     MOST = 40,
     KEY = "isles.joined",

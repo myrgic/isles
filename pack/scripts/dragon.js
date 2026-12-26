@@ -16,7 +16,8 @@ const WYRM = (() => {
     rec = null,
     held = false,
     sinks = false,
-    slow = 0;
+    slow = 0,
+    led = false; // (somebody else flies her: arrival.js)
   const TAU = Math.PI * 2,
     SIZE = 36,
     tame = () => !!H.S.firsts.dragon,
@@ -276,6 +277,7 @@ const WYRM = (() => {
   // true while I am on her
   const drive = (dx, dz, run, dt) => {
     if (!up) return false;
+    if (led) return true;
     const on = Math.hypot(dx, dz) > 0.12,
       K = A.keys,
       lift = (K.has("Space") ? 1 : 0) - (K.has("KeyC") ? 1 : 0) + rise;
@@ -307,11 +309,52 @@ const WYRM = (() => {
     seatMe();
     return true;
   };
+  // with me on her back, and somewhere just then: q has x, y, z, yaw, v and how she lies in the air
+  const bear = q => {
+    if (!led) {
+      H.stow();
+      H.settle(A.st.me);
+      up = led = true;
+      down = false;
+      called = null;
+      b.isle = null;
+      b.act = "";
+      b.live = {};
+    }
+    Object.assign(b, q, { want: q.yaw, fly: true, air: 1, amp: 0 });
+    seatMe();
+  };
+  // I am down, at [x, z, yaw], and she goes home by herself. Not a word is said
+  const leave = ([x, z, yaw]) => {
+    if (!led) return;
+    const m = A.st.me;
+    up = led = false;
+    m.deck = m.astride = null;
+    Object.assign(m, { x, z, yaw, want: yaw, live: {} });
+    m.y = A.high(x, z, 20);
+    A.settleIn(m);
+    b.live = {};
+    if (d2(b, m) > 210) {
+      b.isle = H.isles.L.find(i => i.id === "ember");
+      return home();
+    }
+    b.vy = 15;
+    slow = 0;
+    called = { ...lair, mum: 1 };
+  };
   const tick = dt => {
     burn(dt);
     T += dt;
     if (up) return;
     rec = null;
+    if (called && called.mum) {
+      if (to(called, dt) || d2(b, A.st.me) > 280) {
+        called = null;
+        b.isle = H.isles.L.find(i => i.id === "ember");
+        home();
+      }
+      return;
+    }
     if (called) {
       if (to(called, dt)) {
         called = null;
@@ -368,9 +411,9 @@ const WYRM = (() => {
         ? [r2(b.x), r2(b.y), r2(b.z), r2(b.yaw), r2(b.tip), r2(b.roll), r2(b.air), r2(b.glide), up ? 1 : 0]
         : 0;
   const LIM = [
-    [-1050, 1050],
+    [-1900, 1900],
     [-30, 130],
-    [-1050, 1050],
+    [-1900, 1900],
     [-1e4, 1e4],
     [-1.5, 1.5],
     [-1.5, 1.5],
@@ -450,6 +493,8 @@ const WYRM = (() => {
     follow,
     theirs,
     room,
+    bear,
+    leave,
     home: () => {
       if (up) {
         seatMe();

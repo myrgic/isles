@@ -1,13 +1,14 @@
 // What players make: characters and islands, put together in the game and there at once, with nothing to build. A made thing is data and never code: a few names out of our own lists, numbers within a range, colours and short text. So it can be kept with the rest, sent to a friend and taken from one. Author: Cog.
 //   a character  {id: "c_…", name, body, head: whose they are, tall, pal: {"b3": "#rrggbb"} (b: a colour of the body's model, h: of the head's), quirk, isle: where they live, says: [lines], model: a shape of its own (shape.js), if it has one}
-//   an island    {id: "i_…", name, x, z, r, p: how its shore runs, dock, look: one of LOOKS, hill: one of HILLS, sand, land: "#rrggbb", grow: {one of GROWS: 0 to 2}, map: its ground cell by cell, if somebody has shaped it (map.js)}
+//   an island    {id: "i_…", name, n: its number on the chart (chart.js), if it has one, x, z: where it lies, which follows from the number, r, p: how its shore runs, dock, look: one of LOOKS, hill: one of HILLS, sand, land: "#rrggbb", grow: {one of GROWS: 0 to 2}, map: its ground cell by cell, if somebody has shaped it (map.js)}
 // A character's model is worked out here from two of ours: the body of one, and the head of another set on its neck, unless it has a model of its own; it keeps a body and a head even so, for those whose game is older and can't make the model. land.js raises the islands.
 const MADE = (() => {
   let A = null,
     H = null,
     W = null,
     I = null,
-    base = 0; // (how many islands are ours)
+    base = 0, // (how many islands are ours)
+    lent = { isles: [], folk: new Set() }; // (what has come with packs: packs.js. It is there like mine, but not mine to change, and not in the save)
   const MOST = { isles: 6, folk: 8, strange: 24, says: 6, tries: 48 },
     folk = new Map(), // mine: they live here
     strange = new Map(), // a friend's, while they are over or I am
@@ -155,8 +156,8 @@ const MADE = (() => {
   };
   const cleanIsle = q => {
     if (!q || typeof q !== "object" || !/^i_[a-z0-9]{4,12}$/.test(q.id) || !has(LOOKS, q.look)) return null;
-    const x = num(q.x, -I.edge, I.edge, null),
-      z = num(q.z, -I.edge, I.edge, null),
+    const n = CHART.good(q.n) ? q.n : 0,
+      { x, z } = n ? CHART.at(n) : { x: num(q.x, -I.edge, I.edge, null), z: num(q.z, -I.edge, I.edge, null) },
       K = LOOKS[q.look],
       grow = {};
     if (x === null || z === null) return null;
@@ -165,6 +166,7 @@ const MADE = (() => {
     return {
       id: q.id,
       name: text(q.name, 20) || "An island",
+      ...(n ? { n } : null),
       x: Math.round(x),
       z: Math.round(z),
       r: num(q.r, 30, 60, 46),
@@ -460,8 +462,21 @@ const MADE = (() => {
     strange.set(c.id, c);
     return c;
   };
+  // one of ours in other colours, or a shape of somebody's own, under another name: for what comes with a pack. colours: the one that is most seen first. False if there is no such thing
+  const guise = (id, { like, colours = [], model, tall }) => {
+    if (Object.hasOwn(HD_MONS, id)) return true;
+    if (!model && !monModel(like)) return false;
+    const q = { body: like, head: like, model, tall, pal: {} };
+    paintsOf(shapeOf(q)).forEach((c, i) => {
+      if (colours[i]) q.pal[c.key] = colours[i];
+    });
+    know(Object.assign(q, { id }));
+    return true;
+  };
   // somebody without their model, which goes to a friend by itself. An older game takes this as it is and shows the stand-in
   const light = c => (c && c.model ? Object.assign({}, c, { model: undefined, m: 1 }) : c);
+  // somebody out of a pack that isn't to be handed on goes to friends as their stand-in
+  const bare = c => (c && c.model && PACKS.shut(c.id) ? cleanFolk(Object.assign({}, c, { model: null, pal: {} })) : c);
   const who = id => folk.get(id) || strange.get(id) || null;
   // the islands there are now: ours, and these
   const raised = q => I.raise(q, LOOKS[q.look]);
@@ -473,7 +488,42 @@ const MADE = (() => {
   };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const now = () => I.L.slice(base).map(i => i.made);
-  const kept = () => H.S.made || (H.S.made = { isles: [], folk: [] });
+  const kept = () => H.S.made || (H.S.made = { isles: [], folk: [] }),
+    mine = () => [...kept().isles, ...lent.isles, ...FLEET.out()];
+  // where all of mine lie: one that is in the way of another drifts off, whoever comes last
+  const lie = () => {
+    const L = [];
+    for (const i of mine()) {
+      const others = [...I.L.slice(0, base), ...L.map(raised)];
+      if (!I.room(i.x, i.z, i.r, others)) {
+        const n = i.n && CHART.open(i.r, others, FLEET.taken())[0],
+          at = n && CHART.at(n),
+          to = at ? [at.x, at.z] : I.free(i.r, i.x, i.z, others)[0];
+        if (!to) continue;
+        // (what stands where a pack would have its island is on one of ours, and stays there)
+        const own = kept().isles.includes(i);
+        for (const p of (own && H.S.put) || [])
+          if (Math.hypot(p[1] - i.x, p[2] - i.z) < i.r) {
+            p[1] += to[0] - i.x;
+            p[2] += to[1] - i.z;
+          }
+        // (and I, if that is where I was: off the landing stage, for that may lie on another side now)
+        const m = own && H.S.at,
+          d = m ? Math.hypot(m[0] - i.x, m[1] - i.z) : 1e9;
+        if (d < i.r + 30) {
+          const k = Math.min(1, (i.r * 0.7) / d);
+          H.S.at = [to[0] + (m[0] - i.x) * k, to[1] + (m[1] - i.z) * k];
+        }
+        [i.x, i.z] = to;
+        // (its number is somebody else's place: another, if it had one and there is one)
+        delete i.n;
+        if (n) i.n = n;
+        i.dock = I.berth(i, others);
+      }
+      L.push(i);
+    }
+    return L;
+  };
   // at the start: what the save has. An island that lies in the way of a new one of ours drifts to the nearest open water
   const load = h => {
     H = h;
@@ -483,49 +533,81 @@ const MADE = (() => {
     base = I.L.length;
     const q = H.S.made || {};
     H.S.made = { isles: list(q.isles, cleanIsle, MOST.isles), folk: list(q.folk, cleanFolk, MOST.folk) };
-    H.S.made.folk.forEach(live);
-    const L = [];
-    for (const i of kept().isles) {
-      const others = [...I.L, ...L.map(raised)];
-      if (!I.room(i.x, i.z, i.r, others)) {
-        const to = I.free(i.r, i.x, i.z, others)[0];
-        if (!to) continue;
-        for (const p of H.S.put || [])
-          if (Math.hypot(p[1] - i.x, p[2] - i.z) < i.r) {
-            p[1] += to[0] - i.x;
-            p[2] += to[1] - i.z;
-          }
-        // (and I, if that is where I was: off the landing stage, for that may lie on another side now)
-        const m = H.S.at,
-          d = m ? Math.hypot(m[0] - i.x, m[1] - i.z) : 1e9;
-        if (d < i.r + 30) {
-          const k = Math.min(1, (i.r * 0.7) / d);
-          H.S.at = [to[0] + (m[0] - i.x) * k, to[1] + (m[1] - i.z) * k];
-        }
-        [i.x, i.z] = to;
-        i.dock = I.berth(i, others);
-      }
-      L.push(i);
-    }
-    sea(L);
+    // (packs come before the save is looked through, so that who lives with one of theirs is known)
+    const more = PACKS.load(h);
+    [...H.S.made.folk, ...more.folk].forEach(live);
+    lent.isles = more.isles;
+    FLEET.load(h);
+    lent.folk = new Set(more.folk.map(q => q.id));
+    sea(lie());
   };
   // the host's, while I am over; and mine again
+  // (m.home: the island of theirs that is home, where whoever comes over lands)
   const visit = m => {
-      const away = [];
-      (Array.isArray(m.folk) ? m.folk.slice(0, MOST.folk) : []).forEach(meet);
-      for (const i of list(m.isles, cleanIsle, MOST.isles))
-        if (I.room(i.x, i.z, i.r, [...I.L.slice(0, base), ...away.map(raised)])) away.push(i);
-      if (same(now(), away)) return;
-      sea(away);
-      H.again();
-    },
-    home = () => {
-      strange.clear();
-      tries = 0;
-      if (same(now(), kept().isles)) return;
-      sea(kept().isles);
-      H.again();
+    theirs(m);
+    H.landAt(typeof m.home === "string" && I.L.some(i => i.made && i.id === m.home) ? m.home : "");
+  };
+  const theirs = m => {
+    const away = [];
+    (Array.isArray(m.folk) ? m.folk.slice(0, MOST.folk + PACKS.MOST.characters) : []).forEach(meet);
+    for (const i of list(m.isles, cleanIsle, MOST.isles + PACKS.MOST.islands + FLEET.MOST.laid))
+      if (I.room(i.x, i.z, i.r, [...I.L.slice(0, base), ...away.map(raised)])) away.push(i);
+    if (same(now(), away)) return;
+    sea(away);
+    H.again();
+  };
+  // here: I was at home all the time. It is my own sea that lies here, and an island a friend has brought waits for its moment (fleet.js)
+  const home = here => {
+    strange.clear();
+    tries = 0;
+    if (here || same(now(), mine())) return;
+    sea(lie());
+    H.again();
+  };
+  // a friend's island came, went or changed
+  const again = () => {
+    sea(lie());
+    H.again();
+  };
+  // is there room for that island where the other lies now? And the first number that would do for it, at home: also while I am over at a friend's
+  const athome = q => [...I.L.slice(0, base), ...mine().map(raised)].filter(i => i.id !== q.id),
+    room = (q, old) => I.room(old.x, old.z, q.r, athome(q)),
+    // (best: the one it would like)
+    numberFor = (q, best) => {
+      const L = CHART.open(q.r, athome(q), FLEET.taken());
+      return L.includes(best) ? best : L[0] || 0;
     };
+  // the numbers of a fleet: mine and those of friends go where they say, with what stands on them, and whoever is in the way goes on to one that is free. The save alone: it is for a visitor, whose sea is laid out on coming home
+  const renumber = want => {
+    const own = kept().isles,
+      all = [...own, ...FLEET.isles()],
+      on = p => own.find(i => Math.hypot(p[0] - i.x, p[1] - i.z) < i.r + 24),
+      used = new Set(want.values()),
+      // (whose each thing is, before anything moves)
+      put = H.S.put.map(p => [p, on([p[1], p[2]])]).filter(q => q[1]),
+      me = H.S.at && on(H.S.at),
+      was = new Map(all.map(i => [i, [i.x, i.z]])),
+      to = (i, n) => {
+        used.add(n);
+        Object.assign(i, CHART.at(n), { n });
+      },
+      late = [];
+    for (const i of all) {
+      if (want.has(i.id)) to(i, want.get(i.id));
+      else if (i.n && used.has(i.n)) late.push(i);
+      else if (i.n) used.add(i.n);
+    }
+    for (const i of late) {
+      const n = CHART.open(i.r, I.L.slice(0, base), used)[0];
+      if (n) to(i, n);
+    }
+    const by = i => [i.x - was.get(i)[0], i.z - was.get(i)[1]];
+    for (const [p, i] of put) {
+      p[1] += by(i)[0];
+      p[2] += by(i)[1];
+    }
+    if (me) H.S.at = [H.S.at[0] + by(me)[0], H.S.at[1] + by(me)[1]];
+  };
 
   // ---- the pages
   let at = null, // what is being made: {kind, q, was}
@@ -690,7 +772,7 @@ const MADE = (() => {
     if (off(p)) return;
     if (at && at.kind === "load") return loadForm(p);
     if (at && at.kind === "folk") return folkForm(p);
-    const L = [...folk.values()];
+    const L = [...folk.values()].filter(q => !lent.folk.has(q.id));
     p.append(
       el(
         "p",
@@ -974,7 +1056,8 @@ const MADE = (() => {
       return;
     }
     if (at && at.kind === "isle") return isleForm(p);
-    const L = kept().isles;
+    const L = kept().isles,
+      home = H.homeIsle();
     p.append(
       el(
         "p",
@@ -989,23 +1072,36 @@ const MADE = (() => {
             at = { kind: "isle", q: structuredClone(q), was: q.id };
             H.show("lands");
           }),
+          act("Neighbours", () => H.show("neighbour", q.id)),
+          ...(home.id === q.id
+            ? [el("span", "dim", "Home")]
+            : [act("Make it home", () => (H.settleAt(q.id), H.show("lands")))]),
         );
         return el("div", "pair", el("b", "", q.name), row);
       }),
+      ...(home.made
+        ? [
+            el(
+              "div",
+              "row",
+              el("p", "dim", "The game opens on " + home.name + ", and friends who come over land there."),
+              act("Make " + I.L[0].name + " home again", () => (H.settleAt(null), H.show("lands"))),
+            ),
+          ]
+        : []),
     );
-    const go = act(
-      "New island",
-      () => {
-        const q = { id: fresh("i"), name: "", r: 46, p: Math.random() * 6.28, look: "meadow", ...plain("meadow") };
-        place(q, H.me());
-        at = { kind: "isle", q, was: null };
-        H.show("lands");
-      },
-      "go",
-    );
+    const go = act("New island", () => newIsle(), "go");
     go.disabled = L.length >= MOST.isles;
     p.append(el("div", "row", go));
-    if (go.disabled) p.append(el("p", "dim", MOST.isles + " is as many as the sea will hold."));
+    if (go.disabled) p.append(el("p", "dim", "You can have " + MOST.isles + " of your own."));
+    FLEET.page(p);
+  };
+  const newIsle = (name = "") => {
+    const q = { id: fresh("i"), name, r: 46, p: Math.random() * 6.28, look: "meadow", ...plain("meadow") };
+    // (the first number that is free, and where I am if there is none)
+    if (!number(q)) place(q, H.me());
+    at = { kind: "isle", q, was: null };
+    H.show("lands");
   };
   const plain = k => ({
       hill: LOOKS[k].hill,
@@ -1021,9 +1117,18 @@ const MADE = (() => {
       : I.free(q.r, to.x, to.z, others(q))[0];
     if (!s) return false;
     [q.x, q.z] = s;
+    if (q.n && (q.x !== CHART.at(q.n).x || q.z !== CHART.at(q.n).z)) delete q.n;
     q.dock = I.berth(q, others(q));
     return true;
   };
+  // the numbers on the chart that are free for it, and one of them: that one, or the first. False: there is none
+  const numbers = q => CHART.open(q.r, others(q), FLEET.taken()),
+    number = (q, n = numbers(q)[0]) => {
+      if (!n) return false;
+      Object.assign(q, CHART.at(n), { n });
+      q.dock = I.berth(q, others(q));
+      return true;
+    };
   const isleForm = p => {
     const { el } = H,
       q = at.q,
@@ -1041,10 +1146,34 @@ const MADE = (() => {
             old = L[k];
           if (k >= 0) L[k] = c;
           else L.push(c);
-          H.move(old, c, () => sea(L));
+          H.move(old, c, () => sea(lie()));
         },
         "go",
       );
+    // (another: the land out of pieces of others)
+    if (at.plot) {
+      PLOT.page(p, {
+        H,
+        q,
+        out: I.out,
+        others: [
+          ...kept()
+            .isles.filter(o => o.map && o.id !== q.id)
+            .map(o => ({ name: o.name, map: o.map })),
+          ...FLEET.maps(),
+        ],
+        use: map => {
+          q.map = map;
+          at.plot = false;
+          H.show("lands");
+        },
+        back: () => {
+          at.plot = false;
+          H.show("lands");
+        },
+      });
+      return;
+    }
     // (a page of its own, with the same end)
     if (at.map && q.x !== undefined) {
       done.disabled = !cleanIsle(q);
@@ -1067,17 +1196,20 @@ const MADE = (() => {
     const draw = () => {
       const c = q.x === undefined ? null : cleanIsle(q),
         ok = !!c;
-      map.replaceChildren(H.chart(others(q).concat(c ? [raised(c)] : []), c && c.id, go));
+      map.replaceChildren(H.chart(others(q).concat(c ? [raised(c)] : []), c && c.id, go, numbers(q)));
       note.textContent = ok
-        ? "Tap the map to move it. It goes to the nearest water with room enough."
+        ? q.n
+          ? "Place " + q.n + " on the chart. Tap another number to move it there, or any open water."
+          : "Tap a number to give it that place on the chart, or any open water."
         : "There's no room left for one that size. Try a smaller one.";
       done.disabled = !ok;
     };
     const go = to => {
-      place(q, to);
+      const n = CHART.near(to.x, to.z, numbers(q));
+      if (n) number(q, n);
+      else place(q, to);
       draw();
     };
-    const spots = () => I.free(q.r, 0, 0, others(q));
     if (q.x === undefined) place(q, H.me());
     draw();
     p.append(
@@ -1093,11 +1225,12 @@ const MADE = (() => {
             "div",
             "row",
             act("Another place", () => {
-              const L = spots();
-              if (L.length) {
-                const s = L[(Math.random() * L.length) | 0];
-                go({ x: s[0], z: s[1] });
-              }
+              // (the next number, round and round; and any open water when they are all gone)
+              const L = numbers(q).filter(n => n !== q.n),
+                s = L.length ? null : I.free(q.r, 0, 0, others(q));
+              if (L.length) number(q, L.find(n => n > (q.n || 0)) || L[0]);
+              else if (s.length) place(q, (([x, z]) => ({ x, z }))(s[(Math.random() * s.length) | 0]));
+              draw();
             }),
             act("Another shape", () => {
               q.p = Math.random() * 6.28;
@@ -1141,6 +1274,10 @@ const MADE = (() => {
               at.map = true;
               H.show("lands");
             }),
+            act("The plotting table", () => {
+              at.plot = true;
+              H.show("lands");
+            }),
             ...(q.map
               ? [
                   sure("Back to a plain one", () => {
@@ -1155,7 +1292,7 @@ const MADE = (() => {
             "dim",
             q.map
               ? "You have shaped this one yourself, cell by cell."
-              : "Paint rivers, cliffs, steps, bridges and woods where you want them.",
+              : "Paint rivers, cliffs, steps, bridges and woods where you want them, or put the land together out of pieces of other islands on the plotting table.",
           ),
         ),
       ),
@@ -1200,7 +1337,7 @@ const MADE = (() => {
           at = null;
           const old = kept().isles.find(o => o.id === id);
           kept().isles = kept().isles.filter(o => o.id !== id);
-          H.move(old, null, () => sea(kept().isles));
+          H.move(old, null, () => sea(lie()));
         }),
       );
     }
@@ -1211,7 +1348,12 @@ const MADE = (() => {
     load,
     visit,
     home,
-    meet,
+    again,
+    room,
+    numberFor,
+    renumber,
+    // (what is given back goes on to the others who are over)
+    meet: q => bare(meet(q)),
     folkPage,
     islePage,
     cleanFolk,
@@ -1228,11 +1370,18 @@ const MADE = (() => {
     LOOKS,
     GROWS,
     MOST,
+    guise,
     knows: id => typeof id === "string" && (folk.has(id) || strange.has(id)),
     called: id => (who(id) || {}).name,
     says: id => (who(id) || { says: [] }).says,
     // what goes to a friend: mine as they are kept
-    ours: () => ({ isles: now(), folk: [...folk.values()] }),
-    of: who,
+    ours: () => ({ isles: now(), folk: [...folk.values()].map(bare), home: H.homeIsle().made ? H.homeIsle().id : "" }),
+    // straight to the form, for the first evening: an island, or somebody to live on one
+    newIsle,
+    newFolk: isle => {
+      if (kept().folk.length < MOST.folk) at = { kind: "folk", q: { ...nobody(), isle }, was: null };
+      H.show("folk");
+    },
+    of: id => bare(who(id)),
   };
 })();

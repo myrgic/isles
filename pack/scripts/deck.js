@@ -187,8 +187,7 @@ const DECK = (() => {
     const dx = r.to[0] - s[0],
       dz = r.to[1] - s[1],
       l = Math.hypot(dx, dz),
-      reach = b.K.go * b.k,
-      v = reach * b.K.rate * 0.72 * dt,
+      v = A.speed(b, 0) * 0.72 * dt,
       f = P.free(s[0] + (dx / l) * v, s[1] + (dz / l) * v, s[2]);
     if (l < 0.6 || f === null) {
       r.to = null;
@@ -198,7 +197,7 @@ const DECK = (() => {
     s[1] += (dz / l) * v;
     s[2] = f;
     s[3] += A.turn(Math.atan2(dx, dz) - s[3]) * (1 - Math.exp(-dt * 7));
-    b.ph += (v / reach) * TAU;
+    A.tread(b, v, dt);
     return true;
   };
   const rnd = (a, b = 0) => b + Math.random() * (a - b);
@@ -270,8 +269,8 @@ const DECK = (() => {
     m.run += ((on && run ? 1 : 0) - m.run) * (1 - Math.exp(-dt * 13));
     if (!c && !H.g.line) at.yaw += A.turn(m.want - at.yaw) * (1 - Math.exp(-dt * (on ? 15 : 0)));
     if (on && !at.nest) {
-      const reach = (m.K.go + (m.K.far - m.K.go) * m.run) * m.k,
-        v = reach * m.K.rate * (1 + 0.35 * m.run) * l * 1.15,
+      // (a deck is short: there he takes it easier than on land)
+      const v = A.speed(m, m.run) * (0.62 - 0.06 * m.run) * l,
         a = Math.atan2(dx, dz) - o.yaw,
         s = v * dt;
       at.till = (at.till || 0) - dt;
@@ -286,7 +285,7 @@ const DECK = (() => {
           Object.assign(at, { x, z, y: f });
           break;
         }
-      m.ph += ((v * dt) / reach) * TAU;
+      A.tread(m, v * dt, dt);
     }
     if (H.g.line) at.yaw = o.yaw + at.cast;
     m.yaw = at.yaw;

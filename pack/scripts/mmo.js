@@ -503,6 +503,7 @@ const MMO = (() => {
   let ding = 0;
 
   // ---- who is about
+  let serial = 0;
   const put = (o, zone) => {
     const D = MOBS[o[0]],
       lv = Math.round(rnd(o[1], o[2]));
@@ -532,6 +533,8 @@ const MMO = (() => {
         lv,
         zone,
         o,
+        n: ++serial,
+        k: zone + LIVES[zone].indexOf(o),
         name: D.name,
         home: [x, z],
         hp: mobHp(lv, D.hp),
@@ -558,6 +561,8 @@ const MMO = (() => {
       b,
       D: Object.assign({ hit: 1.5, pace: 1 }, D),
       boss: k,
+      n: ++serial,
+      k: "!" + k,
       lv: D.lv,
       zone: k,
       name: D.name,
@@ -580,8 +585,10 @@ const MMO = (() => {
     for (const z in LIVES) for (const o of LIVES[z]) for (let i = 0; i < o[3]; i++) mobs.push(put(o, z));
     for (const k in BOSSES) mobs.push(boss(k));
     mobs = mobs.filter(Boolean);
+  };
+  const crowd = () => {
     players = Object.keys(TAGS)
-      .filter(n => n !== H.S.me && A.kindOf(n))
+      .filter(n => n !== H.S.me && A.kindOf(n) && !RAID.mates().some(p => p.b.name === n))
       .map((n, i) => {
         const a = i * 0.9,
           b = A.being(n, Math.cos(a) * 34, Math.sin(a) * 34);
@@ -618,7 +625,12 @@ const MMO = (() => {
   const strike = (m, n, who, big) => {
     if (m.down) return;
     const hit = Math.max(1, Math.round(n * rnd(0.88, 1.14)));
-    m.hp -= hit;
+    // (it falls where it is run, and nowhere else)
+    if (RAID.lead) m.hp -= hit;
+    else {
+      m.hp = Math.max(1, m.hp - hit);
+      RAID.hit(m, hit, who === "me");
+    }
     if (!m.boss || m.flash < 0.2) m.flash = 1;
     calm = 0;
     if (!m.on) m.on = who;
@@ -636,7 +648,12 @@ const MMO = (() => {
     if (m.hp <= 0) dies(m, who);
   };
   const dies = (m, who) => {
-    const S = mine();
+    const own = !!m.hate || who === "me";
+    RAID.dead(m, [...new Set([...(m.by || []), ...(own ? [TOGETHER.id] : [])])]);
+    falls(m);
+    if (own) spoils(m); // (or else it was somebody else's)
+  };
+  const falls = m => {
     m.hp = 0;
     m.down = 0.001;
     m.back = m.boss ? 75 : rnd(16, 30);
@@ -644,7 +661,10 @@ const MMO = (() => {
     waves = waves.filter(q => q.by !== m);
     sparks(m.b.x, m.b.size * 0.5, m.b.z, [1, 0.3, 0.8], m.boss ? 60 : 16, m.boss ? 40 : 22);
     if (foe === m) foe = null;
-    if (!m.hate && who !== "me") return; // (somebody else's)
+  };
+  // what there is for whoever had a hand in it
+  const spoils = m => {
+    const S = mine();
     S.kills++;
     const k = m.b.name,
       gap = Math.max(0.15, 1 - Math.max(0, S.lv - m.lv - 3) * 0.16);
@@ -657,7 +677,11 @@ const MMO = (() => {
       shout(m, D.cry[2]);
       says(
         "System",
-        D.name + " has been switched off by " + H.cap(H.nameOf(H.S.me)) + (party.length ? " and company" : "") + "!",
+        D.name +
+          " has been switched off by " +
+          H.cap(H.nameOf(H.S.me)) +
+          (party.length || RAID.mates().length ? " and company" : "") +
+          "!",
         "sys",
         "World",
       );
@@ -685,7 +709,7 @@ const MMO = (() => {
     H.keep();
   };
   const hurt = (n, by) => {
-    if (dead || CITY.showing) return;
+    if (dead || CITY.showing || BUGS.on) return;
     const d = Math.max(1, Math.round(n * rnd(0.85, 1.15) * (100 / (100 + of("coat") * 2.2))));
     hp -= d;
     red = 1;
@@ -713,7 +737,9 @@ const MMO = (() => {
       );
     }
   };
-  const shout = (m, t) => {
+  // (i: which of the things he says, for the others who are there)
+  const shout = (m, t, i) => {
+    if (i !== undefined) RAID.cry(m, i);
     H.say(m.b, t, 3.4);
     says(m.name, t, "yell", "Yell");
   };
@@ -927,12 +953,45 @@ const MMO = (() => {
   };
   const targetOf = m => {
     if (m.on === "me") return dead ? null : A.st.me;
+    if (RAID.mates().includes(m.on)) return RAID.up(m.on) ? m.on.b : null;
     return m.on && party.includes(m.on) ? m.on.b : null;
   };
+  // those one of them could go for: me, and the friends who are in here
+  const prey = () => [
+      { who: "me", b: A.st.me, lv: mine().lv, up: !dead },
+      ...RAID.mates().map(p => ({ who: p, b: p.b, lv: RAID.of(p).lv, up: RAID.up(p) })),
+    ],
+    blow = (m, d) => {
+      if (m.on === "me") hurt(d, m);
+      else if (RAID.mates().includes(m.on)) RAID.hurt(m.on, m, d);
+    };
+  // on a page that doesn't run them: to where it was last heard to be
+  const shadow = (m, dt) => {
+    m.flash = Math.max(0, m.flash - dt * 6);
+    m.lunge = Math.max(0, m.lunge - dt * 3.4);
+    if (m.down) {
+      m.down += dt;
+      return;
+    }
+    if (!m.at) return;
+    const b = m.b,
+      [x, z, yaw] = m.at,
+      k = 1 - Math.exp(-dt * 9),
+      far = Math.hypot(x - b.x, z - b.z);
+    if (far > 40) [b.x, b.z] = [x, z];
+    else {
+      b.x += (x - b.x) * k;
+      b.z += (z - b.z) * k;
+      A.tread(b, far * k, dt);
+    }
+    b.amp += ((far > 0.4 ? 1 : 0) - b.amp) * Math.min(1, dt * 8);
+    b.yaw += A.turn(yaw - b.yaw) * k;
+    b.want = b.yaw;
+  };
   const mob = (m, dt) => {
-    const me = A.st.me,
-      b = m.b,
-      d = dist(b, me);
+    const b = m.b,
+      P = prey().sort((p, q) => dist(p.b, b) - dist(q.b, b)),
+      d = dist(b, P[0].b);
     m.flash = Math.max(0, m.flash - dt * 6);
     m.lunge = Math.max(0, m.lunge - dt * 3.4);
     if (m.down) {
@@ -947,37 +1006,54 @@ const MMO = (() => {
     if (d > 190 && !m.on) return;
     b.ph += 0;
     let q = targetOf(m);
-    if (
+    // (whoever it was after is down, or gone)
+    if (m.on && !q) m.on = null;
+    const w =
       !m.on &&
-      !dead &&
-      d < (m.boss ? 40 : Math.max(8, 17 + (m.lv - mine().lv) * 1.1)) &&
-      Math.hypot(me.x, me.z) > CITY.PLAZA
-    ) {
-      m.on = "me";
-      if (m.boss) {
+      P.find(
+        p =>
+          p.up &&
+          dist(p.b, b) < (m.boss ? 40 : Math.max(8, 17 + (m.lv - p.lv) * 1.1)) &&
+          Math.hypot(p.b.x, p.b.z) > CITY.PLAZA,
+      );
+    if (w) {
+      m.on = w.who;
+      if (m.boss && !m.woke) {
+        m.woke = 1;
         m.next = Math.ceil(beat / 4) * 4 + 8;
-        shout(m, m.D.cry[0]);
+        shout(m, m.D.cry[0], 0);
         SOUND.toll();
       }
-      q = me;
+      q = w.b;
     }
-    const strayed = Math.hypot(b.x - m.home[0], b.z - m.home[1]);
-    if (
-      q &&
-      (strayed > (m.boss ? 40 : 78) ||
-        (m.boss && dist(q, { x: m.home[0], z: m.home[1] }) > 54) ||
-        Math.hypot(q.x, q.z) < CITY.PLAZA - 4)
-    ) {
+    const strayed = Math.hypot(b.x - m.home[0], b.z - m.home[1]),
+      from = b => dist(b, { x: m.home[0], z: m.home[1] });
+    // (a big one whom somebody runs from, or who has felled them, goes for the next who is there, and it is the same fight)
+    if (m.boss && m.woke && strayed <= 40 && (!q || from(q) > 54 || Math.hypot(q.x, q.z) < CITY.PLAZA - 4)) {
+      const n = P.find(p => p.up && from(p.b) <= 54 && Math.hypot(p.b.x, p.b.z) > CITY.PLAZA);
+      if (n) {
+        m.on = n.who;
+        q = n.b;
+      }
+    }
+    if (q && (strayed > (m.boss ? 40 : 78) || (m.boss && from(q) > 54) || Math.hypot(q.x, q.z) < CITY.PLAZA - 4)) {
       // (nobody goes after one for ever)
       m.on = null;
       m.goes = 1;
-      m.hate = 0;
+      m.hate = m.woke = 0;
+      m.by = null;
       q = null;
       if (m.boss) marks = marks.filter(k => k.by !== m);
       if (foe === m) foe = null;
     }
     if (!q) {
       m.on = null;
+      m.woke = 0;
+      // (whole again: what was done to it before counts for nobody)
+      if (m.hp >= m.most) {
+        m.by = null;
+        m.hate = 0;
+      }
       if (m.goes) {
         walk(b, m.home[0], m.home[1], true, dt);
         m.hp = Math.min(m.most, m.hp + m.most * dt * 0.4);
@@ -1013,24 +1089,28 @@ const MMO = (() => {
       if ((m.t -= dt) < 0) {
         m.t = 1.7;
         m.lunge = 1;
-        if (m.on === "me") hurt(mobHit(m.lv, m.D.hit), m);
+        blow(m, mobHit(m.lv, m.D.hit));
       }
     }
   };
   // ---- the big ones. All of it on the beat, and all of it written on the floor beforehand
-  const circle = (m, x, z, r, beats, k = 1) =>
+  const circle = (m, x, z, r, beats, k = 1) => {
+    RAID.floor(m, "circle", [x, z, r, beats, k]);
     marks.push({ by: m, x, z, r, t: 0, of: (beats * 60) / BPM, dmg: mobHit(m.lv, 3.1 * k), c: [1, 0.22, 0.3] });
-  const lane = (m, a, wide, long, beats, k = 1) =>
+  };
+  const lane = (m, a, wide, long, beats, k = 1, x = m.b.x, z = m.b.z) => {
+    RAID.floor(m, "lane", [a, wide, long, beats, k, x, z]);
     marks.push({
       by: m,
-      x: m.b.x,
-      z: m.b.z,
+      x,
+      z,
       line: [a, wide, long],
       t: 0,
       of: (beats * 60) / BPM,
       dmg: mobHit(m.lv, 3.4 * k),
       c: m.b.name === "kernel" ? [1, 0.6, 0.15] : m.b.name === "algorithm" ? [0.35, 0.6, 1] : [0.25, 0.9, 1],
     });
+  };
   const bossy = (m, q, dt) => {
     const b = m.b,
       D = m.D,
@@ -1042,20 +1122,21 @@ const MMO = (() => {
     if (!m.holds) b.yaw += A.turn(b.want - b.yaw) * Math.min(1, dt * 3);
     if (low < 0.5 && !m.said) {
       m.said = 1;
-      shout(m, D.cry[1]);
+      shout(m, D.cry[1], 1);
       if (!D.dragon) for (let i = 0; i < 2; i++) calls(m, i);
     }
     // a blow with what he has in his hands
     if ((m.t -= dt) < 0 && l < (D.dragon ? 31 : 23)) {
       m.t = 2.1;
       m.lunge = 1;
-      if (m.on === "me") hurt(mobHit(m.lv, 0.55), m);
+      blow(m, mobHit(m.lv, 0.55));
     }
     if (m.holds && beat > m.holds) m.holds = 0;
     if (beat < m.next) return;
     const n = m.step++,
       hard = low < 0.5 ? 1 : 0,
-      me = A.st.me;
+      // (with friends there it is whoever he is after)
+      me = RAID.mates().length ? q : A.st.me;
     m.next += hard ? 6 : 8;
     if (D.dragon) {
       // a line of breath; three of them fanned out; and when it stamps, a ring
@@ -1111,25 +1192,28 @@ const MMO = (() => {
       if (m.lv > 20) for (let i = 0; i < 3; i++) lane(m, a + TAU / 6 + (i * TAU) / 3, 9, 40, 6);
     }
   };
-  const wave = (m, wait) =>
+  const wave = (m, wait, x = m.b.x, z = m.b.z) => {
+    RAID.floor(m, "wave", [wait, x, z]);
     waves.push({
       by: m,
-      x: m.b.x,
-      z: m.b.z,
+      x,
+      z,
       r: -(wait * 60 * 30) / BPM,
       far: 58,
       dmg: mobHit(m.lv, 2.6),
       c: m.D.dragon ? [1, 0.7, 0.2] : [1, 0.3, 0.85],
     });
+  };
+  const CALLS = {
+    sump: "sweeper",
+    row: "sweeper2",
+    core: "repohound2",
+    club: "glitchrat",
+    mall: "vendbot",
+    feed: "drone",
+  };
   const calls = (m, i) => {
-    const L = {
-        sump: "sweeper",
-        row: "sweeper2",
-        core: "repohound2",
-        club: "glitchrat",
-        mall: "vendbot",
-        feed: "drone",
-      }[m.boss],
+    const L = CALLS[m.boss],
       D = MOBS[L],
       b = A.being(L, m.b.x + (i ? 14 : -14), m.b.z + 8, D.size),
       lv = Math.max(1, m.lv - 2);
@@ -1141,6 +1225,8 @@ const MMO = (() => {
       D,
       lv,
       zone: m.zone,
+      n: ++serial,
+      k: "+" + m.boss,
       o: null,
       name: D.name,
       home: [b.x, b.z],
@@ -1148,13 +1234,143 @@ const MMO = (() => {
       most: mobHp(lv, D.hp * 0.7),
       t: 1,
       wait: 1,
-      on: "me",
+      on: RAID.mates().includes(m.on) ? m.on : "me",
       down: 0,
       flash: 0,
       lunge: 0,
       add: 1,
     });
   };
+
+  // ---- with friends in here (raid.js): what is told of the mobs, and what is made of that
+  // k says which it is: the zone and its line in LIVES, "!" and a big one, "+" and one that a big one called
+  const shape = (k, lv, x, z) => {
+    const c = k[0],
+      z0 = c === "!" || c === "+" ? k.slice(1) : k.slice(0, -1);
+    if (c === "!") return Object.hasOwn(BOSSES, z0) ? boss(z0) : null;
+    const o = c !== "+" && Object.hasOwn(LIVES, z0) && LIVES[z0][+k.slice(-1)],
+      L = o ? o[0] : c === "+" && Object.hasOwn(CALLS, z0) && CALLS[z0];
+    if (!L) return null;
+    const D = MOBS[L],
+      b = A.being(L, x, z, D.size);
+    b.y = 0;
+    b.r = Math.min(b.r, 2.2);
+    return Object.assign(
+      { b, D, lv, zone: z0, k, o: o || null, name: D.name, home: [x, z], hp: 1, most: 1, t: 1, wait: 1 },
+      { on: null, down: 0, flash: 0, lunge: 0 },
+      o ? {} : { add: 1 },
+    );
+  };
+  const find1 = n => mobs.find(m => m.n === n),
+    r2 = v => Math.round(v * 100) / 100;
+  const SHARED = {
+    me: () => ({ lv: mine().lv, hp: clamp(hp / most()), down: dead > 0 || !!CITY.showing }),
+    list: (only, idOf) =>
+      mobs
+        .filter(m => !only || only(m))
+        .map(m => [
+          m.n,
+          m.k,
+          m.lv,
+          r2(m.b.x),
+          r2(m.b.z),
+          r2(A.turn(m.b.yaw)),
+          Math.max(m.down ? 0 : 1, Math.round(m.hp)),
+          m.most,
+          idOf(m.on),
+          m.lunge > 0.5 ? 1 : 0,
+          r2(m.home[0]),
+          r2(m.home[1]),
+          // who had a hand in it, a bit for each
+          [...(m.by || []), ...(m.hate ? [TOGETHER.id] : [])].reduce((n, i) => n | (1 << i), 0),
+        ]),
+    mirror: (L, whole, whoIs) => {
+      const seen = new Set(),
+        has = new Map(mobs.map(m => [m.n, m]));
+      for (const [n, k, lv, x, z, yaw, h, top, on, l, hx, hz, by] of L) {
+        let m = has.get(n);
+        if (!m || m.k !== k) {
+          const q = mobs.length < 400 && shape(k, lv, x, z);
+          if (!q) continue;
+          q.n = n;
+          q.hp = h;
+          q.b.x = x;
+          q.b.z = z;
+          q.b.yaw = q.b.want = yaw;
+          if (h <= 0) q.down = 1.3;
+          if (m) mobs.splice(mobs.indexOf(m), 1);
+          has.set(n, (m = q));
+          mobs.push(m);
+        }
+        seen.add(n);
+        // (once down it stays down: whatever stands up there next has another number)
+        if (m.down) continue;
+        if (h <= 0) {
+          falls(m);
+          continue;
+        }
+        if (h < m.hp - 0.5) m.flash = 1;
+        Object.assign(m, { hp: h, most: top, lv, at: [x, z, yaw], home: [hx, hz], on: whoIs(on) });
+        // (so that it is known if this page is the next to run it)
+        m.by = new Set([0, 1, 2, 3].filter(i => i !== TOGETHER.id && by & (1 << i)));
+        m.hate = by & (1 << TOGETHER.id) ? 1 : 0;
+        if (l && m.lunge < 0.3) m.lunge = 1;
+      }
+      if (whole) mobs = mobs.filter(m => seen.has(m.n));
+      if (foe && !mobs.includes(foe)) foe = null;
+    },
+    // from now on they are run here: from where they are, or anew if there are none
+    take: () => {
+      serial = Math.max(serial, ...mobs.map(m => m.n));
+      if (!mobs.length) fill();
+      for (const m of mobs) {
+        m.at = null;
+        if (!m.boss) {
+          m.back = m.back || rnd(16, 30);
+          continue;
+        }
+        m.back = m.back || 75;
+        m.next = Math.ceil(beat / 4) * 4 + 4;
+        m.said = m.hp < m.most * 0.5 ? 1 : 0;
+        m.woke = m.on ? 1 : 0;
+      }
+    },
+    struck: (p, n, d, own) => {
+      const m = find1(n);
+      if (!m || m.down) return;
+      m.hp -= d;
+      if (!m.boss || m.flash < 0.2) m.flash = 1;
+      if (!m.on) m.on = p;
+      if (own) (m.by || (m.by = new Set())).add(p.id);
+      sparks(m.b.x, m.b.y + m.b.size * 0.5, m.b.z, [0.5, 0.9, 1], 5);
+      if (m.hp <= 0) dies(m, p);
+    },
+    hurt: (n, d) => {
+      const m = find1(n);
+      if (m) hurt(d, m);
+    },
+    cry: (n, i) => {
+      const m = find1(n);
+      if (!m || !m.boss) return;
+      shout(m, m.D.cry[i]);
+      if (!i) SOUND.toll();
+    },
+    dead: (n, own) => {
+      const m = find1(n);
+      if (!m) return;
+      if (!m.down) falls(m);
+      if (!own || m.paid) return;
+      m.paid = 1;
+      spoils(m);
+    },
+    floor: (n, h, q) => {
+      const m = find1(n);
+      if (!m || !m.boss || BUGS.on || marks.length > 80 || waves.length > 20) return;
+      ({ circle, lane, wave })[h](m, ...q);
+    },
+  };
+  // one of the big ones is awake, and I am in it: he is after me, or after a friend beside me
+  const wakes = m => !!m.boss && !m.down && (m.on === "me" || (RAID.mates().includes(m.on) && dist(m.b, A.st.me) < 66));
 
   // ---- the others
   const other = (p, dt) => {
@@ -1267,7 +1483,8 @@ const MMO = (() => {
       }
     } else
       hp = Math.min(M, hp + M * dt * (calm > 5 ? 0.12 : 0) + (Math.hypot(me.x, me.z) < CITY.PLAZA ? M * dt * 0.2 : 0));
-    for (const m of mobs.slice()) mob(m, dt);
+    RAID.tick(dt);
+    for (const m of mobs.slice()) (RAID.lead ? mob : shadow)(m, dt);
     mobs = mobs.filter(m => !(m.add && m.down > 1.2));
     for (const p of players) other(p, dt);
     // my own blows: every second beat, quicker when overclocked
@@ -1282,6 +1499,7 @@ const MMO = (() => {
         if ((swing -= dt * (haste > 0 ? 1.7 : 1)) <= 0) {
           swing = 120 / BPM;
           lunge = 1;
+          RAID.blow();
           const c = Math.random() < crit();
           strike(foe, might() * (c ? 2.1 : 1), "me", c);
         }
@@ -1374,7 +1592,7 @@ const MMO = (() => {
     $("mmohpt").textContent = Math.ceil(hp) + " / " + M;
     bar($("mmoxp"), S.lv >= TOP ? 1 : S.xp / need(S.lv));
     const t = $("mmofoe"),
-      big = foe || mobs.find(m => m.boss && m.on === "me" && !m.down);
+      big = foe || mobs.find(wakes);
     t.hidden = !big;
     if (big) {
       t.classList.toggle("big", !!big.boss);
@@ -1397,7 +1615,10 @@ const MMO = (() => {
         el("span", "", S.on && S.qn >= (q.n || 1) ? "Done! Back to Rince_Prime" : txt),
       );
     }
-    $("mmoparty").replaceChildren(...party.map(p => el("span", "", p.tag)));
+    $("mmoparty").replaceChildren(
+      ...RAID.mates().map(p => el("span", "", p.who)),
+      ...party.map(p => el("span", "", p.tag)),
+    );
     document.body.classList.toggle("mmodead", dead > 0);
   };
   const plate = (id, b, cls, up = 0) => {
@@ -1449,6 +1670,14 @@ const MMO = (() => {
             p.tag + (p.afk ? " <AFK>" : " " + p.lv),
             party.includes(p) ? "#7ad8ff" : "#8af0a0",
           );
+      for (const p of RAID.mates())
+        if (dist(p.b, me) < 120)
+          set(
+            plate("f" + p.id, p.b, "mate"),
+            p.who + (p.sleepy ? " (looked away)" : " " + RAID.of(p).lv),
+            "#7ad8ff",
+            RAID.of(p).hp,
+          );
       for (const b of AWAY.folk)
         if (dist(b, me) < 80)
           set(
@@ -1494,6 +1723,7 @@ const MMO = (() => {
     };
     slash(me, lunge, haste > 0 ? [0.5, 1, 0.7] : [0.4, 1, 1]);
     for (const p of party) slash(p.b, p.lunge, [1, 0.6, 0.9]);
+    for (const p of RAID.mates()) slash(p.b, RAID.of(p).lunge, [0.5, 0.8, 1]);
     if (foe)
       out.dot([foe.b.x, 0.22, foe.b.z], foe.b.r * 1.5 + 2.4 + Math.sin(T * 6) * 0.3, [1, 0.3, 0.35], 0.95, {
         s: 6,
@@ -1601,7 +1831,11 @@ const MMO = (() => {
       zone = "";
       calm = 9;
       chatT = 3;
-      fill();
+      mobs = [];
+      RAID.begin(SHARED);
+      // (with a friend in here already, theirs are mine)
+      if (RAID.lead) fill();
+      crowd();
       $("mmo").hidden = false;
       document.body.classList.add("mmo");
       $("mmochat").replaceChildren();
@@ -1616,6 +1850,7 @@ const MMO = (() => {
       ui();
     },
     end: () => {
+      RAID.end();
       $("mmo").hidden = true;
       document.body.classList.remove("mmo", "mmodead");
       for (const p of plates) p.el.remove();
@@ -1633,12 +1868,22 @@ const MMO = (() => {
       else if (red > 0.4) o.flash = [1, 0.2, 0.2, (red - 0.4) * 0.9];
       return o;
     },
+    // and how a friend does
+    mate1: p => {
+      const q = RAID.of(p);
+      return Object.assign(
+        { see: true },
+        q.lunge ? lean(p.b, q.lunge) : {},
+        q.hp <= 0 ? { flash: [0.4, 0.5, 1, 0.7] } : {},
+      );
+    },
+    wakes,
     get beat() {
       return beat;
     },
     // how much is going on, for the music: 0 nobody, 1 a fight, 2 one of the big ones
     get heat() {
-      return mobs.some(m => m.boss && m.on === "me" && !m.down) ? 2 : calm < 5 ? 1 : 0;
+      return mobs.some(wakes) ? 2 : calm < 5 ? 1 : 0;
     },
     sells,
     get rides() {
@@ -1658,11 +1903,15 @@ const MMO = (() => {
       return dead > 0;
     },
     get state() {
-      return { hp, foe, mobs, players, party, marks, waves, egg };
+      return { hp, dead, foe, mobs, players, party, marks, waves, egg };
     },
     set foe(m) {
       foe = m;
     },
+    set hp(v) {
+      hp = v;
+    },
+    strike,
     most,
     offer,
     quest,

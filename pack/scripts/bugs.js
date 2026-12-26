@@ -1,4 +1,4 @@
-// Bugs: found about the islands, caught under a jar, and set against each other on the round table with everybody standing round. All of it is seen from where the bugs are: a lens held close, the table as wide as a field (tabletop.js), and whoever leans over it as tall as a church and quite out of focus. The bugs themselves, their moves and who brings them are bugdata.js; their models tools/blender/bugs.py. isles.js calls start, tick, stage, scene, offer, key. Kept in S.bugs: {team, box, seen, got, won}, a bug being {k: kind, lv, xp, m: its moves}. Author: wingnut.
+// Bugs: found about the islands, caught under a jar, and set against each other on the round table with everybody standing round. All of it is seen from where the bugs are: a lens held close, the table as wide as a field (tabletop.js), and whoever leans over it as tall as a church and quite out of focus. The bugs themselves, their moves and who brings them are bugdata.js; their models tools/blender/bugs.py. isles.js calls start, tick, stage, scene, offer, key. Kept in S.bugs: {team, box, seen, got, won}, a bug being {id, k: kind, lv, xp, m: its moves}: critters.js. Author: wingnut.
 "use strict";
 const BUGS = (() => {
   Object.assign(HD_MONS, HD_BUGS);
@@ -7,7 +7,6 @@ const BUGS = (() => {
     MON_STANCE[n] = HD_BUGS[n].stance;
   }
   const { bugs: D, moves: MV, natures: NT } = BUGDATA,
-    RING = Object.keys(NT).filter(t => !NT[t].loose),
     TAU = Math.PI * 2,
     { add, sub, mul, mix, len, norm } = b3,
     OURS = [-13, 1.5, 17],
@@ -26,9 +25,7 @@ const BUGS = (() => {
     one = L => L[Math.floor(Math.random() * L.length)],
     hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255),
     a1 = n => (/^[AEIOU]/.test(n) ? "An " : "A ") + n,
-    hue = m => hex(NT[MV[m].t] ? NT[MV[m].t].c : "#d8c8a0"),
-    // (its own name, where it has been given one in the bag. A friend's page is not told)
-    nm = m => (typeof m.name === "string" && m.name.slice(0, 14)) || D[m.k].name;
+    hue = m => hex(NT[MV[m].t] ? NT[MV[m].t].c : "#d8c8a0");
 
   // ---- one in some hundreds has colours nobody else of its kind has: m.s. It is a model of its own then, by the name of the kind and _shiny, made when it is first wanted
   const other = (c, turn) => {
@@ -69,7 +66,10 @@ const BUGS = (() => {
       if (!m.s) return m.k;
       const n = m.k + "_shiny";
       if (!HD_MONS[n]) {
-        HD_MONS[n] = Object.assign({}, HD_MONS[m.k], { pal: HD_MONS[m.k].pal.map(c => other(c, D[m.k].turn || 150)) });
+        HD_MONS[n] = Object.assign({}, HD_MONS[m.k], {
+          // (a shape out of a pack may have such colours of its own: meshes.js)
+          pal: HD_MONS[m.k].odd || HD_MONS[m.k].pal.map(c => other(c, D[m.k].turn || 150)),
+        });
         MON_FACE[n] = MON_FACE[m.k];
         MON_STANCE[n] = MON_STANCE[m.k];
       }
@@ -82,23 +82,10 @@ const BUGS = (() => {
     };
 
   // ---- the numbers
-  const mine = () => H.S.bugs || (H.S.bugs = { team: [], box: [], seen: {}, got: {}, won: {} }),
-    stat = (m, i) => Math.floor((D[m.k].is[i] * (m.lv + 4)) / 28) + 5,
-    most = m => Math.floor((D[m.k].is[0] * (m.lv + 6)) / 26) + 12,
-    next = m => 10 + m.lv * 7 + Math.floor(m.lv * m.lv * 0.7),
-    can = (k, lv) => {
-      const L = [];
-      for (const [at, m] of D[k].learns) if (at <= lv && !L.includes(m)) L.push(m);
-      return L.slice(-4);
-    },
-    make = (k, lv, s) => Object.assign({ k, lv, xp: 0, m: can(k, lv) }, s ? { s: 1 } : null),
-    odds = (t, on) => {
-      if (NT[t] && (NT[t].loose || NT[on].loose)) return 1.3;
-      const a = RING.indexOf(t),
-        b = RING.indexOf(on);
-      return a < 0 ? 1 : (a + 1) % 6 === b ? 1.6 : (b + 1) % 6 === a ? 0.65 : 1;
-    },
-    bent = v => (v >= 0 ? 1 + v * 0.4 : 1 / (1 - v * 0.4));
+  const mine = () => H.S.bugs || (H.S.bugs = CRITTERS.heal()),
+    // (what one of them is, and what it could have learnt by when, is critters.js; what the numbers are, duel.js)
+    { next, can, make } = CRITTERS,
+    { stat, most, odds, nm } = DUEL;
 
   // ---- somebody on the table
   const side = (mon, foe) => {
@@ -106,14 +93,10 @@ const BUGS = (() => {
       b = A.being(skin(mon), 0, 0, K.hi * D[mon.k].big);
     b.live = {};
     return {
-      mon,
+      ...DUEL.fighter(mon),
       foe,
       b,
-      most: most(mon),
-      hp: most(mon),
       sees: most(mon),
-      st: { hit: 0, guard: 0, quick: 0, aim: 0 },
-      sleep: 0,
       home: foe ? THEIRS : OURS,
       off: [0, 0, 0],
       spin: 0,
@@ -661,119 +644,49 @@ const BUGS = (() => {
     return (x >>> 0) / 4294967296;
   };
 
-  const NOUN = { hit: "hits harder", guard: "is better guarded", quick: "is quicker", aim: "sees better" },
-    LESS = { hit: "hits softer", guard: "is less guarded", quick: "is slower", aim: "can't see straight" };
-  const hurt = (s, o, m, crit) => {
-    const v = MV[m],
-      base =
-        ((((2 * s.mon.lv) / 5 + 2) * v.p * (stat(s.mon, 1) * bent(s.st.hit))) /
-          (stat(o.mon, 2) * bent(o.st.guard)) /
-          24 +
-          2) *
-        (v.t && v.t === D[s.mon.k].t ? 1.25 : 1);
-    return Math.max(1, Math.round(base * odds(v.t, D[o.mon.k].t) * (crit ? 1.5 : 1) * (0.88 + 0.12 * roll())));
-  };
+  // what one of them does (duel.js, strike), as it looks. The words are over there too; here, how long each stands, and what is seen with it
+  const STAYS = { goes: -0.25, times: -0.3, crit: -0.2, strong: -0.2, weak: -0.2 };
   function* runs(s, o, m) {
-    const v = MV[m];
-    if (s.sleep) {
-      s.sleep--;
-      if (s.sleep > 0) {
-        on(s, { d: 32 });
-        yield* tell(nm(s.mon) + " is fast asleep.");
-        return;
-      }
-      yield* tell(nm(s.mon) + " woke up!");
-    }
-    if (v.p) usual({ pace: 3 });
-    else on(v.how === "self" ? s : o, { d: 40, pace: 3.4 });
-    yield* tell(nm(s.mon) + ": " + v.name + "!", -0.25);
-    if (v.how !== "self" && roll() * 100 > v.a * bent(s.st.aim)) {
-      yield* over(0.3, t => (s.off = mul(go(s, o), 0.3 * Math.sin(t * Math.PI * 0.5))));
-      const d = one([-1, 1]);
-      yield* over(0.4, t => {
-        o.off = [Math.sin(t * Math.PI) * 9 * d, Math.sin(t * Math.PI) * 5, 0];
-        s.off = mul(go(s, o), 0.3 * (1 - t));
-      });
-      yield* tell("Missed! " + nm(o.mon) + " wasn't there any more.");
-      return;
-    }
-    const times = v.n ? (roll() < 0.5 ? 2 : v.n) : 1,
-      crit = v.p && roll() < 0.07,
+    const v = MV[m],
       c = hue(m);
-    let done = 0;
     B.dust = v.c || ["#ffffff", "#e0e0e0"];
-    for (let i = 0; i < times && o.hp > 0; i++) {
-      yield* HOW[v.how](s, o, c, (big = 1) => {
-        if (v.p) {
-          const h = Math.min(o.hp, hurt(s, o, m, crit));
-          o.hp -= h;
-          done += h;
-          hits(o, mix(c, [1, 1, 1], 0.35), big * (crit ? 1.6 : 1));
-          SOUND.thud(crit || odds(v.t, D[o.mon.k].t) > 1 ? 1.4 : 1);
-        } else SOUND.buzz(v.how === "self");
-      });
-      s.off = [0, 0, 0];
-      s.spin = 0;
-    }
-    if (v.p) {
-      const e = odds(v.t, D[o.mon.k].t);
-      yield* wait(0.25);
-      if (times > 1) yield* tell(times + " times!", -0.3);
-      if (crit) yield* tell("Right on the soft spot!", -0.2);
-      if (e > 1) {
-        for (const g of B.giants) if (Math.random() < 0.6) act(g, "cheer", 1.6);
-        yield* tell(
-          (NT[D[o.mon.k].t].loose ? "" : NT[v.t].name + " " + NT[v.t].why + ". ") + "That really hurt!",
-          -0.2,
-        );
-      } else if (e < 1) yield* tell("It hardly noticed.", -0.2);
-    }
-    const w = v.more;
-    if (w) {
-      if (w.drink) s.hp = Math.min(s.most, s.hp + Math.ceil(done * w.drink));
-      if (w.heal) {
-        s.hp = Math.min(s.most, s.hp + Math.ceil(s.most * w.heal));
-        yield* tell(nm(s.mon) + " feels better.");
+    let blows = 0;
+    for (const q of DUEL.strike(s, o, m, roll)) {
+      if (q.a === "blow") {
+        blows++;
+        yield* HOW[v.how](s, o, c, (big = 1) => {
+          q.land();
+          if (v.p) {
+            hits(o, mix(c, [1, 1, 1], 0.35), big * (q.crit ? 1.6 : 1));
+            SOUND.thud(q.crit || odds(v.t, D[o.mon.k].t) > 1 ? 1.4 : 1);
+          } else SOUND.buzz(v.how === "self");
+        });
+        s.off = [0, 0, 0];
+        s.spin = 0;
+        continue;
       }
-      if (w.sleep && o.hp > 0) {
-        if (o.sleep) yield* tell("It is asleep already.");
-        else {
-          o.sleep = 2 + Math.floor(roll() * 2);
-          yield* tell(nm(o.mon) + " fell asleep.");
-        }
+      if (blows && v.p) {
+        yield* wait(0.25);
+        blows = 0;
       }
-      const who = w.me ? s : o,
-        k = w.me || w.foe;
-      if (k) {
-        const was = who.st[k];
-        who.st[k] = clamp(was + w.by, -3, 3);
-        yield* tell(
-          nm(who.mon) +
-            (was === who.st[k] ? " can't go further that way." : " " + (w.by > 0 ? NOUN : LESS)[k] + " now."),
-        );
+      if (q.a === "asleep") on(s, { d: 32 });
+      if (q.a === "goes") {
+        if (v.p) usual({ pace: 3 });
+        else on(v.how === "self" ? s : o, { d: 40, pace: 3.4 });
       }
+      if (q.a === "missed") {
+        yield* over(0.3, t => (s.off = mul(go(s, o), 0.3 * Math.sin(t * Math.PI * 0.5))));
+        const d = one([-1, 1]);
+        yield* over(0.4, t => {
+          o.off = [Math.sin(t * Math.PI) * 9 * d, Math.sin(t * Math.PI) * 5, 0];
+          s.off = mul(go(s, o), 0.3 * (1 - t));
+        });
+      }
+      if (q.a === "strong") for (const g of B.giants) if (Math.random() < 0.6) act(g, "cheer", 1.6);
+      yield* tell(DUEL.says(q), STAYS[q.a]);
     }
+    if (blows && v.p) yield* wait(0.25);
   }
-  // what the other one does: what would hurt most, mostly
-  const picks = (s, o) => {
-    const L = s.mon.m.map(m => [
-      m,
-      MV[m].p
-        ? MV[m].p * (MV[m].n ? 2.4 : 1) * odds(MV[m].t, D[o.mon.k].t) * (MV[m].t === D[s.mon.k].t ? 1.25 : 1)
-        : MV[m].more.sleep
-          ? o.sleep
-            ? 2
-            : 45
-          : MV[m].more.heal
-            ? s.hp < s.most * 0.5
-              ? 70
-              : 1
-            : 26,
-    ]);
-    let r = Math.random() * L.reduce((a, q) => a + q[1] ** 1.5, 0);
-    for (const [m, w] of L) if ((r -= w ** 1.5) <= 0) return m;
-    return L[0][0];
-  };
   function* falls(s) {
     on(s, { d: 34 });
     SOUND.thud(0.6);
@@ -791,7 +704,7 @@ const BUGS = (() => {
     s.k = 1;
     s.down = 0;
     s.b.live = {};
-    mine().seen[s.mon.k] = 1;
+    if (!mine().seen[s.mon.k]) DEX.see(s.mon);
     if (how === "jar") {
       // (tipped out of a jar that came down with it)
       yield* over(0.4, t => {
@@ -818,6 +731,7 @@ const BUGS = (() => {
         burst(at(s), [1, 0.9, 0.4], 16, { s: 2, v: 18, g: -10, r: 1.2, l: 1 });
         SOUND.prize();
       }
+      DEX.note("level", m);
       yield* tell(nm(m) + " is level " + m.lv + "!");
       yield* learns(m);
       if (D[m.k].grows && m.lv >= D[m.k].grows[1]) yield* grows(m);
@@ -828,7 +742,7 @@ const BUGS = (() => {
     const more = H.tea ? H.tea() : 1;
     for (const m of B.team) {
       const s = B.me.mon === m ? B.me : null,
-        n = Math.round((14 + foe.lv * 9) * (B.wild ? 1 : 1.35) * (B.used.has(m) ? 1 : 0.5) * share * more);
+        n = DUEL.worth(foe.lv, B.wild, B.used.has(m), share, more);
       if (s) {
         on(s, { d: 38, turn: -0.4 });
         yield* tell(nm(m) + " learnt something from that. +" + n);
@@ -891,13 +805,58 @@ const BUGS = (() => {
     });
     B.lamp = null;
     on(s, { d: 46, turn: 0.35 });
-    const S = mine();
-    S.got[to] = S.seen[to] = 1;
+    DEX.note("grew", m, { x: was });
     H.log("Your " + was + " grew into " + a1(D[to].name).replace("A", "a") + ".");
     H.wish(was + ", now " + a1(D[to].name).replace("A", "a"));
     yield* tell(was + " is " + a1(D[to].name).replace("A", "a") + " now: " + D[to].title + "!", 0.8);
     for (const v of can(to, m.lv)) if (!m.m.includes(v) && m.m.length < 4) m.m.push(v);
     yield* learns(m);
+  }
+
+  // it holds something, and it is getting tight: it eats that, once. (Those who play from two pages have copies along, which hold nothing)
+  function* nibbles(s) {
+    const q = DUEL.bite(s);
+    if (!q) return;
+    H.keep();
+    on(s, { d: 34 });
+    burst(heart(s), [1, 0.9, 0.5], 14, { s: 2, v: 14, g: -10, r: 1.1, l: 0.9 });
+    SOUND.pop();
+    yield* tell(nm(s.mon) + " eats the " + SNACKS.name(q.food) + " it was holding.", -0.2);
+    q.swallow();
+    yield* tell(q.says, -0.2);
+    if (SNACKS.learns(s.mon, q.food)) yield* tell("There is nothing it likes better!", -0.2);
+  }
+  // something to eat for the wild one: it stays where it is, and the jar holds better. True if it was put down
+  function* feeds(o) {
+    const L = SNACKS.got(),
+      known = DEX.of(o.mon.k).likes,
+      i = yield* ask(
+        "What do you put down?",
+        L.map(([f, n]) => ({
+          t: MORE.FOODS[f],
+          sub: n + (n > 1 ? " of them" : " left") + (known && SNACKS.likes(o.mon.k, f) ? ". Likes it best" : ""),
+        })),
+        "Back",
+      );
+    if (i < 0) return false;
+    const f = L[i][0];
+    MORE.add(f, -1);
+    o.fed = SNACKS.jar(o.mon.k, f);
+    on(o, { d: 40, turn: -0.4 });
+    yield* tell("Down comes the " + SNACKS.name(f) + ", as big as a house.", -0.2);
+    yield* over(0.8, t => {
+      o.off = [0, Math.abs(Math.sin(t * Math.PI * 3)) * 3, 0];
+      if (Math.random() < 0.3) burst(heart(o), [1, 0.9, 0.5], 1, { s: 2, v: 9, g: -8, r: 1, l: 0.7 });
+    });
+    o.off = [0, 0, 0];
+    yield* tell(
+      nm(o.mon) +
+        (SNACKS.likes(o.mon.k, f)
+          ? " forgets that you are there. There is nothing it likes better!"
+          : " eats, and has no time for anything else."),
+    );
+    SNACKS.learns(o.mon, f);
+    return true;
   }
 
   // ---- the jar: it comes down out of the sky, and the nearer the ring is to the bug when you say so the better it holds
@@ -935,16 +894,7 @@ const BUGS = (() => {
     SOUND.clink();
     burst(at(o), [0.86, 0.76, 0.6], 12, { s: 4, r: 2, g: 6, v: 16, l: 0.7 });
     yield* tell(q < 0.12 ? "Perfect!" : q < 0.35 ? "Nicely placed." : "A bit crooked…", -0.2);
-    const lead = B.me.mon.lv - o.mon.lv,
-      p = clamp(
-        (0.98 - 0.72 * (o.hp / o.most)) *
-          (q < 0.12 ? 1.5 : q < 0.35 ? 1.15 : 0.8) *
-          (o.sleep ? 1.4 : 1) *
-          clamp(1 + lead * 0.05, 0.5, 1.4) *
-          clamp(0.62 + D[o.mon.k].often * 0.14, 0.66, 1.1),
-        0.06,
-        0.97,
-      ),
+    const p = DUEL.holds(o, B.me.mon.lv, q < 0.12 ? 1.5 : q < 0.35 ? 1.15 : 0.8),
       got = Math.random() < p,
       n = got ? 3 : 1 + Math.floor(Math.random() * 2);
     for (let i = 0; i < n; i++) {
@@ -977,9 +927,8 @@ const BUGS = (() => {
     const S = mine(),
       m = o.mon,
       fresh = !S.got[m.k];
-    S.got[m.k] = 1;
-    if (m.s) (S.gold || (S.gold = {}))[m.k] = 1;
-    m.from = { on: Date.now(), at: H.g.isle.id };
+    m.from = { on: Date.now(), at: H.g.isle.id, how: "caught" };
+    DEX.note("caught", m);
     (S.team.length < TEAM ? S.team : S.box).push(m);
     burst(add(at(o), [0, 16, 0]), [1, 0.9, 0.5], 24, { s: 14, v: 30, r: 1.4, l: 1.1 });
     SOUND.prize();
@@ -1057,6 +1006,12 @@ const BUGS = (() => {
 
   // ---- all of a battle. o: {wild: a bug, or foe: one of BUGDATA.table with its team, like: the island}
   function* fight(o) {
+    if (o.wild) DEX.see(o.wild, 1);
+    const r = yield* bout(o);
+    if (o.wild && (r === "won" || r === "gone")) DEX.note(r === "won" ? "beat" : "gone", o.wild);
+    return r;
+  }
+  function* bout(o) {
     const S = mine();
     const peer = o.foe && o.foe.peer;
     B.wild = !!o.wild;
@@ -1085,7 +1040,6 @@ const BUGS = (() => {
       look([20, 5, 10], [14, 9, -20], 26, { cut: true });
       look([4, 7, 14], [15, 12, -22], 36, { pace: 1 });
       B.foe.hid = false;
-      S.seen[o.wild.k] = 1;
       yield* wait(0.5);
       if (o.wild.s) {
         SOUND.prize();
@@ -1134,6 +1088,8 @@ const BUGS = (() => {
             },
             B.wild ? { t: "Jar", sub: foe.hp < foe.most * 0.4 ? "Good moment" : "" } : { t: "Look closer" },
             { t: B.wild ? "Tiptoe off" : "Give up" },
+            // (once: then it has had enough)
+            ...(B.wild && !foe.fed && SNACKS.got().length ? [{ t: "Snack", sub: "It stays for that" }] : []),
           ],
           k = yield* ask("What will " + nm(me.mon) + " do?", main);
         if (k === 0) {
@@ -1167,6 +1123,8 @@ const BUGS = (() => {
             yield* tell(nm(foe.mon) + ", the " + D[foe.mon.k].title + ". " + D[foe.mon.k].say, 1.4);
             usual();
           }
+        } else if (k === 4) {
+          if (yield* feeds(foe)) todo = ["snack"];
         } else if (
           !B.wild ||
           // (the way back has the thumb and the key, so pressing twice changes nothing)
@@ -1191,7 +1149,7 @@ const BUGS = (() => {
         yield* tell(B.wild ? "You tiptoe off. The ground shakes a little." : "You call it a day. No hard feelings.");
         return "left";
       }
-      const quick = s => stat(s.mon, 3) * bent(s.st.quick) * (0.95 + 0.1 * roll());
+      const quick = s => DUEL.speed(s, roll);
       if (peer) {
         // who is taken back is taken back first
         B.fhp.set(foe.mon, foe.hp);
@@ -1200,14 +1158,14 @@ const BUGS = (() => {
           else if (q === 1 && fdo[0] === "swap") yield* theirs(fdo[1], them);
       }
       const mv = todo[0] === "move" && todo[1],
-        fm = peer ? fdo[0] === "move" && fdo[1] : picks(foe, B.me);
+        fm = peer ? fdo[0] === "move" && fdo[1] : todo[0] !== "snack" && DUEL.picks(foe, B.me, Math.random);
       if (todo[0] === "jar") {
         tries++;
         if (yield* jar()) {
           yield* gains(true, foe.mon, 0.7);
           return "caught";
         }
-        if (tries > 1 && Math.random() < 0.14) {
+        if (tries > 1 && !foe.fed && Math.random() < 0.14) {
           yield* over(0.8, t => (foe.off = [t * 60, t * t * 70, -t * 60]));
           foe.hid = true;
           yield* tell(nm(foe.mon) + " has had enough of jars, and is off.");
@@ -1224,6 +1182,7 @@ const BUGS = (() => {
         ].filter(q => q[2]);
       if (!meFirst) order.reverse();
       for (const [s, t, m] of order) if (s.hp > 0 && t.hp > 0) yield* runs(s, t, m);
+      if (B.foe.hp > 0) yield* nibbles(B.me);
       B.hp.set(B.me.mon, B.me.hp);
       B.fhp.set(B.foe.mon, B.foe.hp);
       if (B.foe.hp <= 0) {
@@ -1275,6 +1234,7 @@ const BUGS = (() => {
       n = foe.name || H.cap(H.name(foe.who)),
       mineG = B.giants[B.giants.length - 1];
     B.ui = false;
+    if (r === "won" || r === "lost") DEX.note(r, S.team[0], { of: n });
     if (r === "won") {
       const first = !foe.peer && !foe.cup && !S.won[foe.who];
       if (!foe.peer && !foe.cup) S.won[foe.who] = (S.won[foe.who] || 0) + 1;
@@ -1302,6 +1262,7 @@ const BUGS = (() => {
     // (against somebody from another page it is all learnt at the end, by those who are really yours)
     if (foe.peer && (r === "won" || r === "lost")) {
       ties = null;
+      LOG.write("battle", "You " + r + " against " + foe.name + ".", { with: foe.name, won: r === "won" });
       const lv = foe.team[0].lv;
       for (const m of S.team.slice(0, TEAM)) {
         const n = Math.round((14 + Math.min(lv, m.lv) * 9) * (r === "won" ? 1.6 : 0.9));
@@ -1337,10 +1298,10 @@ const BUGS = (() => {
       yield* tell(D[L[i].mon.k].say, 0.7);
       if ((yield* ask("Is it to be " + nm(L[i].mon) + "?", [{ t: "Yes, this one" }], "Let me see them again")) === 0) {
         const m = L[i].mon;
-        m.from = { on: Date.now(), at: "hearth" };
+        m.from = { on: Date.now(), at: "hearth", how: "first" };
         S.team.push(m);
-        S.got[m.k] = S.seen[m.k] = 1;
-        for (const q of L) S.seen[q.mon.k] = 1;
+        for (const q of L) DEX.see(q.mon);
+        DEX.note("first", m);
         SOUND.prize();
         burst(heart(L[i]), [1, 0.9, 0.5], 24, { s: 14, v: 28, r: 1.3, l: 1.1 });
         yield* over(0.8, t => (L[i].off = [0, Math.abs(Math.sin(t * Math.PI * 2)) * 8, 0]));
@@ -1422,6 +1383,8 @@ const BUGS = (() => {
     });
   const meet = w => {
     if (!mine().team.length) return begin(() => meet(w));
+    // (nobody else meets it meanwhile: keepers.js)
+    if (!B && !enter.busy) w.met = 1;
     const me = giant(H.S.me, -0.17, 176, 58, (A.being(H.S.me).size * 12.4) | 0);
     enter("patch", w.like, [me], function* () {
       const r = yield* fight({ wild: make(w.k, w.lv, w.s) });
@@ -1448,8 +1411,7 @@ const BUGS = (() => {
   let ties = null, // the one that is played with
     asking = null, // whom I have asked, and what they say
     asked = null; // who has asked me
-  const KEYS = Object.keys(MV),
-    carry = L =>
+  const carry = L =>
       L.slice(0, TEAM).map(m => Object.assign({ k: m.k, lv: m.lv, m: m.m.slice(0, 4) }, m.s ? { s: 1 } : null)),
     // a team out of somebody else's page: all of it as it should be, or none
     sound = L =>
@@ -1466,7 +1428,7 @@ const BUGS = (() => {
           Array.isArray(m.m) &&
           m.m.length > 0 &&
           m.m.length <= 4 &&
-          m.m.every(v => KEYS.includes(v)),
+          m.m.every(v => Object.hasOwn(MV, v)),
       )
         ? carry(L)
         : null,
@@ -1527,22 +1489,35 @@ const BUGS = (() => {
     ) {
       const [a, b] = m.w,
         at = v => Number.isInteger(v) && v >= 0 && v < TEAM,
-        ok = m.a === "next" ? at(a) : a === "go" || (a === "move" && KEYS.includes(b)) || (a === "swap" && at(b));
+        ok =
+          m.a === "next"
+            ? at(a)
+            : a === "go" || (a === "move" && typeof b === "string" && Object.hasOwn(MV, b)) || (a === "swap" && at(b));
       if (ok && !ties.box.has(m.a + m.n)) ties.box.set(m.a + m.n, [a, b]);
     }
   };
   // yes, let's
-  const accept = () => {
-    const q = asked;
-    asked = null;
-    if (!q || B || enter.busy) return;
-    const dice = 1 + Math.floor(Math.random() * 4e9);
-    H.tell(q.id, { t: "bug", a: "yes", team: carry(mine().team), dice });
-    const foe = meets(q.id, q.team, dice, false);
-    enter("table", "", crowd(foe.who), () => table(foe));
-  };
+  const yes = () => {
+      const q = asked;
+      asked = null;
+      // (a pack that one of them needs may have been taken out since)
+      if (!(sound(q.team) && mine().team.length)) {
+        H.tell(q.id, { t: "bug", a: "no", why: "busy" });
+        return null;
+      }
+      const dice = 1 + Math.floor(Math.random() * 4e9);
+      H.tell(q.id, { t: "bug", a: "yes", team: carry(mine().team), dice });
+      return meets(q.id, q.team, dice, false);
+    },
+    accept = () => {
+      if (!asked || B || enter.busy) return;
+      const foe = yes();
+      if (foe) enter("table", "", crowd(foe.who), () => table(foe));
+    };
   // whoever is over stands with the others, and is asked first
   function* asks(p) {
+    // (they have asked already, and sit there waiting: asking back is a yes)
+    if (asked && asked.id === p.id) return yes();
     asking = { id: p.id, said: null };
     H.tell(p.id, { t: "bug", a: "ask", team: carry(mine().team) });
     yield* ask("Asking " + p.name + "…", [], "Never mind", {
@@ -1649,6 +1624,16 @@ const BUGS = (() => {
         giant(q.f.who, -0.86 + (1.72 * i) / Math.max(1, L.length - 1), 214, 62 + ((i * 5) % 3) * 8, big(q.f.who)),
       );
     enter("table", "", [...G, giant(H.S.me, Math.PI + 0.2, 216, 74, big(H.S.me))].filter(Boolean), chooses);
+  };
+  // somebody who is over, asked straight away: no going round the table first
+  const challenge = id => {
+    const p = H.people().find(p => p.id === id);
+    if (!p) return;
+    if (!mine().team.length) return begin(() => challenge(id));
+    enter("table", "", crowd(A.kindOf(p.as) ? p.as : "bear"), function* () {
+      const foe = yield* asks(p);
+      if (foe) yield* table(foe);
+    });
   };
   const against = foe => {
     if (!mine().team.length) return begin(() => against(foe));
@@ -1848,6 +1833,8 @@ const BUGS = (() => {
     const st = A.st,
       m = st.me,
       i = H.g.isle;
+    // (whose pack was taken out is gone with it)
+    wild = wild.filter(w => D[w.k]);
     for (const w of wild) {
       w.t += d;
       const b = w.b;
@@ -1885,16 +1872,21 @@ const BUGS = (() => {
     const G = i && BUGDATA.wild[i.id];
     if (!G || wild.length >= 5 || H.busy()) return;
     const L = Object.keys(D).filter(k => D[k].where.includes(i.id) && (!D[k].hours || D[k].hours.includes(st.tod)));
-    let r = Math.random() * L.reduce((a, k) => a + D[k].often, 0),
-      k = L.find(k => (r -= D[k].often) <= 0) || L[0];
+    // (what is put out about here draws some of them, and right up to it: lures.js)
+    const drawn = LURES.about(st.props, m),
+      often = k => D[k].often * LURES.times(drawn, D[k].t);
+    let r = Math.random() * L.reduce((a, k) => a + often(k), 0),
+      k = L.find(k => (r -= often(k)) <= 0) || L[0];
     if (!k) return;
     for (let n = 0; n < 12; n++) {
       const a = rnd(0, TAU),
         d = rnd(24, 95),
-        x = m.x + Math.sin(a) * d,
-        z = m.z + Math.cos(a) * d,
+        by = LURES.spot(drawn, D[k].t),
+        [x, z] = by || [m.x + Math.sin(a) * d, m.z + Math.cos(a) * d],
         s = Math.random() < lucky(k) ? 1 : 0,
         b = A.being(skin({ k, s }), x, z, A.kindOf(k).hi * D[k].big * 0.42);
+      // (nobody appears under one's nose)
+      if (by && Math.hypot(x - m.x, z - m.z) < 11) continue;
       if (!H.dry(x, z) || A.blocked(b, x, z) || wild.some(w => Math.hypot(w.x - x, w.z - z) < 22)) continue;
       b.y = A.high(x, z);
       b.yaw = b.want = rnd(0, TAU);
@@ -1906,6 +1898,37 @@ const BUGS = (() => {
   };
   // ---- the first of yours comes along on foot, or on the wing
   let pal = null;
+  // while one stands about, it goes and has a look at something that was put out nearby. Where to, or null: it stays with one
+  const curious = (m, d) => {
+    const b = pal.b,
+      far = p => Math.hypot(p.x - m.x, p.z - m.z);
+    if (pal.see) {
+      const { p } = pal.see;
+      // (called off at once when one walks on, or picks the thing up)
+      if (
+        (pal.see.t -= d) > 0 &&
+        far(p) < 30 &&
+        Math.hypot(pal.see.x - m.x, pal.see.z - m.z) < 3 &&
+        A.st.props.includes(p)
+      )
+        return pal.see.to;
+      if (pal.see.t <= 0) pal.glad = LURES.of(p.name) === D[H.S.bugs.team[0].k].t ? 1.6 : 0.6;
+      pal.see = null;
+      pal.idle = 0;
+      pal.back = true;
+      return null;
+    }
+    if (pal.idle < 3 || Math.random() > d * 0.25) return null;
+    const L = A.st.props.filter(p => LURES.put(p) && far(p) < 24 && far(p) > 4);
+    if (!L.length) return null;
+    const p = one(L),
+      l = Math.max(0.1, Math.hypot(b.x - p.x, b.z - p.z)),
+      r = p.r + b.size * 0.5 + 1.2,
+      to = [p.x + ((b.x - p.x) / l) * r, p.z + ((b.z - p.z) / l) * r];
+    if (!H.dry(...to) || A.blocked(b, ...to)) return null;
+    pal.see = { p, to, x: m.x, z: m.z, t: 5 };
+    return to;
+  };
   const along = d => {
     const S = H.S.bugs,
       m = A.st.me,
@@ -1925,13 +1948,18 @@ const BUGS = (() => {
     }
     const b = pal.b,
       side = 5.2 + b.size * 0.4,
-      to = [m.x - Math.sin(m.yaw) * side + Math.cos(m.yaw) * 2.6, m.z - Math.cos(m.yaw) * side - Math.sin(m.yaw) * 2.6],
+      see = curious(m, d),
+      to = see || [
+        m.x - Math.sin(m.yaw) * side + Math.cos(m.yaw) * 2.6,
+        m.z - Math.cos(m.yaw) * side - Math.sin(m.yaw) * 2.6,
+      ],
       dx = to[0] - b.x,
       dz = to[1] - b.z,
       l = Math.hypot(dx, dz),
       far = Math.hypot(m.x - b.x, m.z - b.z);
     // (it lets you get ahead a little, and then hurries)
-    const go = pal.v > 0.5 ? l > 1.2 : far > side + 3.5;
+    const go = pal.v > 0.5 || see || pal.back ? l > 1.2 : far > side + 3.5;
+    if (!see && !go) pal.back = false;
     pal.v += ((go ? Math.min(46, 7 + l * 3.4) : 0) - pal.v) * (1 - Math.exp(-d * 8));
     if (pal.v > 0.4 && l > 0.05) {
       const s = Math.min(l, pal.v * d);
@@ -1941,8 +1969,9 @@ const BUGS = (() => {
       pal.idle = 0;
     } else {
       pal.idle += d;
+      if (see) b.want = Math.atan2(pal.see.p.x - b.x, pal.see.p.z - b.z);
       // left alone it looks at you, and sometimes about
-      if (pal.idle > 0.8)
+      else if (pal.idle > 0.8)
         b.want = Math.atan2(m.x - b.x, m.z - b.z) + (Math.sin(T * 0.7) > 0.6 ? Math.sin(T * 1.9) * 1.1 : 0);
     }
     b.yaw += A.turn(b.want - b.yaw) * (1 - Math.exp(-d * 9));
@@ -1967,6 +1996,13 @@ const BUGS = (() => {
     start: h => {
       H = h;
       A = h.api;
+      DEX.start({
+        get S() {
+          return h.S;
+        },
+        at: () => (h.g.isle ? h.g.isle.id : "hearth"),
+        isleName: h.isleName,
+      });
       document.body.append(el("div", "", ""), el("div", "", ""));
       const [q, w] = [...document.body.children].slice(-2);
       w.id = "bugwipe";
@@ -1986,8 +2022,11 @@ const BUGS = (() => {
     get wild() {
       return wild;
     },
+    // somebody else has met this one (keepers.js)
+    taken: w => (wild = wild.filter(q => q !== w)),
     meet,
     against,
+    challenge,
     descend,
     face1,
     skin,
@@ -2003,7 +2042,7 @@ const BUGS = (() => {
         if (H) {
           about(d);
           along(d);
-          if (asked && T > asked.till) {
+          if (asked && (T > asked.till || !H.people().some(p => p.id === asked.id))) {
             H.tell(asked.id, { t: "bug", a: "no", why: "late" });
             asked = null;
           }
@@ -2102,7 +2141,10 @@ const BUGS = (() => {
         back = L.find(b => b.classList.contains("back"));
       B.hurry = true;
       if (B.asking && L.length) {
-        if (/^(Arrow|Key[WASD]$|Digit[1-4]$)/.test(k)) {
+        if (
+          /^(Arrow|Key[WASD]$|Digit[1-4]$)/.test(k) ||
+          (k === "Digit5" && !document.body.classList.contains("padded"))
+        ) {
           const pad = { Digit1: "ArrowUp", Digit2: "ArrowDown", Digit3: "ArrowDown" }[k];
           if (/^Digit/.test(k) && !document.body.classList.contains("padded")) {
             const b = $("bugask").querySelectorAll("button")[+k[5] - 1];

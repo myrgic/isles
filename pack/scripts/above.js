@@ -362,7 +362,7 @@ const ABOVE = (() => {
     strip(INNER[1] - 1.6, 0.22, BLUE, 60);
     strip(OUTER[0] + 1.6, 0.22, BLUE);
     strip(OUTER[1] - 1.8, 0.3, [1.4, 1.05, 0.4]);
-    // the ways across
+    // the ways across: their ends lie on the decks, a hair above them
     const way = (x0, z0, x1, z1, w) => {
       const l = Math.hypot(x1 - x0, z1 - z0),
         n = Math.round(l / 5),
@@ -374,10 +374,10 @@ const ABOVE = (() => {
         for (const s of [-1, 0])
           plate(
             [
-              P(u0, s * w + 0.1, 0),
-              P(u1, s * w + 0.1, 0),
-              P(u1, (s + 1) * w - 0.1, 0),
-              P(u0, (s + 1) * w - 0.1, 0),
+              P(u0, s * w + 0.1, 0.015),
+              P(u1, s * w + 0.1, 0.015),
+              P(u1, (s + 1) * w - 0.1, 0.015),
+              P(u0, (s + 1) * w - 0.1, 0.015),
             ].reverse(),
             (i + s) % 2 ? WHITE : BONE,
           );

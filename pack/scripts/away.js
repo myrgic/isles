@@ -1,4 +1,4 @@
-// The places that aren't on the isles (below.js, above.js): one goes there and comes back, and while one is away the isles stand still. What they have in common is here: how the land, the herd and what was put out are laid by and brought out again, how those who live there pass the time, the films, and what isles.js asks of whichever it is. A place is {id: also its arena and its hour, NAME, FOLK, spot, face, view, wide, edge, begin, end, tick, scene, offer, eye, dry, sub, luck, showing}. Author: wingnut.
+// The places that aren't on the isles (below.js, above.js): one goes there and comes back, and while one is away the isles stand still. Friends who are in the same place see each other there (together.js). What they have in common is here: how the land, the herd and what was put out are laid by and brought out again, how those who live there pass the time, the films, and what isles.js asks of whichever it is. A place is {id: also its arena and its hour, NAME, FOLK, spot, face, view, wide, edge, begin, end, tick, scene, offer, eye, dry, sub, luck, showing}. Author: wingnut.
 "use strict";
 const AWAY = (() => {
   const PLACES = [],
@@ -30,7 +30,8 @@ const AWAY = (() => {
       S.come = (S.come || 0) + 1;
       st.herd = [];
       st.props = [];
-      [m.x, m.z] = p.spot;
+      // (friends who come in after one another don't stand inside each other)
+      [m.x, m.z] = [p.spot[0] + [0, 6, -6, 11][H.berth()], p.spot[1]];
       m.act = "";
       m.actK = 0;
       A.enter(p.id, p.id);
