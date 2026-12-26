@@ -94,6 +94,7 @@ section{padding-block:clamp(38px,4.8vw,70px)}main{padding-block:clamp(20px,3vw,4
 .know dt{font-weight:800;font-size:20px;margin-bottom:4px}.know dd{color:#d5e6f2}
 .newsh{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 30px}.newsh p{color:var(--pale)}
 #items{list-style:none;padding:0;margin-top:30px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}#items li{background:#fff;color:var(--ink);border-radius:26px;overflow:hidden;box-shadow:0 6px 0 #17334950}#items img{aspect-ratio:16/9;object-fit:cover;background:#12a3bf}#items div{padding:16px 20px 22px}#items time{font-size:14.5px;color:#4b6a7f;font-weight:800}#items h3{font-size:20px;margin:4px 0 6px;text-wrap:balance}#items p{font-size:15.5px;line-height:1.5;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+#items li.notice p{display:block;overflow:visible;margin-bottom:.6em}@media(min-width:601px){#items li.notice{grid-column:span 2}#items:has(li.notice) li:first-child p{-webkit-line-clamp:18}}
 #items li:first-child{grid-column:span 2;grid-row:span 2}#items li:first-child h3{font-size:28px}#items li:first-child p{font-size:17px;-webkit-line-clamp:7}
 
 .floor{position:relative;overflow:hidden;background:var(--floor)}
@@ -232,13 +233,13 @@ const FOLK=[
  ["duke","The Duke","“My cane is purely decorative. As am I.”"],
  ["wingnut","Wingnut","“If it wobbles, that’s a feature. If it falls off, that’s a boat.”"],
  ["cog","Cog","“I keep a list of everything nice that happens here. It’s a long list.”"]];
-// the news is the game's own: what the version that lies at play/ has under What's new, its release first
+// the news is the game's own: what the version that lies at play/ has under What's new, its release first; and the notices, which come without a version (news/notices.json, made by tools/notices.js where the game is made)
 const day=d=>new Date(d).toLocaleDateString("en",{day:"numeric",month:"long"});
-const news=async()=>{const get=async f=>{const r=await fetch("play/pack/"+f,{cache:"no-cache"});if(!r.ok)throw r.status;return r.json()},[P,N]=await Promise.all([get("pack.json"),get("text/news.json")]);
-  $("ver").textContent=P.version;const L=N.data,top=L.find(n=>n.release===P.version)||L[0],six=[top,...L.filter(n=>n!==top&&(n.media||[]).length)].slice(0,5);
+const news=async()=>{const get=async f=>{const r=await fetch(f,{cache:"no-cache"});if(!r.ok)throw r.status;return r.json()},[P,N,T]=await Promise.all([get("play/pack/pack.json"),get("play/pack/text/news.json"),get("news/notices.json").then(T=>T.data.filter(n=>n.id&&n.title&&n.date&&Array.isArray(n.text))).catch(()=>[])]);
+  $("ver").textContent=P.version;const L=[...T.map(n=>({...n,notice:1})),...N.data].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0),top=L.find(n=>n.release===P.version)||L[0],six=[top,...L.filter(n=>n!==top&&(n.notice||(n.media||[]).length))];let room=4;/* (cells beside the first: a notice takes two) */six.splice(1,99,...six.slice(1).filter(n=>room>0&&(room-=n.notice?2:1)>=0));
   $("items").replaceChildren(...six.map(n=>{const li=document.createElement("li"),b=document.createElement("div"),el=(t,x)=>{const e=document.createElement(t);e.textContent=x;return e},m=(n.media||[])[0],pic=m&&(m.poster||(m.kind==="image"?m.src:""));
-    if(pic){const i=document.createElement("img");i.loading="lazy";i.alt=m.alt||"";i.src="play/pack/"+pic;li.append(i)}
-    const t=el("time",day(n.date));t.dateTime=n.date;b.append(t,el("h3",n.title),el("p",(n.text||[]).join(" ")));li.append(b);return li}))};
+    if(pic){const i=document.createElement("img");i.loading="lazy";i.alt=m.alt||"";i.src=(n.notice?"":"play/pack/")+pic;li.append(i)}
+    const t=el("time",day(n.date));t.dateTime=n.date;b.append(t,el("h3",n.title),...n.notice?n.text.map(x=>el("p",x)):[el("p",(n.text||[]).join(" "))]);li.append(b);if(n.notice)li.className="notice";return li}))};
 news().catch(()=>$("news").remove());
 
 // ---- the harbour at the hour it is for whoever looks (the game's own hours)
