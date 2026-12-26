@@ -232,12 +232,12 @@ const FOLK=[
  ["duke","The Duke","“My cane is purely decorative. As am I.”"],
  ["wingnut","Wingnut","“If it wobbles, that’s a feature. If it falls off, that’s a boat.”"],
  ["cog","Cog","“I keep a list of everything nice that happens here. It’s a long list.”"]];
-// the news is the game's own: what the version that lies at play/ has under What's new, its release first
+// the news is the game's own: what the version that lies at play/ has under What's new, its release first; and the notices, which come without a version (news/notices.json, made by tools/notices.js where the game is made)
 const day=d=>new Date(d).toLocaleDateString("en",{day:"numeric",month:"long"});
-const news=async()=>{const get=async f=>{const r=await fetch("play/pack/"+f,{cache:"no-cache"});if(!r.ok)throw r.status;return r.json()},[P,N]=await Promise.all([get("pack.json"),get("text/news.json")]);
-  $("ver").textContent=P.version;const L=N.data,top=L.find(n=>n.release===P.version)||L[0],six=[top,...L.filter(n=>n!==top&&(n.media||[]).length)].slice(0,5);
+const news=async()=>{const get=async f=>{const r=await fetch(f,{cache:"no-cache"});if(!r.ok)throw r.status;return r.json()},[P,N,T]=await Promise.all([get("play/pack/pack.json"),get("play/pack/text/news.json"),get("news/notices.json").catch(()=>({data:[]}))]);
+  $("ver").textContent=P.version;const L=[...T.data.map(n=>({...n,notice:1})),...N.data].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0),top=L.find(n=>n.release===P.version)||L[0],six=[top,...L.filter(n=>n!==top&&(n.notice||(n.media||[]).length))].slice(0,5);
   $("items").replaceChildren(...six.map(n=>{const li=document.createElement("li"),b=document.createElement("div"),el=(t,x)=>{const e=document.createElement(t);e.textContent=x;return e},m=(n.media||[])[0],pic=m&&(m.poster||(m.kind==="image"?m.src:""));
-    if(pic){const i=document.createElement("img");i.loading="lazy";i.alt=m.alt||"";i.src="play/pack/"+pic;li.append(i)}
+    if(pic){const i=document.createElement("img");i.loading="lazy";i.alt=m.alt||"";i.src=(n.notice?"":"play/pack/")+pic;li.append(i)}
     const t=el("time",day(n.date));t.dateTime=n.date;b.append(t,el("h3",n.title),el("p",(n.text||[]).join(" ")));li.append(b);return li}))};
 news().catch(()=>$("news").remove());
 
