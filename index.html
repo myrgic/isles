@@ -45,6 +45,20 @@ nav .play{margin-left:auto}
 .seg button:hover{background:#ffffff24}.seg button[aria-pressed=true]{background:#fff;color:var(--ink)}
 .surf{position:absolute!important;left:0;right:0;bottom:-1px;height:34px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='144' height='34'%3E%3Cpath d='M0 18Q36 -8 72 18T144 18V34H0Z' fill='%230b7391'/%3E%3C/svg%3E") 0 0/144px 34px}
 
+/* what's new, in the picture: the newest with a picture and the ones after it below; a row to push along where there is no room beside the words */
+#fresh{position:absolute;right:max(20px,50% - 620px);top:96px;width:clamp(320px,29vw,372px);background:#fff;color:var(--ink);border-radius:28px;box-shadow:0 8px 0 #17334950;padding:16px 16px 8px}
+#fresh h2{font-size:23px;padding:0 4px 10px}#feed{list-style:none;margin:0;padding:0}
+#feed a{display:grid;grid-template-columns:76px minmax(0,1fr);gap:0 14px;align-items:center;padding:9px 4px;text-decoration:none;border-radius:14px}#feed a:hover b{text-decoration:underline}
+#feed img{border-radius:12px;aspect-ratio:4/3;object-fit:cover;background:#12a3bf}#feed b{display:block;font-size:16px;line-height:1.25;text-wrap:balance}#feed time{font-size:14px;line-height:1.4;color:#4b6a7f;font-weight:800}
+#feed li:first-child a{display:block;padding:0 0 9px}#feed li:first-child img{aspect-ratio:16/8.5;border-radius:18px;margin-bottom:10px}#feed li:first-child b{font-size:19px}#feed li:first-child span{display:block;padding:0 4px}
+#feed li+li{border-top:2px solid #e3eff5}#fresh>a{display:flex;align-items:center;min-height:44px;padding:0 4px;font-weight:800;font-size:16px;border-top:2px solid #e3eff5}
+@media(min-width:900px){#feed li:nth-child(n+5){display:none}}@media(min-width:900px) and (max-height:800px){#feed li:nth-child(n+4){display:none}}@media(min-width:900px) and (max-height:690px){#feed li:nth-child(n+3){display:none}}
+nav a{white-space:nowrap}@media(min-width:861px) and (max-width:1080px){nav{gap:14px;font-size:15px}.hours p{display:none}}
+@media(max-width:899px){#fresh{position:relative;inset:auto;width:auto;margin-top:22px;padding:0;background:none;box-shadow:none;color:#fff}#fresh h2{font-size:20px;padding:0 20px 8px;text-shadow:0 1px 0 #173349,0 0 12px #173349cc}#fresh>a{display:none}
+#feed{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;padding:0 20px 8px;scroll-padding:20px;scrollbar-width:none}#feed::-webkit-scrollbar{display:none}#feed li{flex:0 0 min(270px,76vw);scroll-snap-align:start;border:0!important}
+#feed li a,#feed li:first-child a{display:grid;height:100%;background:#fff;color:var(--ink);border-radius:18px;padding:8px 12px 8px 8px;box-shadow:0 4px 0 #17334950}#feed li:first-child img{aspect-ratio:4/3;border-radius:12px;margin:0}#feed li:first-child b{font-size:16px}#feed li:first-child span{padding:0}#feed b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}}
+@media(max-width:600px){#fresh h2{padding-inline:16px}#feed{padding-inline:16px;scroll-padding:16px}}
+
 /* from here on down it gets deeper */
 main{background:linear-gradient(var(--shallow),var(--mid) 30%,var(--deep) 68%,var(--floor))}
 section{padding-block:clamp(38px,4.8vw,70px)}main{padding-block:clamp(20px,3vw,44px)}
@@ -107,7 +121,7 @@ footer .wrap{display:flex;align-items:center;flex-wrap:wrap;gap:8px 28px}footer 
 .calm .snd{display:none}
 @media(max-width:1020px){.folk{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:-20px;padding:6px 20px 14px;scroll-padding:20px}.folk li{flex:0 0 200px;scroll-snap-align:start}.know{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:1020px){#items{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:860px){.chart,.duo,.duo.flip{grid-template-columns:minmax(0,1fr)}.duo.flip img,.duo.flip video{order:-1}.film figcaption{flex-direction:column}.about div{min-height:0}.rest{grid-template-columns:minmax(0,1fr)}nav{gap:18px}nav a:not(.play){display:none}nav::before{content:"";flex:1}}
-@media(max-width:600px){#items{grid-template-columns:minmax(0,1fr)}#items li:first-child{grid-column:auto}#items li:nth-child(n+4){display:none}.wrap{width:calc(100% - 32px)}.does,.know{grid-template-columns:minmax(0,1fr)}.rest ul{columns:1}
+@media(max-width:600px){#items{grid-template-columns:minmax(0,1fr)}#items li:first-child{grid-column:auto}#items li:nth-child(n+6){display:none}.wrap{width:calc(100% - 32px)}.does,.know{grid-template-columns:minmax(0,1fr)}.rest ul{columns:1}
 .hero{height:clamp(620px,100svh,860px)}.hero .view img{object-position:50% 100%}nav{position:absolute!important;right:16px;top:0}.lead{margin-top:26px}.lead p{margin:18px 0;max-width:17em}.hours{padding-bottom:50px}.hours p{display:none}.seg{width:100%}.seg button{flex:1;padding:4px 2px}
 .sea{margin-inline:-8px;border-radius:24px}.sea button{font-size:13px}.sea button span{padding:4px 8px}#pin-gold span{translate:-72% -10%}#pin-marsh span{translate:-38% -10%}#pin-frost span{left:0;translate:-15% -10%}.folk{margin-inline:-16px;padding-inline:16px;scroll-padding:16px}footer p{width:100%}#pin-high span{left:100%;translate:-82% -10%}
 .floor .wrap{justify-content:flex-end;padding-bottom:34px}.floor img{object-position:46% 0;height:600px}.film video,.duo img,.duo video{border-radius:22px}.film{margin-top:26px}.sea .no b{font-size:23px;border-width:2px;inset:8%}}
@@ -117,18 +131,19 @@ footer .wrap{display:flex;align-items:center;flex-wrap:wrap;gap:8px 28px}footer 
 <body>
 <header class="hero">
   <picture class="view"><source id="tall" media="(max-aspect-ratio:4/5)" srcset="media/tall-eve.webp"><img id="view" src="media/hero-eve.webp" alt="Hearth Isle from the water: two wooden houses, a string of lights, a camper van, a sailing ship at the landing stage, and Vroku and Slowbrow side by side by the fire"></picture>
-  <nav class="wrap" aria-label="On this page"><a href="#news">News</a><a href="#map">The map</a><a href="#make">Your island</a><a href="#friends">Friends over</a><a href="#do">Things to do</a><a href="#who">Who lives here</a><a href="#know">Before you play</a><a class="play small" href="play/">Play</a></nav>
+  <nav class="wrap" aria-label="On this page"><a href="#news">What’s new</a><a href="#map">The map</a><a href="#make">Your island</a><a href="#friends">Friends over</a><a href="#do">Things to do</a><a href="#who">Who lives here</a><a href="#know">Before you play</a><a class="play small" href="play/">Play</a></nav>
   <div class="wrap lead">
     <h1 class="logo"><img src="media/logo.svg" width="418" height="208" alt="Myrgic Isles"></h1>
     <p>A sea full of islands, and room for yours. Fish, sail, keep critters, have friends over. Nothing hurries you.</p>
     <a class="play" href="play/">Play now</a>
   </div>
+  <aside id="fresh" aria-labelledby="freshh" hidden><h2 id="freshh">What’s new</h2><ul id="feed"></ul><a href="#news">Read all of it</a></aside>
   <div class="wrap hours"><div class="seg" role="group" aria-label="Time of day in the picture"><button id="h-day" data-h="day">Day</button><button id="h-eve" data-h="eve" aria-pressed="true">Evening</button><button id="h-dusk" data-h="dusk">Dusk</button><button id="h-night" data-h="night">Night</button></div><p>The hour on the isles is the hour where you are.</p></div>
   <div class="surf"></div>
 </header>
 <main>
 <section id="news" class="wrap" aria-labelledby="newsh">
-  <div class="newsh"><h2 id="newsh">News from the isles</h2><p><b>Version <span id="ver"></span></b> is what you play</p></div>
+  <div class="newsh"><h2 id="newsh">What’s new</h2><p><b>Version <span id="ver"></span></b> is what you play</p></div>
   <ul id="items"></ul>
 </section>
 <section id="arrive" class="wrap">
@@ -236,10 +251,14 @@ const FOLK=[
 // the news is the game's own: what the version that lies at play/ has under What's new, its release first; and the notices, which come without a version (news/notices.json, made by tools/notices.js where the game is made)
 const day=d=>new Date(d).toLocaleDateString("en",{day:"numeric",month:"long"});
 const news=async()=>{const get=async f=>{const r=await fetch(f,{cache:"no-cache"});if(!r.ok)throw r.status;return r.json()},[P,N,T]=await Promise.all([get("play/pack/pack.json"),get("play/pack/text/news.json"),get("news/notices.json").then(T=>T.data.filter(n=>n.id&&n.title&&n.date&&Array.isArray(n.text))).catch(()=>[])]);
-  $("ver").textContent=P.version;const L=[...T.map(n=>({...n,notice:1})),...N.data].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0),top=L.find(n=>n.release===P.version)||L[0],six=[top,...L.filter(n=>n!==top&&(n.notice||(n.media||[]).length))];let room=4;/* (cells beside the first: a notice takes two) */six.splice(1,99,...six.slice(1).filter(n=>room>0&&(room-=n.notice?2:1)>=0));
+  $("ver").textContent=P.version;const L=[...T.map(n=>({...n,notice:1})),...N.data].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0),top=L.find(n=>n.release===P.version)||L[0],six=[top,...L.filter(n=>n!==top&&(n.notice||(n.media||[]).length))];let room=8;/* (cells beside the first: a notice takes two) */six.splice(1,99,...six.slice(1).filter(n=>room>0&&(room-=n.notice?2:1)>=0));
   $("items").replaceChildren(...six.map(n=>{const li=document.createElement("li"),b=document.createElement("div"),el=(t,x)=>{const e=document.createElement(t);e.textContent=x;return e},m=(n.media||[])[0],pic=m&&(m.poster||(m.kind==="image"?m.src:""));
     if(pic){const i=document.createElement("img");i.loading="lazy";i.alt=m.alt||"";i.src=(n.notice?"":"play/pack/")+pic;li.append(i)}
-    const t=el("time",day(n.date));t.dateTime=n.date;b.append(t,el("h3",n.title),...n.notice?n.text.map(x=>el("p",x)):[el("p",(n.text||[]).join(" "))]);li.append(b);if(n.notice)li.className="notice";return li}))};
+    const t=el("time",day(n.date));t.dateTime=n.date;b.append(t,el("h3",n.title),...n.notice?n.text.map(x=>el("p",x)):[el("p",(n.text||[]).join(" "))]);li.append(b);if(n.notice)li.className="notice";li.id="new-"+six.indexOf(n);return li}));
+  // the first of them in the picture at the top as well, each leading to the whole of it
+  $("feed").replaceChildren(...six.slice(0,5).map((n,k)=>{const el=(t,x)=>{const e=document.createElement(t);if(x)e.textContent=x;return e},li=el("li"),a=el("a"),s=el("span"),i=el("img"),t=el("time",day(n.date)),m=(n.media||[])[0],pic=m&&(m.poster||(m.kind==="image"?m.src:""));
+    a.href="#new-"+k;t.dateTime=n.date;i.alt="";i.src=pic?(n.notice?"":"play/pack/")+pic:"media/isle-hearth.webp";s.append(t,el("b",n.title));a.append(i,s);li.append(a);return li}));
+  $("fresh").hidden=false};
 news().catch(()=>$("news").remove());
 
 // ---- the harbour at the hour it is for whoever looks (the game's own hours)
