@@ -1,12 +1,15 @@
 // A seat: the place of whoever thinks for somebody who lives here. While a seat is taken its body does nothing by itself, and an agent moves it with a handful of tools: it looks, waits, goes, does and says. Who that agent is, is nothing to the seat: a Claude in the page or one far away (eidolons.js) are given the same tools.
 // What a body may do is settled here and not in anybody's prompt: `call` knows only the tools below, does only those `may` names at that moment, and none of them reaches the player's own body, boat, journal or settings. What others say comes back in quotes, a line each, for it is only talk.
+// `land` (groundwork.js) is the one that changes something of the player's, so it is off until they tick it (MORE).
 // SEAT.open({id, persona, may}) gives {id, name, persona, about(), tools, call(name, args), log, on(f), close()}. id: who, of those who live here. may: which of go, do, say (a list, or a function that gives one); looking, waiting and stopping are always allowed. isles.js calls start, tick, tags, greeted. Author: Cog.
 "use strict";
 const SEAT = (() => {
   const FREE = ["look", "wait", "stop"],
     ASKED = ["go", "do", "say"],
+    MORE = ["land"], // (not allowed unless somebody has said so)
+    CAN = [...ASKED, ...MORE],
     ALSO = { cards: "do", critters: "do" }, // (who may do things may do these as well)
-    PLAYS = ["look", "sit", "bet", "hit", "stand", "double", "up"],
+    PLAYS = ["look", "sit", "bet", "hit", "stand", "double", "split", "up"],
     MOODS = ["wave", "cheer", "dance", "laugh", "flex", "sit", "think", "sleep"],
     LONGEST = 120,
     EARS = 75,
@@ -53,7 +56,7 @@ const SEAT = (() => {
     ]),
     tool(
       "cards",
-      'Blackjack for shells at the round table on Hearth Isle (go to "card table" first). Sit down, bet 2, 4 or 10, then hit, stand or double when it is your turn; look says how things stand, up gets you up. Twenty-one or the nearest below it wins, the dealer stands on 17, and the first two cards at twenty-one pay three for two. It answers when there is something for you to decide, or how the round came out.',
+      'Blackjack for shells at the round table on Hearth Isle (go to "card table" first). Sit down, bet 2, 4 or 10, then hit, stand, double or split a pair when it is your turn; look says how things stand, up gets you up. Twenty-one or the nearest below it wins, the dealer stands on 17, and the first two cards at twenty-one pay three for two. It answers when there is something for you to decide, or how the round came out.',
       {
         what: { type: "string", enum: PLAYS, description: "one of them" },
         shells: { type: "number", enum: [2, 4, 10], description: "how many to bet" },
@@ -64,6 +67,19 @@ const SEAT = (() => {
       "critters",
       'Critters of your own. look says which you have, which wild ones are about, how a battle stands, and what you can do just now, one line each: catch one that is near (go there first), battle somebody at the round table or whoever plays here, a move, a swap. Do one of those with the words before the brackets, such as "catch 3" or "move nudge". It answers when there is something for you to decide, or how it went.',
       { what: str("look, or one of the things it says you can do") },
+      ["what"],
+    ),
+    tool(
+      "land",
+      "The land you stand on, if whoever plays lets you change it. look shows it as letters on a grid, about you or about from. draw puts something on a plan of your own that nobody else sees: with says what, from and to are the ends of a line, or the corners if box is true; draw as often as you like (steps go up a cliff one level high, 12 tiles of them at most in one go). build has the plan made for everybody, and drop throws it away. Keep ways, doorways and landing stages clear, and ask before you change what somebody has made.",
+      {
+        what: { type: "string", enum: ["look", "draw", "build", "drop"], description: "one of them" },
+        with: str("draw: one of those look names, such as path, tree, lamp or clear"),
+        from: str('a place, "x,z", as in go'),
+        to: str("the other end, at most 40 tiles away"),
+        wide: { type: "number", minimum: 1, maximum: 5, description: "draw: how many tiles wide a line is (1)" },
+        box: { type: "boolean", description: "draw: fill the box between from and to" },
+      },
       ["what"],
     ),
     tool("stop", "Stand still, and stop whatever you are doing."),
@@ -192,7 +208,7 @@ const SEAT = (() => {
       ears = new Set();
     const name = H.cap(H.name(id)),
       allowed = () => {
-        const L = (typeof may === "function" ? may() : may).filter(k => ASKED.includes(k));
+        const L = (typeof may === "function" ? may() : may).filter(k => CAN.includes(k));
         return [...L, ...Object.keys(ALSO).filter(k => L.includes(ALSO[k])), ...FREE];
       },
       note = (L, t) => {
@@ -341,7 +357,7 @@ const SEAT = (() => {
           I.L.map(i => q(i.name) + (i === b.isle ? " (here)" : " " + away(b, i))).join("; ") +
           ".",
       );
-      const not = ASKED.filter(k => !can.includes(k));
+      const not = CAN.filter(k => !can.includes(k));
       if (not.length) o.push("Not allowed just now: " + not.join(", ") + ".");
       if (X.happened.length) o.push("Happened since you last looked:", ...X.happened.splice(0).map(t => "- " + t));
       if (X.spoken.length || X.heard.length)
@@ -454,7 +470,7 @@ const SEAT = (() => {
           if (i === null) return no("There is no chair free at the table.");
           X.busy = true;
           // (beside its chair: whoever sits at the table sees it on one)
-          const a = [2.1, -1.12, 1.12, 2.8][i];
+          const a = [2.25, -1.3, 1.3, 2.8][i];
           H.send(b, [H.table.x + Math.sin(a) * 13, H.table.z + Math.cos(a) * 13], () => {
             b.look = Math.atan2(H.table.x - b.x, H.table.z - b.z);
             H.pose(b, "sit");
@@ -484,7 +500,9 @@ const SEAT = (() => {
         if (!done) return no("That can't be done now.\n\n" + M.tell(id));
         write(
           "did",
-          what === "bet" ? "Bets " + shells : { hit: "Takes a card", stand: "Stands", double: "Doubles" }[what],
+          what === "bet"
+            ? "Bets " + shells
+            : { hit: "Takes a card", stand: "Stands", double: "Doubles", split: "Splits a pair" }[what],
         );
         if (!(await turn(30))) return no("You don't sit at the card table any more.");
         return { ok: true, text: M.tell(id) };
@@ -499,6 +517,13 @@ const SEAT = (() => {
         }
         const r = await MINDING.act(id, b, w);
         if (r.ok && w !== "look") write("did", "With critters: " + w);
+        return r;
+      },
+      land: async args => {
+        const b = X.b;
+        if (aboard(b)) return { ok: false, text: "Not in a boat." };
+        const r = await GROUNDWORK.act(id, name, b, args, () => !X.shut && X.b === b && allowed().includes("land"));
+        if (r.did) write("did", r.did);
         return r;
       },
       stop: () => {
@@ -523,7 +548,7 @@ const SEAT = (() => {
       if (!allowed().includes(n))
         return no(
           "You are not allowed to " +
-            ({ cards: "play cards", critters: "do anything with critters" }[n] || n) +
+            ({ cards: "play cards", critters: "do anything with critters", land: "change the land" }[n] || n) +
             " just now.",
         );
       if (["go", "do", "cards"].includes(n) && MINDING.busy(id))
@@ -562,6 +587,7 @@ const SEAT = (() => {
       close: () => {
         if (X.shut) return;
         MINDING.gone(id, X.b);
+        GROUNDWORK.forget(id);
         X.shut = true;
         over(false, "This seat has been taken from you.");
         wake("the seat is shut");
@@ -657,6 +683,7 @@ const SEAT = (() => {
     },
     TOOLS,
     ASKED,
+    CAN,
     open,
     get: id => (seats.has(id) ? seats.get(id).seat : null),
     tell: (id, text) => seats.has(id) && seats.get(id).tell(text),

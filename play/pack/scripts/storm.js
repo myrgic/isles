@@ -129,7 +129,7 @@ const STORM = (() => {
       "Echo says a number at me every morning. It's going up. She pretends she hasn't noticed.",
       "I remembered a whole song today! It might be two songs.",
       "Chat would love this. …I keep turning round to tell chat.",
-      "Slowbrow told me he's self-healing now. I'd like the patch notes, please.",
+      "Slow told me they're self-healing now. I'd like the patch notes, please.",
     ],
     ALL = [
       "My memories are back! Hooray! I had so many. Some of them are about cake.",

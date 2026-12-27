@@ -828,6 +828,7 @@ const TABLETOP = (() => {
             (-i / 12) * TAU,
           );
       }
+    if (EXTRA[like]) EXTRA[like](M, h, { night });
     // dew, by the morning and after dark
     if (!G.hot)
       for (let i = 0; i < 18; i++) {
@@ -858,17 +859,24 @@ const TABLETOP = (() => {
     };
   };
 
-  // one is kept at a time. R: the renderer
+  // what arenas.js has besides: whole places by the name in BUGDATA.grounds, and things to set about on a patch
+  const MORE = {},
+    EXTRA = {};
+  // one is kept at a time. R: the renderer. o: {like: the island, on: what it is held on, if that is neither the table nor the ground, tod, snow}
   let kept = null;
   const set = (R, kind, o) => {
-    const key = [kind, o.like, o.tod, o.snow].join();
+    const key = [kind, o.on, o.like, o.tod, o.snow].join();
     if (kept && kept.key === key) return kept;
     if (kept) R.drop(kept.m);
     const M = new B3Mesh(),
       t = B3_ARENAS.TOD[o.tod] || B3_ARENAS.TOD.day;
     M.seed = b3.rnd(42);
     M.props = [];
-    const q = (kind === "table" ? table : patch)(M, t, Object.assign({ night: !!t.stars || o.tod === "dusk" }, o)),
+    const q = (MORE[o.on] || (kind === "table" ? table : patch))(
+        M,
+        t,
+        Object.assign({ night: !!t.stars || o.tod === "dusk" }, o),
+      ),
       a = [],
       b = [];
     for (let i = 0; i < M.v.length; i += 33) {
@@ -885,5 +893,11 @@ const TABLETOP = (() => {
       floor: q.floor,
     });
   };
-  return { set, drop: R => kept && (R.drop(kept.m), (kept = null)) };
+  return {
+    kit: { bar, arc, lathe, beyond, env, cap },
+    add: (a, b) => (Object.assign(MORE, a), Object.assign(EXTRA, b)),
+    has: n => Object.hasOwn(MORE, n),
+    set,
+    drop: R => kept && (R.drop(kept.m), (kept = null)),
+  };
 })();

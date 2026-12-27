@@ -35,7 +35,7 @@ const ABYSS = (() => {
     A = null,
     T = 0,
     ride = null, // {u: which turtle, t}
-    whale = 0,
+    whale = null, // {x, y, z, yaw, turn, v, t, ph, amp}: it goes its own way, whoever looks on
     bits = [];
   const made = new Map(), // an island: {p: where, y, m: its mesh, clams}
     turtles = [],
@@ -463,13 +463,78 @@ const ABYSS = (() => {
     }
     const on = SWIM.on;
     for (const u of paths()) if (Math.hypot(u.i.x - on.x, u.i.z - on.z) < u.i.r + 460) glide(u, dt);
-    whale += dt * 0.02;
+    roam(dt, on);
     for (const q of sites()) {
       const d = Math.hypot(q.x - on.x, q.z - on.z);
       if (d > 160) continue;
       for (const c of q.clams) c.snap = Math.max(0, c.snap - dt);
       if (SWIM.under && d < NEAR && !mine().found.includes(q.i.id)) find(q);
     }
+  };
+
+  // the whale keeps to where there is no bottom. It comes out of the haze and goes back into it: never put down or taken away where anybody could see it
+  const HAZE = 270,
+    clear = (x, z) => SWIM.bed(x, z) < sea() - 100;
+  const roam = (dt, on) => {
+    if (whale && Math.hypot(whale.x - on.x, whale.z - on.z) > HAZE + 30) whale = null;
+    // (there are hours when she'd rather be elsewhere)
+    const off = LURK.now === "deep";
+    if (!whale) {
+      if (off) return;
+      const a = Math.random() * Math.PI * 2,
+        x = on.x + Math.sin(a) * HAZE,
+        z = on.z + Math.cos(a) * HAZE;
+      if (!clear(x, z) || !clear(on.x, on.z)) return;
+      // (past whoever is there, and not at them)
+      const yaw = a + Math.PI + (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.25);
+      if (![60, 120, 180].every(d => clear(x + Math.sin(yaw) * d, z + Math.cos(yaw) * d))) return;
+      whale = { x, z, y: sea() - 34, yaw, turn: 0, tip: 0, v: 9, t: Math.random() * 20, ph: 0, amp: 0.3 };
+    }
+    const w = whale;
+    w.t += dt;
+    if (SWIM.under && !mine().whale && !off && Math.hypot(w.x - on.x, w.z - on.z) < 125) {
+      mine().whale = 1;
+      H.toast("So that's the big thing in the deep. She goes by as if you were a pebble.", "Only a whale");
+      H.log("Met the big thing in the deep that everybody talks about. It's a whale.");
+      H.keep && H.keep();
+    }
+    // how far it is clear that way, up to 220
+    const free = q => {
+      let d = 30;
+      while (d < 220 && clear(w.x + Math.sin(w.yaw + q) * d, w.z + Math.cos(w.yaw + q) * d)) d += 19;
+      return d;
+    };
+    // (she looks about four times a second, and holds to it meanwhile)
+    const looks = (w.eyes = (w.eyes || 0) - dt) < 0;
+    if (looks) w.eyes = 0.25;
+    let to = looks ? 0.02 * Math.sin(w.t * 0.11) : w.to || 0;
+    if (looks) w.ahead = free(0);
+    if (looks && (w.ahead < 220 || free(0.25) < 150 || free(-0.25) < 150)) {
+      let best = -1;
+      for (const q of [0.4, -0.4, 0.9, -0.9, 1.5, -1.5, 2.3, -2.3, 3.1]) {
+        const f = free(q) - Math.abs(q) * 14 + (q * w.turn > 0 ? 25 : 0);
+        if (f > best) ((best = f), (to = Math.sign(q) * (w.ahead < 110 ? 0.34 : 0.16)));
+      }
+    }
+    if (off) {
+      const h = A.turn(Math.atan2(w.x - on.x, w.z - on.z) - w.yaw);
+      if (w.ahead > 110) to = Math.max(-0.3, Math.min(0.3, h));
+      w.v += (19 - w.v) * Math.min(1, dt);
+    }
+    w.to = to;
+    w.turn += (to - w.turn) * (1 - Math.exp(-dt * 0.7));
+    w.yaw += w.turn * dt;
+    // (a few slow strokes, and then it glides)
+    const push = Math.max(0, Math.sin(w.t * 0.32)) ** 0.7;
+    w.amp += (0.1 + 0.32 * push - w.amp) * (1 - Math.exp(-dt * 0.9));
+    w.ph += dt * (0.45 + 0.55 * push);
+    w.v += ((7.5 + 4 * push) * (w.ahead < 110 ? 0.45 : 1) - w.v) * (1 - Math.exp(-dt * 0.8));
+    w.x += Math.sin(w.yaw) * w.v * dt;
+    w.z += Math.cos(w.yaw) * w.v * dt;
+    const y = sea() - 34 + 7 * Math.sin(w.t * 0.09);
+    w.tip = -0.9 * ((y - w.y) / Math.max(0.02, dt * w.v));
+    w.tip = Math.max(-0.12, Math.min(0.12, w.tip));
+    w.y += (y - w.y) * Math.min(1, dt);
   };
 
   // ---- into the picture
@@ -627,21 +692,20 @@ const ABYSS = (() => {
     for (const u of paths())
       if (Math.hypot(u.x - on.x, u.z - on.z) < 190)
         thing("t" + u.i.id, "seaturtle", V.trs([u.x, u.y, u.z], u.yaw, [0.92, 0.92, 0.92]), [u.ph2 || 0, 1]);
-    // the whale, a long way off, always about to be gone
-    {
-      const a = whale + Math.floor(on.x / 700) * 1.3,
-        x = on.x + Math.cos(a) * 118,
-        z = on.z + Math.sin(a) * 118,
-        g = SWIM.bed(x, z);
-      if (g < sea() - 30 && !H.isles.L.some(i => Math.hypot(i.x - x, i.z - z) < shelf(i) + 60)) thing("whale", "greatwhale", V.trs([x, Math.max(g + 8, sea() - 34), z], -a, [1.7, 1.7, 1.7]), [T * 0.8, 1]); // prettier-ignore
-    }
+    if (whale) thing("whale", "greatwhale", V.trs([whale.x, whale.y, whale.z], whale.yaw, [1.7, 1.7, 1.7], whale.tip, -whale.turn * 1.6), [whale.ph, whale.amp]); // prettier-ignore
   };
   return {
     SITES,
+    // (for a script)
+    roam: (dt, on) => roam(dt, on),
+    get whale() {
+      return whale;
+    },
     start: h => {
       H = h;
       A = h.api;
       made.clear();
+      whale = null;
       turtles.length = 0;
       ride = null;
     },

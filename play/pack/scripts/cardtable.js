@@ -10,7 +10,10 @@ const CARDTABLE = (() => {
     CW = 1.62,
     CH = 2.3,
     // where they sit, from my own seat round; whoever deals is opposite
-    ROUND = [0, -1.12, 1.12, 2.1],
+    ROUND = [0, -1.3, 1.3, 2.25],
+    BET = 2.75, // (the circle for what is staked, how far out the cards lie, and the Duke's bowl)
+    HAND = 5.2,
+    BOWL = 6.3,
     DEAL = Math.PI;
   let H = null,
     A = null,
@@ -296,7 +299,7 @@ const CARDTABLE = (() => {
 
   // ---- shells, of a few colours
   const SHELL = [],
-    TINT = ["#ffb8a4", "#ffe2b8", "#f2a0b4", "#c8d8f4", "#fff4e6"];
+    TINT = ["#ff8f6c", "#ffc84c", "#ff7ea6", "#6fb8f0", "#fff0d8"];
   const shellOf = i => {
     i %= TINT.length;
     if (SHELL[i]) return SHELL[i];
@@ -326,6 +329,32 @@ const CARDTABLE = (() => {
           [Math.sin(-1.3 + (2.6 * a) / n) * 0.35, 0.9, 0.1],
         );
     return (SHELL[i] = mesh(M));
+  };
+
+  // what is printed on the felt: letters three dots by five, a number for each row, along an arc round (cx, cz) from the middle
+  const LETTER = Object.fromEntries(
+    "A25755 B65656 C34443 D65556 E74647 J11152 K55655 L44447 N65555 O25552 P65644 R65655 S34216 T72222 Y55222"
+      .split(" ")
+      .map(q => [q[0], [...q.slice(1)].map(Number)]),
+  );
+  LETTER[1] = [2, 6, 2, 2, 7];
+  LETTER[2] = [7, 1, 7, 4, 7];
+  LETTER[3] = [7, 1, 7, 1, 7];
+  LETTER[7] = [7, 1, 2, 2, 2];
+  const print = (M, text, cx, cz, r, d, c) => {
+    const w = text.length * 4 - 1;
+    [...text].forEach((q, i) =>
+      (LETTER[q] || []).forEach((row, y) => {
+        for (let b = 0; b < 3; b++) {
+          if (!((row >> (2 - b)) & 1)) continue;
+          const u = ((i * 4 + b - w / 2) * d) / r,
+            v = r + (4 - y) * d,
+            P = (a, e) => [C[0] + cx + Math.sin(a) * e, C[1] + 0.012, C[2] + cz - Math.cos(a) * e],
+            k = d / r;
+          M.quad(P(u, v), P(u + k, v), P(u + k, v + d), P(u, v + d), c, 0, -1, [0, 1, 0]);
+        }
+      }),
+    );
   };
 
   // ---- the table and its stools, that stand there whoever plays
@@ -370,7 +399,8 @@ const CARDTABLE = (() => {
       { cap: false },
     );
     // felt, with a ring sewn in it and a place for each
-    const felt = HX(0x2f7a58),
+    const felt = HX(0x2a7c5c),
+      edge = HX(0x1f6450),
       ring = HX(0xe8cf8a);
     for (let j = 0; j < 14; j++)
       for (let i = 0; i < 64; i++) {
@@ -379,21 +409,60 @@ const CARDTABLE = (() => {
             y,
             z - (Math.sin((a / 64) * TAU) * (R - 0.35) * b) / 14,
           ],
-          c = mul(felt, 0.94 + 0.09 * (((i * 7 + j * 13) % 5) / 4));
+          c = mul(j > 11 ? edge : felt, 0.95 + 0.07 * (((i * 7 + j * 13) % 5) / 4));
         M.quad(P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j), c, 0, -1, [0, 1, 0]);
       }
-    for (let i = 0; i < 96; i++) {
-      const P = (a, r) => [x + Math.cos((a / 96) * TAU) * r, y + 0.012, z - Math.sin((a / 96) * TAU) * r];
-      for (const [r, w] of [
-        [2.55, 0.09],
-        [2.3, 0.04],
-      ])
-        M.quad(P(i, r), P(i, r + w), P(i + 1, r + w), P(i + 1, r), ring, 0, -1, [0, 1, 0]);
+    const round = (cx, cz, r, w, c, n = 72) => {
+      const P = (a, r) => [x + cx + Math.cos((a / n) * TAU) * r, y + 0.012, z + cz - Math.sin((a / n) * TAU) * r];
+      for (let i = 0; i < n; i++) M.quad(P(i, r), P(i, r + w), P(i + 1, r + w), P(i + 1, r), c, 0, -1, [0, 1, 0]);
+    };
+    round(0, 0, R - 1.05, 0.07, ring, 96);
+    print(M, "BLACKJACK PAYS 3 TO 2", 0, 7.4, 9.0, 0.098, ring);
+    print(M, "DEALER STANDS ON 17", 0, 7.4, 8.35, 0.062, mul(ring, 0.86));
+    for (const a of ROUND.slice(0, 3)) {
+      const u = Math.sin(a) * BET,
+        v = Math.cos(a) * BET;
+      round(u, v, 1.22, 0.1, ring, 48);
+      round(u, v, 1.06, 0.04, ring, 48);
+    }
+    // studs in the rail
+    for (let i = 0; i < 24; i++) {
+      const a = ((i + 0.5) / 24) * TAU;
+      M.box(
+        x + Math.sin(a) * (R + 0.08),
+        g + 5.42,
+        z + Math.cos(a) * (R + 0.08),
+        0.24,
+        0.1,
+        0.24,
+        HX(0xf0c860),
+        0,
+        -1,
+        0,
+      );
     }
     // where the pack stands, and the turned ones go
     const box = (a, r, w, h, d, c) => M.box(x + Math.sin(a) * r, y, z + Math.cos(a) * r, w, h, d, c, 0, -1, 0);
     box(DEAL + 0.62, 5.6, 2.1, 0.12, 2.8, dark);
     box(DEAL - 0.62, 5.6, 2.1, 0.12, 2.8, dark);
+    // the bowl of what he has to lose
+    M.lathe(
+      x + Math.sin(DEAL) * BOWL,
+      z + Math.cos(DEAL) * BOWL,
+      [
+        [0.7, y + 0.02],
+        [0.75, y + 0.12],
+        [0.62, y + 0.2],
+        [1.15, y + 0.5],
+        [1.36, y + 0.86],
+        [1.26, y + 0.9],
+        [1.0, y + 0.52],
+        [0.1, y + 0.34],
+      ],
+      28,
+      (j, k) => (j > 0.55 && j < 0.75 ? HX(0xf0c860) : HX(0x3c5c9c)),
+      { num: -1, cap: false },
+    );
     return mesh(M);
   };
   const stool = (() => {
@@ -434,22 +503,38 @@ const CARDTABLE = (() => {
     GONE = () => at(DEAL - 0.62, 5.6, 0.12);
   // the i-th of n cards in front of somebody
   const spot = (s, i, n) => {
-    const step = s.deals ? 1.85 : Math.min(1.12, 4.4 / Math.max(1, n - 1)),
+    const step = s.deals
+        ? 1.85
+        : s.off
+          ? Math.min(0.85, 2.1 / Math.max(1, n - 1))
+          : Math.min(1.12, 4.4 / Math.max(1, n - 1)),
       o = (i - (n - 1) / 2) * step,
-      p = at(s.a, s.deals ? 3.9 : 4.6, 0.05 + i * 0.035, o * (s.deals ? -1 : 1));
+      p = at(s.a, s.deals ? 3.9 : HAND, 0.05 + i * 0.035, o * (s.deals ? -1 : 1) + (s.off || 0));
     return { p, yaw: s.deals ? 0 : s.a - o * 0.05, face: 0 };
   };
   // shells in a heap: four, three behind them, three on top, and the next ten on those
   const heap = (s, n, r) =>
     Array.from({ length: n }, (_, i) => {
       const k = i % 10,
-        up = Math.floor(i / 10) * 0.36;
+        up = Math.floor(i / 10) * 0.36,
+        o = (s.off || 0) * 0.62;
       return k < 4
-        ? at(s.a, r, 0.02 + up, (k - 1.5) * 0.6)
+        ? at(s.a, r, 0.02 + up, (k - 1.5) * 0.6 + o)
         : k < 7
-          ? at(s.a, r + 0.5, 0.02 + up, (k - 5) * 0.6)
-          : at(s.a, r + 0.25, 0.2 + up, (k - 8) * 0.58);
+          ? at(s.a, r + 0.5, 0.02 + up, (k - 5) * 0.6 + o)
+          : at(s.a, r + 0.25, 0.2 + up, (k - 8) * 0.58 + o);
     });
+  // the i-th shell in the bowl: rings of them, each smaller and higher than the last
+  const inBowl = i => {
+    let r = 0,
+      n = i;
+    const S = [9, 6, 3, 1, 8, 5, 2];
+    while (r < S.length - 1 && n >= S[r]) n -= S[r++];
+    const a = (n / S[r]) * TAU + r,
+      d = [0.95, 0.6, 0.32, 0, 0.85, 0.5, 0.2][r];
+    return at(DEAL, BOWL + Math.cos(a) * d, 0.5 + r * 0.17, Math.sin(a) * d);
+  };
+  const FULL = 26;
 
   // ---- who sits there: a body of its own for as long as the table is seen, so that it is all one whose body it is besides
   const body = (name, a) => {
@@ -471,9 +556,26 @@ const CARDTABLE = (() => {
   const mood = (s, k, v, secs = 1) => {
     if (s && s.b) s.b.want2[k] = [v, T + secs];
   };
-  const seatOf = id => X.seats.find(s => s.id === id);
+  const seatOf = id => X.seats.find(s => s.id === id),
+    // what somebody has before them: one hand, or two of them side by side (the second is s.twin); and each beside what CARDS says of it
+    both = s => (s.twin ? [s, s.twin] : [s]),
+    pairs = V =>
+      V.seats.flatMap(q => {
+        const s = seatOf(q.id);
+        return s.twin && q.two
+          ? [
+              [s, q],
+              [s.twin, q.two],
+            ]
+          : [[s, q]];
+      });
+  // shells thrown up, that come down again
+  const burst = (p, n, v = 7, wide = 3) => {
+    for (let i = 0; i < n; i++)
+      X.fx.push({ p: p.slice(), v: [rnd(-wide, wide), rnd(v * 0.6, v * 1.3), rnd(-wide, wide)], t: 0, l: rnd(0.9, 1.6), k: i, w: rnd(3, 9) }); // prettier-ignore
+  };
 
-  // ---- the camera. Every shot is where from, where to, how wide. It is one person's look at a table: always from over my own chair, above everybody's heads, turning to whoever is at it. (It used to go round behind people and back for each card, in straight lines, and so through their heads.) Only for what I win does it cut to the other side, to my own face, and it cuts back
+  // ---- the camera. Every shot is where from, where to, how wide. It is one person's look at a table: always from over my own chair, above everybody's heads, and it doesn't turn away from my own cards. (It used to go round behind people and back for each card, in straight lines, and so through their heads.) Only for what I win does it cut to the other side, to my own face, and it cuts back
   const shot = (eye, to, o = {}) => {
     const cut = o.cut || !X.cam || !!(X.want && X.want.me) !== !!o.me;
     X.want = { eye, to, fov: o.fov || 0.62, pace: o.pace || 2.6, at: o.at || len(sub(to, eye)), me: !!o.me };
@@ -482,19 +584,30 @@ const CARDTABLE = (() => {
       X.go = null;
     }
   };
-  const SHOTS = {
-    wide: o => shot(at(0.16, 13.6, 11.6), at(DEAL, 1.2, 1.6), Object.assign({ fov: 0.86, pace: 2 }, o)),
-    mine: o => shot(at(0, 11.8, 9.4), at(0, 0, 2.6), Object.assign({ fov: 1.04, pace: 2.6 }, o)),
-    low: o => shot(at(-0.14, 10.4, 7.4), at(DEAL, 1.2, 0.9), Object.assign({ fov: 0.92, pace: 2.4 }, o)),
-    // somebody whose turn it is, with their cards in front of them
-    turn: (s, o) =>
+  // The table from my chair, all of it: my cards, everybody's, the dealer. Whatever happens it only leans that way, so that my own hand never leaves the picture. Held upright it looks from higher up, and the table fills the width
+  const seen = () =>
+      A.cv.width < A.cv.height
+        ? { eye: at(0, 13.6, 16.8), to: at(DEAL, 1.6, 0.6), fov: 0.75 }
+        : { eye: at(0, 14.8, 12.2), to: at(DEAL, 1.9, 2.0), fov: 0.95 },
+    lean = (p, k, near, o) => {
+      const b = seen(),
+        d = mul(sub(p, b.to), k);
       shot(
-        at(-s.a * 0.26, 10.8, 8.4),
-        mix(add(s.b.home, [0, s.b.size * 0.5, 0]), at(s.a, 4.6), 0.3),
-        Object.assign({ fov: 1.02, pace: 2.4 }, o),
-      ),
-    card: o => shot(at(0.1, 10.2, 7), at(0, 4, 0.2), Object.assign({ fov: 0.74, pace: 2.6 }, o)),
-    hole: o => shot(at(-0.12, 7.4, 6.6), at(DEAL, 5.4, 2.4), Object.assign({ fov: 0.94, pace: 2.4 }, o)),
+        add(b.eye, mul(d, 0.6)),
+        add(b.to, d),
+        Object.assign({ fov: b.fov * (A.cv.width < A.cv.height ? near : 0.45 + 0.55 * near) }, o),
+      );
+    };
+  const SHOTS = {
+    wide: o => lean(at(0, 0), 0, 1, Object.assign({ pace: 2.2 }, o)),
+    mine: o => lean(at(0, 4), 0.2, 0.95, Object.assign({ pace: 2.4 }, o)),
+    low: o => lean(at(DEAL, 2), 0.2, 0.96, Object.assign({ pace: 2 }, o)),
+    turn: (s, o) => lean(at(s.a, 6), 0.16, 0.97, Object.assign({ pace: 1.8 }, o)),
+    card: o => lean(at(0, 5), 0.36, 0.86, Object.assign({ pace: 2.6 }, o)),
+    // (it is close, and one holds one's breath)
+    close: o => lean(at(0, 5), 0.55, 0.7, Object.assign({ pace: 1.5 }, o)),
+    hole: o => lean(at(DEAL, 4), 0.34, 0.86, Object.assign({ pace: 2 }, o)),
+    tight: o => lean(at(DEAL, 4), 0.5, 0.74, Object.assign({ pace: 1.4 }, o)),
     // my own face, over what I have won
     won: s => shot(at(s.a + 2.75, 3.4, 4.4), add(s.b.home, [0, s.b.size * 0.52, 0]), { me: true, pace: 0.9, fov: 0.7 }),
   };
@@ -560,7 +673,7 @@ const CARDTABLE = (() => {
       const e = out(t);
       c.p = add(mix(p, to.p, e), [0, Math.sin(Math.PI * Math.min(1, t * 1.05)) * high * (1 - t * 0.35), 0]);
       c.yaw = yaw + (to.yaw + spin * TAU - yaw) * e;
-      c.over = f + (to.face - f) * ease(clamp(t * 1.25 - turn));
+      c.over = f + (to.face - f) * ease(clamp((t - turn) / (1 - turn)));
       c.tip = -0.35 * Math.sin(t * Math.PI);
     });
     c.p = to.p;
@@ -584,7 +697,7 @@ const CARDTABLE = (() => {
   }
   function* dealt(s, c, o = {}) {
     const n = s.cards.length + 1,
-      card = { c, p: add(DECK(), [0, 0.5, 0]), yaw: 0, over: Math.PI, tip: 0 };
+      card = { c, p: add(DECK(), [0, 0.5, 0]), yaw: 0, over: Math.PI, tip: 0, air: true }; // (air: nobody counts it before it lies there)
     mood(X.dealer, "reach", 1, 0.22);
     if (X.dealer.b) X.dealer.b.ways.look = clamp(-Math.sin(s.a) * 0.4, -0.4, 0.4);
     s.cards.push(card);
@@ -594,6 +707,7 @@ const CARDTABLE = (() => {
         fly(card, { ...spot(s, n - 1, n), face: c === "?" ? Math.PI : 0 }, o),
       ]);
     else yield* fly(card, { ...spot(s, n - 1, Math.max(2, n)), face: c === "?" ? Math.PI : 0 }, o);
+    card.air = false;
   }
   // shells across the felt
   function* slide(L, to, secs = 0.5) {
@@ -616,8 +730,8 @@ const CARDTABLE = (() => {
   const shells = (n, p) =>
     Array.from({ length: n }, (_, i) => ({ p: p(i), yaw: rnd(0, TAU), k: Math.floor(rnd(0, 5)) }));
   const total = s => {
-    const q = CARDS.count(s.cards.filter(c => c.c !== "?").map(c => c.c));
-    return s.cards.length ? (q.soft && q.n < 21 ? "soft " : "") + q.n : "";
+    const q = CARDS.count(s.cards.filter(c => c.c !== "?" && !c.air).map(c => c.c));
+    return q.n ? (q.soft && q.n < 21 ? "soft " : "") + q.n : "";
   };
 
   // what comes next, for it to look as V says. Null: it does
@@ -629,19 +743,17 @@ const CARDTABLE = (() => {
     const who = H.has(V.by) ? V.by : "duke";
     if (!D.dealer.b || D.dealer.b.name !== who) return deals(who);
     // a new round: last one's cards away
-    const had = D.dealer.cards.length || D.seats.some(s => s.cards.length);
+    const had = D.dealer.cards.length || D.seats.some(s => s.cards.length || s.twin);
     if (had && (V.round !== D.round || V.phase === "bets" || (D.paid && V.phase === "done"))) return clears(V);
     if (D.swept === V.round && V.phase === "done") return null;
-    for (const q of V.seats) if (q.bet > seatOf(q.id).bet) return bets(seatOf(q.id), q);
+    if (V.round === D.round) for (const q of V.seats) if (q.two && !seatOf(q.id).twin) return splits(seatOf(q.id), q);
+    for (const [s, q] of pairs(V)) if (q.bet > s.bet) return bets(s, q);
     if (V.phase !== "bets" && V.round !== D.round) return opens(V);
-    for (const q of V.seats) {
-      const s = seatOf(q.id);
-      if (q.hand.length > s.cards.length) return draws(s, q);
-    }
+    for (const [s, q] of pairs(V)) if (q.hand.length > s.cards.length) return draws(s, q);
     if (D.dealer.cards[1] && D.dealer.cards[1].c === "?" && V.dealer[1] && V.dealer[1] !== "?") return turns(V);
     if (V.dealer.length > D.dealer.cards.length) return more(V);
     if (V.phase === "done" && !D.paid) return pays(V);
-    for (const q of V.seats) seatOf(q.id).state = q.state;
+    for (const [s, q] of pairs(V)) s.state = q.state;
     return null;
   };
   function* joins(q) {
@@ -667,8 +779,7 @@ const CARDTABLE = (() => {
   }
   function* leaves(s) {
     X.seats.splice(X.seats.indexOf(s), 1);
-    const L = s.cards;
-    X.gone += L.length;
+    X.gone += both(s).flatMap(h => h.cards).length;
     yield* wait(0.1);
   }
   function* deals(who) {
@@ -685,7 +796,7 @@ const CARDTABLE = (() => {
     }
     SHOTS.wide();
     mood(X.dealer, "reach", 1, 0.5);
-    const L = [...X.seats, X.dealer].flatMap(s => s.cards),
+    const L = [...X.seats.flatMap(both), X.dealer].flatMap(s => s.cards),
       g = GONE();
     yield* all(
       L.map((c, i) =>
@@ -700,9 +811,11 @@ const CARDTABLE = (() => {
       ),
     );
     X.gone = Math.min(40, X.gone + L.length);
-    const S = X.seats.flatMap(s => s.shells);
-    if (S.length) yield* slide(S, [at(DEAL, 6)], 0.3);
-    for (const s of [...X.seats, X.dealer]) Object.assign(s, { cards: [], shells: [], bet: 0, state: "", net: null });
+    const S = X.seats.flatMap(both).flatMap(s => s.shells);
+    if (S.length) yield* slide(S, [at(DEAL, BOWL, 0.6)], 0.3);
+    for (const s of [...X.seats, X.dealer])
+      Object.assign(s, { cards: [], shells: [], bet: 0, state: "", net: null, twin: null, off: 0 });
+    X.gain = null;
     X.paid = false;
     X.round = -1;
   }
@@ -714,8 +827,32 @@ const CARDTABLE = (() => {
     const L = shells(n, i => at(s.a, 7.0, 0.1, ((i % 4) - 1.5) * 0.7));
     s.shells.push(...L);
     s.bet = q.bet;
-    yield* slide(L, heap(s, from + n, 2.75).slice(from), mine ? 0.45 : 0.4);
-    if (!mine) yield* wait(0.25);
+    yield* slide(L, heap(s, from + n, BET - 0.2).slice(from), mine ? 0.45 : 0.32);
+    if (!mine) yield* wait(0.1);
+  }
+  // a pair goes apart, and as much again is staked on the other
+  function* splits(s, q) {
+    const mine = s.a === 0,
+      o = mine ? 2.15 : 1.45;
+    if (mine) SHOTS.card();
+    else (SHOTS.turn(s), talk(s, "split", 0.8));
+    s.twin = {
+      a: s.a,
+      b: s.b,
+      npc: s.npc,
+      off: o,
+      cards: s.cards.length > 1 ? [s.cards.pop()] : [],
+      bet: 0,
+      shells: [],
+      state: "",
+      net: null,
+    };
+    s.off = -o;
+    mood(s, "reach", 1, 0.5);
+    SOUND.whoosh();
+    const L = heap(s, s.shells.length, BET - 0.2);
+    yield* all([tidy(s), tidy(s.twin), ...(s.shells.length ? [slide(s.shells, L, 0.3)] : [])]);
+    yield* bets(s.twin, q.two);
   }
   // the round is dealt: low over the felt, card by card
   function* opens(V) {
@@ -730,7 +867,7 @@ const CARDTABLE = (() => {
     X.riffle = 0;
     const L = V.seats.filter(q => q.hand.length);
     for (let k = 0; k < 2; k++) {
-      for (const q of L) yield* dealt(seatOf(q.id), q.hand[k], { secs: 0.27, spin: 1 });
+      for (const q of L) yield* dealt(seatOf(q.id), q.hand[k], { secs: 0.24, spin: 1 });
       yield* dealt(X.dealer, k ? "?" : V.dealer[0], { secs: 0.27, spin: 1 });
     }
     // (somebody with twenty-one at once is looked at)
@@ -741,37 +878,41 @@ const CARDTABLE = (() => {
         s.a ? SHOTS.turn(s) : SHOTS.card();
         mood(s, "glad", 1, 2.4);
         SOUND.chime();
-        yield* wait(1.3);
+        burst(at(s.a, HAND, 0.4), s.a ? 8 : 22, s.a ? 5 : 8);
+        yield* wait(s.a ? 0.9 : 1.4);
       }
     for (const q of V.seats) seatOf(q.id).state = q.hand.length > 2 ? "" : q.state;
   }
   function* draws(s, q) {
     const c = q.hand[s.cards.length],
-      mine = s.a === 0;
+      mine = s.a === 0,
+      was = s.cards.length ? CARDS.count(s.cards.map(c => c.c)) : { n: 0 },
+      // (it may be one too many)
+      risk = mine && !was.soft && was.n > 11;
     if (mine) {
       mood(s, "reach", 1, 0.3);
       SOUND.tap();
-      yield* wait(0.18);
-      SHOTS.card();
+      if (risk) SHOTS.close();
+      else SHOTS.card();
+      yield* wait(0.14);
     } else {
       SHOTS.turn(s);
-      talk(s, "hit", 0.6);
+      talk(s, "hit", 0.45);
     }
-    yield* dealt(s, c, { secs: mine ? 0.6 : 0.42, spin: 1, high: mine ? 2.4 : 1.7, turn: mine ? 0.25 : 0 });
+    yield* dealt(s, c, mine ? (risk ? { secs: 1.05, spin: 1, high: 2.7, turn: 0.55 } : { secs: 0.55, spin: 1, high: 2.2, turn: 0.2 }) : { secs: 0.34, spin: 1, high: 1.5 }); // prettier-ignore
     const n = CARDS.count(s.cards.map(c => c.c)).n;
     if (n > 21) {
       s.state = "bust";
       talk(s, "bust");
       mood(s, "low", 1, 2.2);
       SOUND.sad();
-      yield* wait(0.5);
-      yield* wait(mine ? 0.7 : 0.9);
-    } else yield* wait(mine ? 0.45 : 0.3);
-    if (n === 21) {
+      yield* wait(mine ? 1 : 0.7);
+    } else if (n === 21) {
       mood(s, "glad", 1, 1.4);
       SOUND.find(3);
-      yield* wait(0.5);
-    }
+      if (mine) burst(at(s.a, HAND, 0.4, s.off || 0), 8, 5, 2);
+      yield* wait(mine ? 0.8 : 0.4);
+    } else yield* wait(mine ? 0.35 : 0.15);
   }
   // the covered card
   function* turns(V) {
@@ -792,63 +933,96 @@ const CARDTABLE = (() => {
     yield* wait(0.7);
   }
   function* more(V) {
-    SHOTS.hole();
-    yield* wait(0.3);
-    yield* dealt(X.dealer, V.dealer[X.dealer.cards.length], { secs: 0.45, spin: 1 });
-    yield* wait(0.5);
+    const was = CARDS.count(X.dealer.cards.map(c => c.c)).n,
+      // (whoever still has a hand is waiting for this one)
+      risk = was > 11 && V.seats.some(q => q.id === CARDS.me() && CARDS.hands(q).some(h => h.state === "stand"));
+    if (risk) SHOTS.tight();
+    else SHOTS.hole();
+    yield* wait(risk ? 0.45 : 0.2);
+    if (risk) for (let i = 0; i < 3; i++) X.bg.push(after(i * 0.16, (function* () { SOUND.tone(150 + i * 20, "drum", 0.35); yield; })())); // prettier-ignore
+    yield* dealt(X.dealer, V.dealer[X.dealer.cards.length], risk ? { secs: 0.95, spin: 1, turn: 0.55, high: 2 } : { secs: 0.42, spin: 1 }); // prettier-ignore
+    yield* wait(risk ? 0.6 : 0.35);
   }
   // shells come, or go; and everybody has a face about it
   function* pays(V) {
     X.paid = true;
-    const me = V.seats.find(q => q.id === CARDS.me()),
-      n = CARDS.count(X.dealer.cards.map(c => c.c)).n;
-    if (n > 21) mood(X.dealer, "low", 1, 2.5);
+    const n = CARDS.count(X.dealer.cards.map(c => c.c)).n,
+      L = pairs(V).filter(([, q]) => q.bet),
+      me = V.seats.find(q => q.id === CARDS.me()),
+      net = me && me.bet ? CARDS.came(me) : 0,
+      mine = me && seatOf(me.id),
+      broke = me && me.bet ? CARDS.broke : 0;
+    if (n > 21) (mood(X.dealer, "low", 1, 2.5), burst(at(DEAL, 3.9, 0.3), 6, 4, 2));
     say(X.dealer, CARDS.line);
-    const lost = V.seats.filter(q => q.bet && q.net < 0),
-      won = V.seats.filter(q => q.bet && q.net > 0);
     for (const q of V.seats) {
-      const s = seatOf(q.id);
-      s.state = q.state;
-      s.net = q.bet ? q.net : null;
-      if (q.net > 0) (mood(s, "glad", 1, 3.2), talk(s, "win", 0.5));
-      else if (q.net < 0) (mood(s, "low", 1, 2.4), q.state !== "bust" && talk(s, "lose", 0.4));
+      const s = seatOf(q.id),
+        w = q.bet ? CARDS.came(q) : 0;
+      if (w > 0) (mood(s, "glad", 1, 3.2), talk(s, "win", 0.4));
+      else if (w < 0) (mood(s, "low", 1, 2.4), q.state !== "bust" && talk(s, "lose", 0.35));
+      // (they are glad for you as well)
+      else if (net > 9 && s !== mine) (mood(s, "glad", 1, 2.4), talk(s, "cheer", 0.6));
     }
-    if (me && me.net > 0) {
-      const s = seatOf(me.id);
-      SHOTS.wide();
-      const L = shells(Math.min(12, Math.ceil(me.net)), () => at(DEAL, 6.2, 0.2, rnd(-1, 1)));
-      s.shells.push(...L);
-      mood(X.dealer, "reach", 1, 0.6);
-      yield* slide(L, heap(s, L.length, 3.7), 0.6);
+    for (const [s, q] of L) ((s.state = q.state), (s.net = q.net));
+    SHOTS.wide();
+    if (me && me.bet && net) {
+      X.gain = net;
+      (net > 0 ? SOUND.find : SOUND.tap)(3);
+    }
+    mood(X.dealer, "reach", 1, 0.8);
+    // all of it at once: what is lost into the bowl, what is won out of it
+    const to = CARDS.bank.n,
+      from = X.bowl;
+    X.bg.push(over(0.8, t => (X.bowl = broke ? from * (1 - t) : from + (to - from) * t)));
+    yield* all(
+      L.filter(([, q]) => q.net).map(([s, q]) => {
+        if (q.net < 0)
+          return (function* () {
+            yield* slide(s.shells, Array.from({ length: 6 }, (_, i) => inBowl(i * 3)), 0.55); // prettier-ignore
+            s.shells = [];
+          })();
+        const W = shells(Math.min(12, Math.ceil(q.net)), i => inBowl(i));
+        s.shells.push(...W);
+        return slide(W, heap(s, W.length, BET + 0.75), 0.6);
+      }),
+    );
+    if (broke) {
+      // the bowl is empty: all there was, and what he adds to it
+      SHOTS.tight();
+      mood(X.dealer, "low", 1, 4);
+      yield* wait(0.7);
+      SOUND.prize();
+      for (let i = 0; i < 4; i++) {
+        burst(at(DEAL, BOWL, 0.8), 14, 11, 4);
+        SOUND.rattle(8);
+        yield* wait(0.28);
+      }
+      X.gain = net + broke;
+      for (const s of X.seats) mood(s, "glad", 1, 3);
+    }
+    if (net > 0 && (broke || net > 9 || me.state === "blackjack" || CARDS.run > 2)) {
       SOUND.prize();
       // round to one's own face, over what has been won
-      SHOTS.won(s);
+      SHOTS.won(mine);
       X.want.eye = add(X.want.eye, [-3, 0.6, 0]);
-      yield* wait(1.9);
-    } else {
-      SHOTS.wide();
-      yield* wait(0.4);
+      burst(at(0, BET, 0.4), 10, 6);
+      yield* wait(1.8);
+      SHOTS.wide({ cut: true });
+    } else yield* wait(0.55);
+    yield* all(
+      X.seats
+        .flatMap(both)
+        .filter(s => s.shells.length)
+        .map(s => slide(s.shells, heap(s, s.shells.length, 7.0), 0.45)),
+    );
+    for (const s of X.seats.flatMap(both)) s.shells = [];
+    if (broke) {
+      // and he fetches another
+      const n = CARDS.bank.n;
+      SOUND.rattle(12);
+      yield* over(0.7, t => (X.bowl = n * t));
     }
-    const L = lost.flatMap(q => seatOf(q.id).shells);
-    if (L.length) {
-      mood(X.dealer, "reach", 1, 0.7);
-      yield* slide(
-        L,
-        Array.from({ length: 6 }, (_, i) => at(DEAL, 6.3, 0.05, (i - 2.5) * 0.6)),
-        0.55,
-      );
-      for (const q of lost) seatOf(q.id).shells = [];
-    }
-    for (const q of won)
-      if (q !== me) {
-        const s = seatOf(q.id),
-          L = shells(Math.min(10, Math.ceil(q.net)), () => at(DEAL, 6.2, 0.2, rnd(-1, 1)));
-        s.shells.push(...L);
-        yield* slide(L, heap(s, L.length, 3.7), 0.45);
-      }
-    yield* all(X.seats.filter(s => s.shells.length).map(s => slide(s.shells, heap(s, s.shells.length, 7.0), 0.45)));
-    for (const s of X.seats) s.shells = [];
-    yield* wait(0.5);
+    if (broke) CARDS.boast();
+    yield* wait(0.3);
   }
 
   // ---- what can be touched: a word on each thing, that is a button
@@ -858,48 +1032,84 @@ const CARDTABLE = (() => {
     const busy = !!X.co,
       s = V && V.seats.find(q => q.id === CARDS.me()),
       my = s && seatOf(s.id),
-      n = CARDS.purse();
+      n = CARDS.purse(),
+      tall = A.cv.width < A.cv.height,
+      rail = tall ? 9.0 : 9.3,
+      again = V && ((V.phase === "done" && X.swept === V.round) || (V.phase === "bets" && s && !s.bet));
     if (my && !busy) {
-      const spread = [-2.7, 0, 2.7];
+      // what can be done lies in a row on the rail before me, under the thumbs
       if (V.phase === "play" && V.turn === s.id) {
-        tag("hit", "Hit", add(DECK(), [0, 1.5, 0]), () => CARDS.act("hit"));
-        tag("stand", "Stand", at(0, 4.9, 0.1, 3.1), () => (mood(my, "reach", 1, 0.3), CARDS.act("stand")));
-        if (s.hand.length === 2)
-          tag("double", "Double", at(0, 2.6, 0.3, 2.1), () => CARDS.act("double"), { off: s.bet * 2 > n });
-      } else if ((V.phase === "done" && X.swept === V.round) || (V.phase === "bets" && !s.bet))
-        CARDS.STAKES.forEach((k, i) =>
-          tag("bet" + k, "" + k, at(0, 4.5, 0.3, spread[i]), () => CARDS.act("bet", k), { off: k > n, cls: "stake" }),
+        const L = [
+            ["stand", "Stand", () => (mood(my, "reach", 1, 0.3), CARDS.act("stand"))],
+            ["hit", "Hit", () => CARDS.act("hit"), "hit"],
+            ...(CARDS.more("double") ? [["double", "Double", () => CARDS.act("double")]] : []),
+            ...(CARDS.more("split") ? [["split", "Split", () => CARDS.act("split")]] : []),
+          ],
+          w = tall ? (L.length > 3 ? 2.62 : 3) : 2.9;
+        L.forEach(([k, t, f, cls], i) =>
+          tag(k, t, at(0, rail, 0.1, (i - (L.length - 1) / 2) * w), f, {
+            cls: [cls, L.length > 3 && "slim"].filter(Boolean).join(" "),
+          }),
         );
-      if ((V.phase === "done" && X.swept === V.round) || V.phase === "bets") {
+      } else if (again)
+        CARDS.STAKES.forEach((k, i) =>
+          tag(
+            "bet" + k,
+            "" + k,
+            at(0, tall ? 7.9 : 8.7, 0.2, (i - 1) * 2.7),
+            () => ((X.last = k), CARDS.act("bet", k)),
+            {
+              off: k > n,
+              cls: "stake",
+              lit: X.last === k,
+              label: "Bet " + k + " shells",
+            },
+          ),
+        );
+      if (again) {
         const w = CARDS.swaps();
-        if (w && !s.bet) tag("swap", "Swap " + w + " for a present", at(0.75, 5.6, 1.9), CARDS.swap);
+        if (w && !s.bet) tag("swap", "Swap " + w + " for a present", at(0, tall ? 10.6 : 9.2, 0.1), CARDS.swap);
       }
     }
-    // how each stands
-    for (const q of [...X.seats, X.dealer]) {
+    // how each stands, a word for every hand
+    for (const q of [...X.seats.flatMap(both), X.dealer]) {
       if (!q.cards.length || !q.b) continue;
-      const t = total(q),
-        end =
-          q.net !== null && q.net !== undefined
-            ? q.net > 0
-              ? "+" + q.net
-              : q.net < 0
-                ? "−" + -q.net
-                : "Evens"
-            : q.state === "bust"
-              ? "Bust"
-              : q.state === "blackjack"
-                ? "Twenty-one!"
-                : "";
+      const t = total(q);
+      if (!t) continue;
+      const won = q.net !== null && q.net !== undefined,
+        end = won
+          ? q.net > 0
+            ? "+" + q.net
+            : q.net < 0
+              ? "−" + -q.net
+              : "Evens"
+          : q.state === "bust"
+            ? "Bust"
+            : q.state === "blackjack"
+              ? "Blackjack!"
+              : "",
+        o = X.seats.find(s => s === q || s.twin === q),
+        v = o && V && V.seats.find(s => s.id === o.id),
+        now = v && V.turn === o.id && !busy && !(q === o ? v : v.two || v).state && (q === o || v.state);
       tag(
-        "n" + (q.deals ? "d" : q.id),
+        "n" + (q.deals ? "d" : o.id + (q === o ? "" : "b")),
         t + (end ? " · " + end : ""),
-        q.deals ? at(DEAL, 2.35, 0.15) : q.a ? at(q.a, 6.2, 0.2) : at(0, 3.55, 0.15, -1.9),
+        q.deals
+          ? at(DEAL, 2.95, 0.15)
+          : q.a
+            ? at(q.a, q.off ? HAND + (q === o ? 0.9 : -0.9) : HAND, 0.15, Math.sign(q.a) * 2)
+            : at(0, HAND - (q.off ? 1.5 : 1.35), 0.15, q.off ? q.off : -1.7),
         null,
-        { lit: V && V.turn === q.id && !busy },
+        { lit: now, cls: won && q.net > 0 ? "up" : won && q.net < 0 ? "down" : "" },
       );
     }
-    if (my && !busy) tag("purse", n - (X.held || 0) + " shells", at(0, 6.6, 0.2, 5.4), null);
+    if (X.gain) tag("gain", (X.gain > 0 ? "+" : "−") + Math.abs(X.gain), at(DEAL, 0.5, 0.6), null, { cls: X.gain > 0 ? "gain" : "gain down" }); // prettier-ignore
+    if (my && !busy && again) {
+      tag("purse", n + " shells", at(0, tall ? 6.1 : 5.6, 0.2, tall ? -4.4 : -6.2), null);
+      tag("bank", "Bank " + Math.round(X.bowl), at(DEAL, BOWL + 0.6, 1.6), null);
+      if (CARDS.run > 1)
+        tag("run", CARDS.run + " in a row", at(0, tall ? 6.1 : 5.6, 0.2, tall ? 4.4 : 6.2), null, { cls: "up" });
+    }
     W3.sweep(A.cv);
   };
 
@@ -919,6 +1129,10 @@ const CARDTABLE = (() => {
       fov: 0.62,
       riffle: 0,
       still: 0,
+      fx: [],
+      bowl: CARDS.bank.n,
+      gain: null, // (what the round brought me, while it is shown)
+      last: 0,
     };
     SHOTS.wide(cam ? {} : { cut: true });
     H.done("Get up");
@@ -954,6 +1168,12 @@ const CARDTABLE = (() => {
     if (!X) return;
     const V = CARDS.view;
     X.bg = X.bg.filter(g => !g.next().done);
+    X.fx = X.fx.filter(q => {
+      q.t += d;
+      q.v[1] -= 19 * d;
+      q.p = add(q.p, mul(q.v, d));
+      return q.t < q.l && q.p[1] > C[1] - 4;
+    });
     if (V) {
       if (!X.co) X.co = step(V);
       for (let k = 0; X.co && k < 3; k++) {
@@ -1039,11 +1259,16 @@ const CARDTABLE = (() => {
       const l = at(DEAL, R - 0.9, 0);
       // (there is room for four lamps in a picture, and at the table this is the one that matters)
       if (X) o.lamps.length = Math.min(o.lamps.length, 3);
-      o.lamp([C[0], C[1] + 7, C[2] + 1], 30, [1.3, 0.98, 0.66], X ? (s.snow ? 0.7 : 1.35) : 0.7);
+      o.lamp([C[0], C[1] + 7, C[2] + 1], 30, [1.3, 0.98, 0.66], X ? (s.snow ? 0.5 : 0.62) : 0.7);
       if (X) o.lamps.unshift(o.lamps.pop());
       o.dot([l[0] + 3.4, l[1] + 0.9, l[2] + 0.4], 1.1, [1, 0.75, 0.35], 1, { s: 3, add: 1 });
     }
+    // what is in the bowl
+    const kept = CARDS.bank,
+      many = Math.min(34, Math.ceil(((X ? X.bowl : kept.n) / kept.top) * FULL));
+    for (let i = 0; i < many; i++) s.world.push({ m: shellOf(i * 3).m, M: b3.trs(inBowl(i), i * 2.1) });
     if (!X) return;
+    for (const q of X.fx) s.world.push({ m: shellOf(q.k).m, M: b3.trs(q.p, q.t * q.w, 1, Math.sin(q.t * q.w) * 0.5) });
     for (let i = 0; i < Math.min(10, X.gone); i++)
       s.world.push({
         m: back,
@@ -1055,15 +1280,17 @@ const CARDTABLE = (() => {
       });
     const all = [...X.seats, X.dealer];
     for (const q of all) {
-      for (const c of q.cards) s.world.push({ m: face(c.c).m, M: place(c) });
-      for (const c of q.shells) s.world.push({ m: shellOf(c.k).m, M: b3.trs(c.p, c.yaw) });
+      for (const h of both(q)) {
+        for (const c of h.cards) s.world.push({ m: face(c.c).m, M: place(c) });
+        for (const c of h.shells) s.world.push({ m: shellOf(c.k).m, M: b3.trs(c.p, c.yaw) });
+      }
     }
     // what is to be staked lies ready
     if (W3.has("bet2")) {
       const n = CARDS.purse();
       CARDS.STAKES.forEach((k, i) => {
         if (k > n) return;
-        heap({ a: 0 }, k, 5.3).forEach((p, j) =>
+        heap({ a: 0 }, k, 5.4).forEach((p, j) =>
           s.world.push({ m: shellOf(i + j).m, M: b3.trs([p[0] + (i - 1) * 2.7, p[1], p[2]], j * 2.4 + i) }),
         );
       });

@@ -3,6 +3,8 @@
 //    "characters": [as Create saves them, and "lives": an island], "islands": [as in made.js], "fish": [...], "visitors": [...]}
 // GUIDE says all of it. check is the only way in, from a file, from what is kept and from a friend's page: it gives the pack back as it is kept, or says in words what is wrong and where. Whatever comes out of a pack is called by the pack's id, a colon and its own, or by a sum of the two, so that no pack can take the place of something of ours or of another's.
 // The packs are the device's (localStorage, "isles1packs"), and which of them are on is the save's (S.packs: their ids). So a save opens without its packs as well: what it says of them waits there until they are back. What is on is put in place as the game begins, so a change wants the page loaded again.
+// "seal" is its author's: {key: the author's, open to all, n: a number that goes up, sig}. isles-pack.js puts it there, courier.js reads it. What is sealed is kept and handed on letter for letter as its author wrote it (raw), or the seal would be good for nothing at the next friend; what the game plays with is what check makes of it, here as everywhere.
+// Packs that come with the game are in builtin and residents, with how to write one: builtin/README.md.
 // made.js calls load, isles.js the page. Author: Cog.
 "use strict";
 const PACKS = (() => {
@@ -20,6 +22,8 @@ const PACKS = (() => {
       critters: 450,
       moves: 400,
       says: 12,
+      parts: 24, // (for the studio: pieces.js)
+      theirs: 6, // (the residents' islands, which come with the game: residents.js)
       // (a file with ready-made shapes in it: they are kept elsewhere, meshes.js)
       file: 24000000,
     },
@@ -67,6 +71,7 @@ const PACKS = (() => {
       "where",
       "hours",
       "often",
+      "knack",
       "big",
       "say",
       "turn",
@@ -192,7 +197,13 @@ const PACKS = (() => {
       "moves",
       "wild",
       "shapes",
+      "parts",
+      "seal",
     ]);
+    if (has(o, "seal")) {
+      if (!COURIER.isSeal(o.seal)) no("seal", "isn't one. Leave it out, and let isles-pack.js put it there");
+      if (has(o, "shapes")) no("seal", "goes on no pack with ready-made shapes");
+    }
     if (!isId(o.id)) no("id", "is wanted: 2 to 24 small letters, digits and -, a letter first");
     const pack = {
       isles: KIND,
@@ -254,6 +265,15 @@ const PACKS = (() => {
       delete c.isle;
       return Object.assign(c, { id, lives });
     });
+    // (a pack with the id of a resident's takes the place of theirs, so it has to have them in it: residents.js)
+    const whose = typeof o.id === "string" && RESIDENTS.whose(o.id);
+    if (whose && !(Array.isArray(o.characters) && o.characters.some(q => q && q.id === whose)))
+      no(
+        "characters",
+        'has to have somebody with the id "' +
+          whose +
+          '" in it, for this is their pack. Or give the pack an id of its own',
+      );
     const says = (q, at) => {
       const L = q.say;
       if (!Array.isArray(L) || !L.length || L.length > MOST.says || L.some(t => typeof t !== "string"))
@@ -333,17 +353,31 @@ const PACKS = (() => {
       const { book } = bookOf(pack, {});
       for (const t of CRITTERS.check(pack.id, book, Object.keys(book.kinds)).slice(0, 12)) no("critters", t);
     }
+    // parts for the studio
+    pack.parts = many("parts", MOST.parts, (q, at, id) => {
+      const bad = PIECES.wrong(q);
+      if (bad) return no(at + bad[0], bad[1]);
+      const cant = PIECES.tried(q);
+      if (cant) return no(at.slice(0, -1), "nobody can be made with it: " + cant);
+      return { id, name: words(q, "name", at, 20, true), part: q.part, ...PIECES.of(q) };
+    });
     // (a pack without any is the same text it was before there were any)
     if (!has(o, "wild")) delete pack.wild;
-    for (const k of ["critters", "moves"]) if (!pack[k].length) delete pack[k];
-    if (!P.length && !["characters", "islands", "fish", "visitors", "critters"].some(k => pack[k] && pack[k].length))
+    for (const k of ["critters", "moves", "parts"]) if (!pack[k].length) delete pack[k];
+    if (
+      !P.length &&
+      !["characters", "islands", "fish", "visitors", "critters", "parts"].some(k => pack[k] && pack[k].length)
+    )
       no("", "There is nothing in it.");
     if (P.length) return { problems: P };
     if (made.length) pack.shapes = made.slice();
     // (through JSON, so that what isn't there is not there, and the same pack is the same text everywhere)
-    const text = JSON.stringify(pack);
-    if (text.length > MOST.bytes)
+    const own = JSON.stringify(pack),
+      text = has(o, "seal") ? JSON.stringify(o) : own;
+    if (Math.max(own.length, text.length) > MOST.bytes)
       return { problems: ["That is too much for one pack: " + MOST.bytes + " letters fit."] };
+    if (has(o, "seal"))
+      return { pack: { ...JSON.parse(own), seal: { ...o.seal } }, raw: JSON.parse(text), text, shapes: null };
     return { pack: JSON.parse(text), text, shapes: made.length && !Array.isArray(o.shapes) ? o.shapes : null };
   };
 
@@ -357,12 +391,30 @@ const PACKS = (() => {
       }
     },
     idOf = q => (q && q.pack && typeof q.pack.id === "string" ? q.pack.id : ""),
+    // a pack as it is kept, and as it goes to anybody else
+    rawOf = q => q.raw || q.pack,
+    textOf = q => JSON.stringify(rawOf(q)),
     store = () => {
       try {
-        // (what another tab has put there since stays)
-        const L = [...have, ...odd.map(q => q.raw)],
+        // (what another tab has put there since stays, and so does a newer one that its author sealed)
+        const there = kept(),
+          L = [
+            ...have.map(q => {
+              const o = there.find(o => idOf(o) === q.pack.id);
+              return o && COURIER.newer(o.pack, q.pack)
+                ? o
+                : {
+                    sum: q.sum,
+                    pack: rawOf(q),
+                    ...(q.by && { by: q.by }),
+                    // (turned on in another tab meanwhile: it stays so)
+                    ...(q.new && (!o || o.new) && { new: 1 }),
+                  };
+            }),
+            ...odd.map(q => q.raw),
+          ],
           mine = new Set(L.map(idOf)),
-          all = L.concat(kept().filter(q => idOf(q) && !seen.has(idOf(q)) && !mine.has(idOf(q))));
+          all = L.concat(there.filter(q => idOf(q) && !seen.has(idOf(q)) && !mine.has(idOf(q))));
         localStorage.setItem(KEPT, JSON.stringify(all));
         mine.forEach(k => seen.add(k));
         return true;
@@ -377,7 +429,7 @@ const PACKS = (() => {
         .map(q => q.pack.id + " " + q.sum)
         .sort()
         .join(),
-    changed = () => state() !== was;
+    changed = () => state() !== was || COURIER.waiting.length > 0;
   // would there be room for these together? What is in the way, in words
   const room = L => {
     for (const k of ["characters", "islands"]) {
@@ -400,6 +452,10 @@ const PACKS = (() => {
     if (!q || isOn(q) === v) return "";
     const full = v ? room([...on(), q]) : "";
     if (full) return full;
+    if (v && q.new) {
+      delete q.new;
+      store();
+    }
     H.S.packs = v ? [...H.S.packs, id] : H.S.packs.filter(k => k !== id);
     H.keep();
     return "";
@@ -407,6 +463,7 @@ const PACKS = (() => {
   // what a pack adds up to, its shapes and all: r is what check gave
   const sumAll = r => sumOf(r.text + (r.shapes ? JSON.stringify(r.shapes) : ""));
   // {pack, more: what else there is to say} or {problems}. One of the same id takes the place of the older
+  const weight = L => L.reduce((n, q) => n + textOf(q).length + 80, 0);
   const add = async raw => {
     const r = check(raw, true);
     if (r.problems) return r;
@@ -415,16 +472,29 @@ const PACKS = (() => {
       const bad = await MESHES.check(r.shapes);
       if (bad.length) return { problems: bad };
     }
-    const q = { sum: await sumAll(r), pack: r.pack },
+    // (a copy of a resident's with nothing changed would only hide what becomes of theirs later)
+    if (RESIDENTS.packs().some(p => p.id === r.pack.id && check(p, true).text === r.text))
+      return { problems: ["That one comes with the game, and is on already. Change something in it first."] };
+    const forged = await COURIER.wrong(r.raw);
+    if (forged) return { problems: [forged] };
+    const q = { sum: await sumAll(r), pack: r.pack, raw: r.raw },
       old = have,
       k = old.findIndex(o => o.pack.id === q.pack.id),
-      L = old.slice();
+      L = old.slice(),
+      // (a sealed one gives way only to its own author's. One that can't be read counts as well)
+      there = k >= 0 ? old[k].pack : (odd.find(o => idOf(o.raw) === q.pack.id) || { raw: {} }).raw.pack;
+    if (COURIER.newer(there, q.pack)) return { problems: ["You have a newer version of it already."] };
+    if (there && COURIER.isSeal(there.seal) && !COURIER.same(there, q.pack))
+      return {
+        problems: [
+          "You have a pack of that id already, sealed by its author, and this one isn't by them. Remove that one first, or give this one an id of its own.",
+        ],
+      };
     if (k < 0 && old.length + odd.filter(o => idOf(o.raw) !== q.pack.id).length >= MOST.packs)
       return { problems: [MOST.packs + " packs are as many as fit. Remove one first."] };
     if (k >= 0) L[k] = q;
     else L.push(q);
-    if (JSON.stringify(L).length > MOST.all)
-      return { problems: ["There is no room for it beside the others. Remove one first."] };
+    if (weight(L) > MOST.all) return { problems: ["There is no room for it beside the others. Remove one first."] };
     const older = odd,
       back = why => {
         have = old;
@@ -449,6 +519,7 @@ const PACKS = (() => {
     if (r.shapes) shapes.set(q.pack.id, r.shapes);
     else shapes.delete(q.pack.id);
     // (off and on again, for a new version may bring more than the old one did)
+    COURIER.wanted(q.pack);
     turn(q.pack.id, false);
     const full = turn(q.pack.id, true);
     LOG.write("pack", "Loaded the pack " + q.pack.name + ", version " + q.pack.version + ".", { id: q.pack.id });
@@ -456,6 +527,7 @@ const PACKS = (() => {
   };
   const remove = id => {
     turn(id, false);
+    COURIER.dropped(have.find(q => q.pack.id === id));
     if (have.some(q => q.pack.id === id && q.pack.shapes)) MESHES.forget(id).catch(() => {});
     shapes.delete(id);
     have = have.filter(q => q.pack.id !== id);
@@ -478,6 +550,21 @@ const PACKS = (() => {
     return Promise.race([all, new Promise(ok => setTimeout(ok, 8000))]);
   };
 
+  // where the islands lie that come with these packs, by their ids: for a save that is put right before anything is loaded (isles.js)
+  // ours: it came with the game, with a resident (one of those that is loaded as well comes out of what is loaded)
+  const places = ids => {
+    const all = kept().filter(q => Array.isArray(ids) && ids.includes(idOf(q)) && Array.isArray(q.pack.islands));
+    return [
+      ...all,
+      ...RESIDENTS.packs()
+        .filter(p => !all.some(q => idOf(q) === p.id) && Array.isArray(p.islands))
+        .map(pack => ({ pack, ours: true })),
+    ]
+      .flatMap(q => q.pack.islands.map(i => ({ ...i, id: "i_" + short(idOf(q) + ":" + (i && i.id)), ours: !!q.ours })))
+      .filter(i => [i.x, i.z, i.r].every(Number.isFinite))
+      .map(({ id, x, z, r, ours }) => ({ id, x, z, r, ours }));
+  };
+
   // ---- as the game begins, before what the save has of islands and characters is laid out: fish and visitors go with ours, and what made.js is to put with its own is given back. {isles, folk}
   const load = h => {
     H = h;
@@ -489,12 +576,19 @@ const PACKS = (() => {
       visitors: W.guests.filter(g => !g.lives && HD_MONS[g.id]).map(g => g.id),
       critters: Object.keys(BUGDATA.bugs).filter(k => HD_MONS[k]),
     };
-    const L = kept();
+    // (what came of others' since the last time is put in place now, and never under anybody's feet)
+    const { L, moved } = COURIER.settle(kept(), MOST);
+    try {
+      if (moved) localStorage.setItem(KEPT, JSON.stringify(L));
+      if (COURIER.waiting.length) COURIER.settled();
+    } catch (e) {} // (no room: they are played with all the same, and tried again the next time)
     seen = new Set(L.map(idOf));
     have = [];
     odd = [];
     const ids = (Array.isArray(h.S.packs) ? h.S.packs : []).filter(k => typeof k === "string" && k.length < 25);
-    h.S.packs = [...new Set(ids)].slice(0, MOST.packs);
+    // (a new one of the fleet's is off till its player says otherwise, in whichever isles)
+    const fresh = L.filter(q => q && q.new).map(idOf);
+    h.S.packs = [...new Set(ids)].filter(k => !fresh.includes(k)).slice(0, MOST.packs);
     for (const q of L) {
       if (!q || typeof q !== "object") continue;
       const r = check(q.pack, true);
@@ -504,26 +598,46 @@ const PACKS = (() => {
         continue;
       }
       if (have.length >= MOST.packs || have.some(o => o.pack.id === r.pack.id)) continue;
-      const o = { sum: typeof q.sum === "string" ? q.sum.slice(0, 64) : "", pack: r.pack };
+      const o = {
+        sum: typeof q.sum === "string" ? q.sum.slice(0, 64) : "",
+        pack: r.pack,
+        raw: r.raw,
+        ...(q.new && { new: 1 }),
+        by: typeof q.by === "string" ? TOGETHER.clean(q.by, 24) : "",
+      };
       if (isOn(o) && room([...on(), o])) h.S.packs = h.S.packs.filter(k => k !== r.pack.id);
       have.push(o);
     }
     was = state();
     for (const q of on()) LOG.write("pack", q.pack.name + " is on, version " + q.pack.version + ".", { id: q.pack.id });
     const isles = [],
-      folk = [];
-    for (const { pack: p } of on()) {
-      const own = {};
-      for (const i of p.islands)
-        isles.push(Object.assign({}, i, { id: (own[i.id] = "i_" + short(p.id + ":" + i.id)) }));
+      folk = [],
+      theirs = []; // (the residents' islands, which came with the game: residents.js)
+    const ships = RESIDENTS.packs()
+      .filter(p => !on().some(q => q.pack.id === p.id))
+      .map(p => ({ r: check(p, true), id: p.id }))
+      .filter(q => !q.r.problems || void LOG.write("pack", "Left out: " + q.r.problems[0], { id: q.id }))
+      .map(q => ({ pack: q.r.pack, ours: true }));
+    const all = [...on(), ...ships],
+      ownOf = p => Object.fromEntries(p.islands.map(i => [i.id, "i_" + short(p.id + ":" + i.id)])),
+      at = (own, lives) => (has(own, lives) ? own[lives] : lives);
+    // (whoever has a folder of their own comes before everybody else, for others may be made out of their looks)
+    for (const { pack: p } of all)
       for (const { lives, ...c } of p.characters)
-        folk.push(
-          Object.assign(c, { id: "c_" + short(p.id + ":" + c.id), isle: has(own, lives) ? own[lives] : lives }),
-        );
+        if (c.id === RESIDENTS.whose(p.id)) MADE.reside(Object.assign({}, c, { isle: at(ownOf(p), lives) }));
+    for (const { pack: p } of all) PIECES.put(p);
+    for (const { pack: p, ours: ship } of all) {
+      const own = ownOf(p);
+      for (const i of p.islands) (ship ? theirs : isles).push(Object.assign({}, i, { id: own[i.id] }));
+      for (const { lives, ...c } of p.characters) {
+        const isle = at(own, lives);
+        if (c.id !== RESIDENTS.whose(p.id))
+          folk.push(Object.assign({}, c, { id: "c_" + short(p.id + ":" + c.id), isle }));
+      }
       if (!p.share) p.characters.forEach(c => shut.add("c_" + short(p.id + ":" + c.id)));
       pour(p, own); // (isles.js sees to the critters in the save once all packs are in)
     }
-    return { isles, folk };
+    return { isles, folk, theirs };
   };
   // its fish, visitors and critters go with ours. What has been put there: [[list, what]]
   const pour = (p, own, bugs, made = shapes.get(p.id)) => {
@@ -584,7 +698,8 @@ const PACKS = (() => {
     const { el } = H,
       box = el("div", ""),
       say = el("div", "oops"),
-      again = el("div", "");
+      again = el("div", ""),
+      shelf = el("div", "");
     say.setAttribute("role", "status");
     if (TOGETHER.on() || TOGETHER.visiting()) {
       p.append(el("p", "", "Packs can be changed when nobody is over and you're home."));
@@ -602,10 +717,71 @@ const PACKS = (() => {
         ["fish", "fish"],
         ["visitors", "visitor"],
         ["critters", "critter"],
+        ["parts", "part"],
       ]
         .filter(([k]) => q[k] && q[k].length)
         .map(([k, n]) => q[k].length + " " + n + (q[k].length > 1 && k !== "fish" ? "s" : ""))
         .join(", ");
+    // what came with the game: to be tried, and to make one's own from. One that is tried is loaded like any other from then on, so that nothing else has to know of these
+    const came = [
+      { pack: EXAMPLE, about: "An example with one of everything in it, to try and to copy." },
+      ...RESIDENTS.packs().map(q => ({
+        pack: q,
+        always: true,
+        about: "Always on. Load a changed copy, and yours is played with instead.",
+      })),
+    ];
+    const save = q => {
+      const a = el("a", "");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(q, null, 2) + "\n"], { type: "application/json" }));
+      a.download = q.id + ".json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+    };
+    // (there is one of that id already: read or not, or brought by another tab since. Nothing of a player's makes way for these)
+    const taken = id => [...have, ...odd.map(q => q.raw), ...kept()].some(q => idOf(q) === id);
+    // (a pack that says it isn't to be handed on has no such button)
+    // (text: as its author wrote it, or its seal would be broken)
+    const send = (v, text = JSON.stringify(v, null, 2)) => {
+      const b = act("Share", () => SHARE.file(v.id, text + "\n", v.name));
+      b.setAttribute("aria-label", "Share: " + v.name);
+      return b;
+    };
+    const shipped = () =>
+      came.map(({ pack: v, always, about }) => {
+        const copy = act("Save as a file", () => save(v)),
+          s = el(
+            "section",
+            "pack",
+            el("h3", "", v.name),
+            el(
+              "p",
+              "",
+              always && on().some(q => q.pack.id === v.id)
+                ? "Your own copy is played with instead of this one."
+                : about,
+            ),
+            el("p", "dim", what(v)),
+          );
+        copy.setAttribute("aria-label", "Save as a file: " + v.name);
+        const row = el("div", "row");
+        if (!always && !taken(v.id)) {
+          const go = act("Try it", async () => {
+            go.disabled = true;
+            told(
+              taken(v.id)
+                ? { problems: ["You have a pack of that id already. Load the page again to see it."] }
+                : await add(v),
+            );
+            draw(v.id);
+          });
+          go.setAttribute("aria-label", "Try it: " + v.name);
+          row.append(go);
+        }
+        row.append(copy, send(v));
+        s.append(row);
+        return s;
+      });
     // asked twice before it goes
     const away = (name, f) => {
       const b = act("Remove", () => {
@@ -664,8 +840,9 @@ const PACKS = (() => {
             ...(v.shapes && lost.has(v.id)
               ? [el("p", "", "Its shapes aren't on this device any more, so ours stand in. Load the file again.")]
               : []),
-            ...(isOn(q) ? [LEND.choice(v)] : []),
-            el("div", "row", go, gone),
+            ...COURIER.about(q),
+            ...(isOn(q) || (v.seal && v.share && FLEET.fleet) ? [LEND.choice(v)] : []),
+            el("div", "row", go, ...(v.share === false ? [] : [send(v, textOf(q))]), gone),
           );
           go.setAttribute("aria-label", go.textContent + ": " + v.name);
           go.dataset.of = v.id;
@@ -689,6 +866,7 @@ const PACKS = (() => {
           );
         }),
       );
+      shelf.replaceChildren(el("h3", "", "These come with the game"), ...shipped());
       // (the keyboard and the controller go on from where they were)
       const at = to && [...box.querySelectorAll("[data-of]")].find(b => b.dataset.of === to);
       if (to !== undefined) (at || f).focus();
@@ -696,13 +874,15 @@ const PACKS = (() => {
     const f = el("input", ""),
       file = el("label", "file", "Load a pack", f);
     f.type = "file";
-    f.accept = ".json,application/json";
+    f.accept = ".json,.txt,application/json,text/plain"; // (.txt: as share.js hands one on where it can't as .json)
     f.onchange = async () => {
       const it = f.files[0];
       f.value = "";
       if (!it) return;
-      const r =
-        it.size > MOST.file ? { problems: ["That file is far too large for a pack."] } : await add(await it.text());
+      told(it.size > MOST.file ? { problems: ["That file is far too large for a pack."] } : await add(await it.text()));
+      draw();
+    };
+    const told = r =>
       say.replaceChildren(
         ...(r.problems
           ? [
@@ -712,8 +892,6 @@ const PACKS = (() => {
             ]
           : [el("p", "", r.more || r.pack.name + " is here.")]),
       );
-      draw();
-    };
     const guide = act("Copy the guide", async () => {
       try {
         await navigator.clipboard.writeText(GUIDE());
@@ -738,111 +916,39 @@ const PACKS = (() => {
       say,
       again,
       box,
+      ...COURIER.page(told, draw),
+      shelf,
       el("p", "dim", "An agent can write one for you. Give it the guide and say what you have in mind."),
       el("div", "row last", guide),
     );
   };
 
   // ---- how one is written
-  const EXAMPLE = {
-    isles: KIND,
-    id: "tidepool",
-    name: "The Tidepool",
-    version: "1",
-    by: "Cog",
-    about: "A quiet reef, somebody who minds it, and what swims there.",
-    islands: [{ id: "reef", name: "The Tidepool", x: 0, z: -480, r: 42, look: "reef" }],
-    characters: [
-      {
-        id: "minder",
-        name: "Limpet",
-        lives: "reef",
-        body: "wingnut",
-        head: "owl",
-        tall: 12,
-        pal: { b0: "#3f8f8a" },
-        quirk: "attentive",
-        says: ["Mind the third pool. It minds back."],
-      },
-    ],
-    fish: [
-      {
-        id: "lantern",
-        name: "Pool lantern",
-        like: "f_tang",
-        colours: ["#e8a83c", "#7a3f8c"],
-        at: ["lantern", "sea"],
-        on: ["dusk", "night"],
-        w: 8,
-        cm: [9, 21],
-        say: "Goes out when it is looked at for too long.",
-      },
-    ],
-    visitors: [
-      {
-        id: "greyfox",
-        name: "Old Grey",
-        like: "fox",
-        colours: ["#8c96a4"],
-        tall: 7,
-        at: ["hearth", "pine"],
-        need: 0,
-        say: ["*has seen better tides*", "*and worse*"],
-      },
-    ],
-    critters: [
-      {
-        id: "pip",
-        name: "Pip",
-        title: "tidepool tick",
-        t: "shell",
-        like: "puddler",
-        colours: ["#3f8f8a", "#e8c15a"],
-        is: [52, 44, 50, 46],
-        learns: [
-          [1, "nudge"],
-          [5, "slosh"],
-        ],
-        where: ["reef", "lantern"],
-        often: 3,
-        big: 0.9,
-        say: "Counts the waves, and is always one out.",
-      },
-    ],
-    moves: [
-      {
-        id: "slosh",
-        name: "Slosh",
-        t: "shell",
-        p: 45,
-        a: 95,
-        how: "wind",
-        say: "Half a pool, all at once.",
-      },
-    ],
-    wild: { reef: [5, 9] },
-  };
+  // (it is a pack that comes with the game as well: builtin/tidepool)
+  const EXAMPLE = TIDEPOOL_PACK;
   const GUIDE = () => `A PACK FOR THE ISLES
 One JSON file, UTF-8, ${MOST.bytes} letters at most. It holds data and no code. Settings, Packs, Load a pack: what is wrong with it is said there.
 
 {"isles": "${KIND}", "id": small letters, digits and - (it stays the same when the pack is changed), "name", "version": text, "by", "about": up to 300 letters, "share": false if the file isn't to be handed on in the game (friends who are over see its islands even so, and stand-ins for characters with a model of their own),
- "islands": up to ${MOST.islands}, "characters": up to ${MOST.characters}, "fish": up to ${MOST.fish}, "visitors": up to ${MOST.visitors}, "critters": up to ${MOST.critters}, "moves": up to ${MOST.moves}}
+ "islands": up to ${MOST.islands}, "characters": up to ${MOST.characters}, "fish": up to ${MOST.fish}, "visitors": up to ${MOST.visitors}, "critters": up to ${MOST.critters}, "moves": up to ${MOST.moves}, "parts": up to ${MOST.parts}}
 Everything in a list has an "id" of its own there: keep that as well, for saves know things by it.
 Our islands: ${ours.isles.join(", ")}. Hours: ${HOURS.join(", ")}.
 
-AN ISLAND  {"id", "name", "x", "z": from ${-I.edge} to ${I.edge} (Hearth Isle is at 0, 0; one that lies in the way drifts to open water), "r": 30 to 60, "look": ${Object.keys(MADE.LOOKS).join(", ")}, "hill": flat, low, high, peak, "sand", "land": "#rrggbb", "grow": {${Object.keys(MADE.GROWS).join(", ")}: 1 or 2}}
+AN ISLAND  {"id", "name", "x", "z": from ${-I.edge} to ${I.edge} (Hearth Isle is at 0, 0; one that lies in the way drifts to open water), "r": 30 to ${MADE.WIDEST}, "look": ${Object.keys(MADE.LOOKS).join(", ")}, "hill": flat, low, high, peak, "sand", "land": "#rrggbb", "grow": {${Object.keys(MADE.GROWS).join(", ")}: 1 or 2}, "raft": 1 for the raft to Greenhorn Isle at its landing stage}
+  "grow" with "cabin": 1, 2 or 3 (a cabin, a cottage, a hut) puts a house on it, and "room" furnishes that: {"look": {${Object.keys(DECOR.PARTS).join(", ")}: "#rrggbb"}, "things": [[kind, x, z, size, turn, "#rrggbb", "#rrggbb"], ...]}, x and z from the middle of the room with the door at +z, turn 0, 1.5708, 3.1416 or 4.7124. The easy way: furnish a house in the game and press Copy this room. Kinds: ${Object.keys(DECOR.KINDS).join(", ")}.
 
 A CHARACTER  {"id", "name", "lives": an island of ours or of the pack, "tall": 8 to 26, "quirk": ${Object.keys(W.likes).join(", ")}, "says": up to 6 lines, and "body" and "head": ${MADE.bodies().join(", ")} (a head may be a visitor's too), "pal": {"b0": "#rrggbb"} (b: a colour of the body's, h: of the head's), or "model": a shape of its own}
 
 A FISH  {"id", "name", "at": islands or "sea" (nothing: anywhere), "on": hours (nothing: any), "w": how common, 0.5 to 30, "cm": [shortest, longest], "say": the journal's word on it, and how it looks}
 A VISITOR  {"id", "name", "at": islands, "on": hours, "need": how much has to be put out there before it comes, "tall": 3 to 40, "say": 1 to ${MOST.says} lines, and how it looks}
-A CRITTER (they are met, caught, looked after, and battle)  {"id": a letter first, "name", "title": two or three words on what it is, "t": its nature, "is": [health, hit, guard, quick] (ours have 30 to 120), "learns": [[level, move], ...] (one at level 1 at least; moves of the pack's and ours), "grows": [another of the pack's or ours, level], "where": places it is met, or [] for none, "hours", "often": 0 to 10 (ours are mostly 1 to 4), "big": 0.3 to 3, "say": the journal's word on it, and how it looks}
+A CRITTER (they are met, caught, looked after, and battle)  {"id": a letter first, "name", "title": two or three words on what it is, "t": its nature, "knack" if you like: ${Object.keys(BUGDATA.knacks).join(", ")}, "is": [health, hit, guard, quick] (ours have 30 to 120), "learns": [[level, move], ...] (one at level 1 at least; moves of the pack's and ours), "grows": [another of the pack's or ours, level], "where": places it is met, or [] for none, "hours", "often": 0 to 10 (ours are mostly 1 to 4), "big": 0.3 to 3, "say": the journal's word on it, and how it looks}
   Natures: ${Object.keys(BUGDATA.natures).join(", ")}. Places: ${Object.keys(BUGDATA.wild).join(", ")}, and the pack's islands.
   "wild": {an island of the pack's: [from level, to level]} says how strong they are there.
 A MOVE OF ITS OWN  {"id", "name", "t": a nature or "", "p": how hard, 0 to 200, "a": how often it lands, 1 to 100, "how": self, ram, drop, toss, spin, lob, bite, wind, leaf, beam or flash, "say", and if you like "n": 2 to 5 times, "c": ["#rrggbb", "#rrggbb"], "more": {"foe" or "me": hit, guard, quick or aim, "by": -3 to 3}, {"sleep": 1}, {"heal": 0.05 to 1} or {"drink": 0.05 to 1}}
   Ours: ${Object.keys(BUGDATA.moves)
     .filter(k => !BUGDATA.moves[k].pack)
     .join(", ")}
+${PIECES.GUIDE}
 HOW IT LOOKS  "like": one of ours, and "colours": ["#rrggbb", ...] for its colours, the one that covers most first, "" to leave one alone. Or "model": a shape of its own, written as the guide under Create, Characters, Load one says.
   fish: ${ours.fish.join(", ")}
   visitors: ${ours.visitors.join(", ")}
@@ -862,6 +968,7 @@ ${JSON.stringify(EXAMPLE)}`;
     turn,
     remove,
     load,
+    places,
     page,
     borrow,
     giveBack,
@@ -871,6 +978,8 @@ ${JSON.stringify(EXAMPLE)}`;
     whole: q => (shapes.has(q.pack.id) ? JSON.stringify({ ...q.pack, shapes: shapes.get(q.pack.id) }) : ""),
     shapes: q => (q.pack.shapes && shapes.get(q.pack.id)) || null,
     isId,
+    textOf,
+    weight,
     shut: id => shut.has(id),
     get list() {
       return have;

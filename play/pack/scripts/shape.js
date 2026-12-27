@@ -3,15 +3,15 @@
 const SHAPES = (() => {
   // ---- how much there may be. A friend's page draws what I bring, so this is what it can cost them
   const MOST = {
-      bytes: 16000,
+      bytes: 24000,
       colours: 24,
-      parts: 24,
+      parts: 32,
       rig: 40,
-      shapes: 200,
+      shapes: 360,
       points: 16,
-      paint: 6,
-      marks: 6,
-      tris: 40000,
+      paint: 14,
+      marks: 8,
+      tris: 64000,
     },
     HIGH = [10, 60],
     WIDE = 45;
@@ -438,7 +438,15 @@ const SHAPES = (() => {
       });
     let shapes = 0;
     const shape = (s, at) => {
-      const kind = R.one(plain(s) ? s.shape : undefined, at + ".shape", ["ball", "limb", "spike", "ring"]),
+      const kind = R.one(plain(s) ? s.shape : undefined, at + ".shape", [
+          "ball",
+          "limb",
+          "spike",
+          "ring",
+          "cloth",
+          "lock",
+          "stack",
+        ]),
         both = ["shape", "c", "paint", "both"],
         o = R.only(s, at, [
           ...both,
@@ -447,6 +455,9 @@ const SHAPES = (() => {
             limb: ["path", "flat"],
             spike: ["path", "r"],
             ring: ["at", "r", "thick", "turn"],
+            cloth: ["rings", "mid", "arc", "pleats", "deep", "thick", "inside", "turn", "about"],
+            lock: ["path", "mid", "wide", "thick", "root"],
+            stack: ["rings", "square"],
           }[kind],
         ]),
         n = { shape: kind, c: hue(o.c, at + ".c") },
@@ -481,6 +492,52 @@ const SHAPES = (() => {
         tidy(n, { flat: R.yes(o.flat, at + ".flat") });
         for (let i = 1; i < n.path.length; i++)
           if (Math.hypot(...[0, 1, 2].map(a => n.path[i][a] - n.path[i - 1][a])) < 0.05)
+            R.bad(at + ".path[" + i + "]", "is in the same place as the one before it");
+      } else if (kind === "cloth") {
+        n.rings = R.list(o.rings, at + ".rings", 2, 9).map((p, i) => {
+          const w = at + ".rings[" + i + "]";
+          if (!Array.isArray(p) || p.length < 3 || p.length > 4)
+            return (
+              R.bad(w, "has to be [y, half width, half depth] or, with pleats, one more: how far they are open, 0 to 2, and is " + show(p)) || [i, 1, 1] // prettier-ignore
+            );
+          return [R.num(p[0], w, -60, 80), ...p.slice(1, 3).map(v => R.num(v, w, 0.1, 30)), ...p.slice(3).map(v => R.num(v, w, 0, 2))]; // prettier-ignore
+        });
+        for (let i = 1; i < n.rings.length; i++)
+          if (Math.hypot(...[0, 1, 2].map(a => n.rings[i][a] - n.rings[i - 1][a])) < 0.03)
+            R.bad(at + ".rings[" + i + "]", "is the same as the one before it");
+        tidy(n, {
+          mid: o.mid === undefined ? undefined : R.nums(o.mid, at + ".mid", 2, -60, 60),
+          arc: o.arc === undefined ? undefined : R.nums(o.arc, at + ".arc", 2, -360, 720),
+          pleats: o.pleats === undefined ? undefined : Math.round(R.num(o.pleats, at + ".pleats", 0, 40)),
+          deep: o.deep === undefined ? undefined : R.num(o.deep, at + ".deep", 0, 0.5),
+          thick: o.thick === undefined ? undefined : R.num(o.thick, at + ".thick", 0.06, 3),
+          inside: o.inside === undefined ? undefined : hue(o.inside, at + ".inside"),
+          about: o.about === undefined ? undefined : near(o.about, at + ".about"),
+          turn,
+        });
+        if (n.arc && (n.arc[1] - n.arc[0] < 5 || n.arc[1] - n.arc[0] > 360))
+          R.bad(at + ".arc", "goes from the smaller to the larger, by 5 to 360 degrees");
+      } else if (kind === "stack") {
+        n.rings = R.list(o.rings, at + ".rings", 3, MOST.points).map((p, i) => {
+          const w = at + ".rings[" + i + "]";
+          if (!Array.isArray(p) || p.length < 4 || p.length > 5)
+            return R.bad(w, "has to be [y, half width, front z, back z] or, for a front that is pinched, one more from 0 to 0.6, and is " + show(p)) || [i, 1, 1, -1]; // prettier-ignore
+          return [R.num(p[0], w, -60, 80), R.num(p[1], w, 0.03, 30), ...p.slice(2, 4).map(v => R.num(v, w, -60, 60)), ...p.slice(4).map(v => R.num(v, w, 0, 0.6))]; // prettier-ignore
+        });
+        for (const [i, r] of n.rings.entries()) {
+          if (r[2] - r[3] < 0.03) R.bad(at + ".rings[" + i + "]", "its front has to be in front of its back");
+          if (i && r[0] - n.rings[i - 1][0] < 0.03)
+            R.bad(at + ".rings[" + i + "]", "has to be higher than the one before it");
+        }
+        tidy(n, { square: o.square === undefined ? undefined : R.num(o.square, at + ".square", 1.6, 5) });
+      } else if (kind === "lock") {
+        n.path = R.list(o.path, at + ".path", 2, MOST.points).map((p, i) => near(p, at + ".path[" + i + "]"));
+        n.mid = near(o.mid, at + ".mid");
+        n.wide = R.num(o.wide, at + ".wide", 0.05, 15);
+        n.thick = R.num(o.thick, at + ".thick", 0.03, 10);
+        tidy(n, { root: o.root === undefined ? undefined : R.num(o.root, at + ".root", 0.02, 1) });
+        for (let i = 1; i < n.path.length; i++)
+          if (Math.hypot(...[0, 1, 2].map(a => n.path[i][a] - n.path[i - 1][a])) < 0.03)
             R.bad(at + ".path[" + i + "]", "is in the same place as the one before it");
       } else {
         n.path = R.list(o.path, at + ".path", 3, 3).map((p, i) => near(p, at + ".path[" + i + "]"));
@@ -586,7 +643,7 @@ const SHAPES = (() => {
     const spot = (v, at) => R.nums(v, at, 2, -60, 80);
     let eyes, mouth;
     if (q.eyes !== undefined) {
-      const o = R.only(q.eyes, "eyes", ["at", "size", "kind", "colour", "turn", "draw"]);
+      const o = R.only(q.eyes, "eyes", ["at", "size", "kind", "colour", "turn", "draw", "other"]);
       eyes = { at: spot(o.at, "eyes.at"), size: R.num(o.size, "eyes.size", 0.4, 3, 1) };
       if (eyes.at[0] < 0) R.bad("eyes.at", "is the left eye, so x has to be 0 (one eye in the middle) or more");
       if (o.draw !== undefined) eyes.draw = draw(o.draw, "eyes.draw");
@@ -595,6 +652,11 @@ const SHAPES = (() => {
         if (o.colour !== undefined) eyes.colour = hue(o.colour, "eyes.colour");
       }
       if (o.turn !== undefined) eyes.turn = R.num(o.turn, "eyes.turn", 0, 85);
+      // (the right one, when it isn't as the left)
+      if (o.other !== undefined) {
+        if (!eyes.draw) R.bad("eyes.other", "goes with eyes that are drawn (draw)");
+        eyes.other = draw(o.other, "eyes.other");
+      }
     }
     if (q.mouth !== undefined) {
       const o = R.only(q.mouth, "mouth", ["at", "width", "kind", "draw"]);
@@ -714,7 +776,7 @@ const SHAPES = (() => {
 
   // ---- the shapes, as faces: {p: corners, c: colour}. All face outward
   const ball = (o, r, c, T) => {
-    const { V, F } = ico(Math.max(...r) < 0.9 ? 1 : Math.max(...r) < 2.6 ? 2 : 3),
+    const { V, F } = ico(Math.max(...r) < 0.55 ? 1 : Math.max(...r) < 2.6 ? 2 : 3),
       W = V.map(v => add(o, turned([v[0] * r[0], v[1] * r[1], v[2] * r[2]], T)));
     return F.map(f => ({ p: f.map(i => W[i]), c }));
   };
@@ -793,6 +855,34 @@ const SHAPES = (() => {
     const L = flat ? Q : [...cap(Q[0], Q[1]).reverse(), ...Q, ...cap(Q.at(-1), Q.at(-2))];
     return along(L, c, wide < 0.5 ? 8 : wide < 1.2 ? 12 : wide < 3 ? 18 : 26);
   };
+  // level rings one over the other, each with a front and a back of its own: a head, which goes in at the back below while its front stays. square: 2 is an oval, more goes towards a box; a ring's fifth number draws its front in
+  const stack = (rings, c, square = 2) => {
+    const R = rings.map(r => [...r.slice(0, 4), r[4] || 0]),
+      seg = 32,
+      Q = [];
+    for (let i = 0; i + 1 < R.length; i++) {
+      const [p, q, r, t] = [R[Math.max(0, i - 1)], R[i], R[i + 1], R[Math.min(R.length - 1, i + 2)]];
+      // (up in a curve like the rest, but evenly where rings lie so unevenly that the curve would go down again, and the skin fold)
+      const up = [0, 1, 2, 3].map(j => curve(p[0], q[0], r[0], t[0], j / 3)),
+        even = up.some((y, j) => j && y <= up[j - 1]);
+      for (let j = 0; j < 3 + (i === R.length - 2 ? 1 : 0); j++)
+        Q.push([
+          even ? q[0] + ((r[0] - q[0]) * j) / 3 : up[j],
+          ...[1, 2, 3, 4].map(k => curve(p[k], q[k], r[k], t[k], j / 3)),
+        ]);
+    }
+    const bow = v => Math.sign(v) * Math.abs(v) ** (2 / square);
+    return sew(
+      Q.map(([y, w, f, b, pinch]) =>
+        Array.from({ length: seg }, (_, k) => {
+          const a = (2 * Math.PI * k) / seg,
+            s = bow(Math.sin(a));
+          return [Math.max(0.02, w) * bow(Math.cos(a)) * (1 - pinch * Math.max(0, s)), y, (f + b) / 2 + (Math.max(0.03, f - b) / 2) * s]; // prettier-ignore
+        }),
+      ),
+      c,
+    );
+  };
   const spike = ([a, b, d], r, c) =>
     along(
       Array.from({ length: 8 }, (_, i) => {
@@ -819,6 +909,90 @@ const SHAPES = (() => {
       }),
       c,
       true,
+    );
+  };
+  // a piece of cloth about something: from one angle round to another (0 in front, 90 its left, 180 behind), through rings one under the other, with two sides and an edge, so that it may stand open. Pleats go out slowly and back at once, as one lies over the next
+  const cloth = (s, c, inn) => {
+    const R = s.rings.map(r => [...r.slice(0, 3), r[3] === undefined ? 1 : r[3]]),
+      [a0, a1] = s.arc || [0, 360],
+      shut = a1 - a0 > 359.9,
+      [mx, mz] = s.mid || [0, 0],
+      wide = Math.max(...R.map(r => Math.max(r[1], r[2]))),
+      seg = Math.max(
+        3,
+        Math.round(((a1 - a0) / 360) * (s.pleats ? Math.max(24, s.pleats * 5) : wide < 1.2 ? 14 : wide < 3 ? 22 : 30)),
+      ),
+      m = shut ? seg : seg + 1,
+      thick = s.thick || 0.16,
+      deep = s.pleats ? (s.deep === undefined ? 0.1 : s.deep) : 0,
+      n = R.length > 5 ? 2 : 3,
+      Q = [];
+    for (let i = 0; i + 1 < R.length; i++) {
+      const [p, q, r, t] = [R[Math.max(0, i - 1)], R[i], R[i + 1], R[Math.min(R.length - 1, i + 2)]];
+      for (let j = 0; j < n + (i === R.length - 2 ? 1 : 0); j++)
+        Q.push([0, 1, 2, 3].map(k => curve(p[k], q[k], r[k], t[k], j / n)));
+    }
+    const about = s.about || [0, 0, 0],
+      at = (q, k, less) => {
+        const a = ((a0 + ((a1 - a0) * k) / seg) * Math.PI) / 180,
+          f = s.pleats ? (((((a * s.pleats) / (2 * Math.PI)) % 1) + 1) % 1) : 0,
+          w = 1 + deep * q[3] * (s.pleats ? (f < 0.72 ? f / 0.72 : (1 - f) / 0.28) - 0.5 : 0),
+          v = [mx + Math.sin(a) * Math.max(0.03, q[1] * w - less), q[0], mz + Math.cos(a) * Math.max(0.03, q[2] * w - less)]; // prettier-ignore
+        return s.turn ? add(about, turned(sub(v, about), s.turn)) : v;
+      },
+      A = Q.map(q => Array.from({ length: m }, (_, k) => at(q, k, 0))),
+      B = Q.map(q => Array.from({ length: m }, (_, k) => at(q, k, thick))),
+      down = Q[0][0] > Q.at(-1)[0],
+      out = [],
+      face = (p, c) => out.push({ p: down ? p : p.reverse(), c });
+    for (let i = 0; i + 1 < Q.length; i++) {
+      for (let k = 0; k < seg; k++) {
+        const l = (k + 1) % m;
+        face([A[i][k], A[i + 1][k], A[i + 1][l], A[i][l]], c);
+        face([B[i][l], B[i + 1][l], B[i + 1][k], B[i][k]], inn);
+      }
+      if (!shut) {
+        face([A[i + 1][0], A[i][0], B[i][0], B[i + 1][0]], c);
+        face([A[i][seg], A[i + 1][seg], B[i + 1][seg], B[i][seg]], c);
+      }
+    }
+    const z = Q.length - 1;
+    for (let k = 0; k < seg; k++) {
+      const l = (k + 1) % m;
+      face([A[0][k], A[0][l], B[0][l], B[0][k]], c);
+      face([A[z][l], A[z][k], B[z][k], B[z][l]], c);
+    }
+    return out;
+  };
+  // a lock of hair that lies on a head: a flat strand, its broad side turned away from the point \`mid\`. It begins at \`root\` of its width, is widest a third of the way down and ends in a point (\`tress\` in tools/blender/animals.py)
+  const lock = (s, c) => {
+    const P = s.path,
+      n = P.length > 4 ? 3 : 4,
+      seg = s.wide < 0.7 ? 6 : 8,
+      root = s.root === undefined ? 0.45 : s.root,
+      Q = [];
+    for (let i = 0; i + 1 < P.length; i++) {
+      const [p, q, r, t] = [P[Math.max(0, i - 1)], P[i], P[i + 1], P[Math.min(P.length - 1, i + 2)]];
+      for (let j = 0; j < n + (i === P.length - 2 ? 1 : 0); j++)
+        Q.push([0, 1, 2].map(k => curve(p[k], q[k], r[k], t[k], j / n)));
+    }
+    return sew(
+      Q.map((q, i) => {
+        const t = unit(sub(Q[Math.min(i + 1, Q.length - 1)], Q[Math.max(i - 1, 0)])),
+          k = i / (Q.length - 1);
+        let o = sub(q, s.mid);
+        o = unit(add(o, t, -dot(o, t)));
+        const e = cross(t, o),
+          w =
+            k < 0.35
+              ? root + (1 - root) * Math.sin((k / 0.35) * (Math.PI / 2))
+              : Math.max(0.02, Math.cos(((k - 0.35) / 0.65) * (Math.PI / 2)) ** 0.85);
+        return Array.from({ length: seg }, (_, j) => {
+          const a = (2 * Math.PI * j) / seg;
+          return add(add(q, e, Math.cos(a) * s.wide * w), o, Math.sin(a) * s.thick * Math.max(0.05, w));
+        });
+      }),
+      c,
     );
   };
   // faces cut along a level: where the coordinate a is d. [those under it, those over it]
@@ -893,7 +1067,13 @@ const SHAPES = (() => {
             ? limb(s.path, c, s.flat)
             : s.shape === "spike"
               ? spike(s.path, s.r, c)
-              : ring(s.at, three(s.r), three(s.thick), c, s.turn),
+              : s.shape === "cloth"
+                ? cloth(s, c, s.inside ? inks.get(s.inside) : c)
+                : s.shape === "lock"
+                  ? lock(s, c)
+                  : s.shape === "stack"
+                    ? stack(s.rings, c, s.square)
+                    : ring(s.at, three(s.r), three(s.thick), c, s.turn),
       P = painted(L, s.paint, inks);
     return s.both ? [...P, ...other(P)] : P;
   };
@@ -924,15 +1104,19 @@ const SHAPES = (() => {
             .padStart(2, "0"),
         )
         .join("");
-  // the four tones of a colour: light, itself, and two that go toward the blue of a shade
+  // the four tones of a colour: light, itself, and two shades. A shade is the same colour deeper, turned a little toward violet (toward rose, in what is warm and pale as skin is); mixed with one grey violet for all, whatever was light went the colour of dust
   const tones = c => {
     const a = rgb(c),
-      to = (b, k) => a.map((v, i) => v + (b[i] - v) * k);
+      most = Math.max(...a) / 255,
+      least = Math.min(...a) / 255,
+      pale = most > 0 ? 1 - (most - least) / most : 1, // (1: a white, a grey or a black)
+      warm = Math.max(0, Math.min(1, (a[0] - a[2]) / 60)) * Math.max(0, Math.min(1, (most - 0.35) * 3)),
+      by = (cool, rose) => a.map((v, i) => v * (cool[i] + (rose[i] - cool[i]) * warm));
     return [
-      to([255, 252, 240], 0.28),
+      a.map((v, i) => v + ([255, 253, 244][i] - v) * (0.3 + 0.12 * pale)),
       a,
-      to([44, 28, 84], 0.3).map(v => v * 0.92),
-      to([34, 20, 66], 0.58).map(v => v * 0.86),
+      by([0.76, 0.73, 0.86], [0.98, 0.88, 0.84]),
+      by([0.54, 0.48, 0.68], [0.88, 0.7, 0.68]),
     ].map(hex);
   };
 
@@ -1100,7 +1284,10 @@ const SHAPES = (() => {
       for (const x of L) if (!stamp(head, x, e.at[1], "the eyes", e.turn)) return null;
       let w = 0,
         h = 0;
-      for (const [k, v] of big)
+      // (what is far larger than an eye is a patch about it: it stays when the eye is shut, and says nothing of how wide it is)
+      const far1 = ([k, v]) => k !== "l" && Math.max(...(k === "p" ? v.map(Math.abs) : [Math.abs(v[0]) + v[2], Math.abs(v[1]) + v[3]])) > 1.45 * e.size, // prettier-ignore
+        under = big.filter(far1);
+      for (const [k, v] of big.filter(q => !far1(q)))
         if (k === "e" || k === "h") {
           w = Math.max(w, Math.abs(v[0]) + v[2]);
           h = Math.max(h, Math.abs(v[1]) + v[3]);
@@ -1109,11 +1296,18 @@ const SHAPES = (() => {
             w = Math.max(w, Math.abs(v[i]));
             h = Math.max(h, Math.abs(v[i + 1]));
           }
-      w *= 0.86;
+      w = Math.min(w, 1.4 * e.size) * 0.86;
+      h = Math.min(h, 1.5 * e.size);
       const t = Math.max(0.2, w * 0.19),
         K = letter("*K"),
-        shut = [["l", [t, -w, h * 0.12, -w * 0.55, -h * 0.2, 0, -h * 0.3, w * 0.55, -h * 0.2, w, h * 0.12], K]],
-        glad = [["l", [t, -w, -h * 0.25, -w * 0.55, h * 0.2, 0, h * 0.36, w * 0.55, h * 0.2, w, -h * 0.25], K]];
+        shut = [
+          ...under,
+          ["l", [t, -w, h * 0.12, -w * 0.55, -h * 0.2, 0, -h * 0.3, w * 0.55, -h * 0.2, w, h * 0.12], K],
+        ],
+        glad = [
+          ...under,
+          ["l", [t, -w, -h * 0.25, -w * 0.55, h * 0.2, 0, h * 0.36, w * 0.55, h * 0.2, w, -h * 0.25], K],
+        ];
       L.forEach((_, i) => {
         const s = st[first + i];
         s[7] = dots(big, i === 1);
@@ -1128,7 +1322,20 @@ const SHAPES = (() => {
         ])
           looks[k].push([first + i, i, a, s[8]]);
       });
-      face.push([L.length > 1 ? "" + first + (first + 1) : "" + first, big]);
+      if (e.other && L.length > 1) {
+        // (the right one by itself: its strokes turned over here, as those of a pair are by whoever draws them)
+        const two = strokes(e.other, e.size).map(([k, v, c]) => [
+          k,
+          k === "p"
+            ? v.map((n, i) => (i % 2 ? n : -n))
+            : k === "l"
+              ? v.map((n, i) => (i % 2 ? -n : n))
+              : [-v[0], ...v.slice(1)],
+          c,
+        ]);
+        st[first + 1][7] = dots(two, false);
+        face.push(["" + first, big], ["" + (first + 1), two]);
+      } else face.push([L.length > 1 ? "" + first + (first + 1) : "" + first, big]);
     }
     if (q.mouth) {
       const m = q.mouth,
@@ -1508,12 +1715,16 @@ A PART {name, role, of, at, shapes}
 A SHAPE, all with c (a colour's name); both: true adds its mirror image in the same part
   {"shape": "ball", "at": [x,y,z], "r": 2 or [x,y,z], "turn": [degrees about x, y, z]}   done in that order: x above 0 tips its front down, y turns it to its left, z lifts its left side
   {"shape": "limb", "path": [[x,y,z, half width, half depth], ...]}   2 to ${MOST.points} points, smooth between them; one number for a round one. On a line that runs forward, like a snout or a beak, the second is half its height. The ends are rounded and bulge past the last point, the wider the further: for hems, cuffs, hats and mushrooms say flat: true, which cuts them off. Bodies, limbs, snouts, tails, hats, locks of hair: nearly everything
+  {"shape": "cloth", "rings": [[y, half width, half depth], ...]}   a piece of clothing round the body, thin and with an inside: skirts, coats, capes, collars. "arc": [from, to] in degrees leaves the rest open (0 is the front, 180 the back), "pleats": how many, "deep": how deep, "inside": a colour's name, "mid": [x, z]
+  {"shape": "lock", "path": [[x,y,z], ...], "mid": [x,y,z], "wide": 1.2, "thick": 0.6}   a lock of hair, a feather, a leaf: flat, to a point, its flat side turned away from mid. "root": how wide it begins, as a part of wide
+  {"shape": "stack", "rings": [[y, half width, front z, back z], ...]}   level slices one over the other, from below up, smooth between them, each with its own front and back: a head with a chin and a jaw. "square": 2 is an oval, 3 nearly a box. A fifth number in a ring, 0 to 0.6, draws its front in
   {"shape": "spike", "path": [from, by way of, to], "r": thickness at its root}   horns, tufts, claws
   {"shape": "ring", "at": [x,y,z], "r": 3 or [x,z], "thick": 0.5 or [out, up], "turn": [...]}   lies flat unless turned: brims, collars, haloes
   paint: up to ${MOST.paint} rules, later ones over earlier: {"c": colour, and where: above y, below y, front z, back z, in x (nearer the middle than that), out x (further)}. Where a rule says several, all must be so
 
 THE FACE is thrown onto the head from in front
   eyes   {"at": [x, y] of the left one (x 0: a single eye), "size": 1, "kind": ${Object.keys(EYES).join(", ")}, "colour": a colour's name}. They blink, laugh and sleep by themselves. Size 1 is about 2 across. saucer: large and white; almond: a cat's; dot: small and black; sleepy: half shut. Keep them clear of a snout or a brim
+         "other": a kind for the right eye alone, for a wink or a patch
   mouth  {"at": [x, y], "width": 1.4 (half of it; a beak needs none), "kind": ${Object.keys(MOUTHS).join(", ")}}
   marks  up to ${MOST.marks}: {"on": a part, "at": [x, y], "pair": true, "draw": [...]}
   draw   (for marks, or for eyes and mouth in place of kind) strokes from the middle, in the same units (times size for eyes), x outward and y up, the other side mirrored: ["oval" or "glint", [x, y, half width, half height], colour], ["line", [thickness, x, y, x, y, ...], colour], ["shape", [x, y, x, y, ...], colour]. On a round head what is further out seems to rise: draw it lower for a kind look

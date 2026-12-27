@@ -11,6 +11,7 @@ const TOYS = (() => {
     ball = null,
     mesh = null,
     bells = [],
+    hung = null, // (the list of land.js that they are from)
     rings = [];
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
     clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -203,8 +204,11 @@ const TOYS = (() => {
       // ---- the crystals
       const L = H.isles.bells || [];
       if (dist(m, H.reef) < H.reef.r + 10) {
-        if (bells.length !== L.length)
+        // (a new list each time the land is made: as many as before may stand elsewhere, changes.js)
+        if (hung !== L) {
+          hung = L;
           bells = L.map(([x, z, s, c], i) => ({ x, z, s, c, n: NOTES[(i * 7) % 10], in: 0 }));
+        }
         const who = on ? [m, ...A.st.herd] : A.st.herd;
         for (const b of bells) {
           const near = who.some(o => Math.abs(o.x - b.x) < 9 && dist(o, b) < 3.2 + b.s * 1.6 + o.r);

@@ -283,11 +283,10 @@ const MMO = (() => {
     // who else is about in here: friends, each in the part they play. They fight and wander, and don't pretend to type
     TAGS = {
       rince: "Rince",
-      slowbrow: "Slowbrow",
       bobobson: "Bobobson",
       vroku: "Vroku",
       wingnut: "Wingnut",
-      cog: "Cog",
+      ...RESIDENTS.each("city"),
       storm: "Storm",
     },
     // Echo, who has been in their system for a while (storm.js). What she does there she says, and it is done

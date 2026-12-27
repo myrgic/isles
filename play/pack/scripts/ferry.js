@@ -6,10 +6,10 @@ const FERRY = (() => {
     TAU = Math.PI * 2,
     FAST = 185,
     // aboard, in the boat's own measure: across, along, up
-    MINE = [-3.4, -0.2, 2.7],
-    HIS = [2.6, -0.2, 2.7],
+    MINE = [-2.6, 2.3, 1.4],
+    HIS = [1.9, 1.7, 1.6],
     STANDS = [0, 3.4, -8], // (while he waits: on the boards between the seats)
-    HERS = [0, 16.5, 9.4];
+    HERS = [0, 10.2, 15];
   let H = null,
     A = null,
     T = 0,
@@ -17,7 +17,6 @@ const FERRY = (() => {
     peep = null,
     at = null, // the island they lie at
     X = null, // the ride: {to, P (places along it), d (how far each is), len, s, v, t}
-    foam = [],
     cam = null;
   const { sub, len } = b3,
     rnd = (a, b) => a + Math.random() * (b - a);
@@ -44,13 +43,14 @@ const FERRY = (() => {
   const hull = () => {
     const b = X || { x: 0, z: 0, yaw: 0, v: 0, tr: 0 },
       [x, z, yaw] = X ? [b.x, b.z, b.yaw] : berth(at),
-      k = X ? X.v / FAST : 0;
+      k = X ? X.v / FAST : 0,
+      [up, dips, leans] = SWELL.ride(x, z, yaw, 60, 24);
     return A.b3.trs(
-      [x, H.isles.SEA - DRAUGHT + Math.sin(T * 1.7) * 0.25 + k * (2.2 + Math.abs(Math.sin(T * 7.3)) * 1.2), z],
+      [x, H.isles.SEA - DRAUGHT + Math.sin(T * 1.7) * 0.25 + k * (2.2 + Math.abs(Math.sin(T * 7.3)) * 1.2) + up, z],
       yaw,
       [SIZE, SIZE, SIZE],
-      Math.sin(T * 1.4) * 0.012 - k * (0.1 + 0.035 * Math.sin(T * 7.3)),
-      Math.sin(T * 1.1) * 0.02 - (X ? X.tr : 0) * 0.34,
+      Math.sin(T * 1.4) * 0.012 - k * (0.1 + 0.035 * Math.sin(T * 7.3)) + dips,
+      Math.sin(T * 1.1) * 0.02 - (X ? X.tr : 0) * 0.34 + leans,
     );
   };
   const put = (b, L, M, turn = 0) => {
@@ -313,15 +313,7 @@ const FERRY = (() => {
       X.yaw += X.tr * dt;
       const f = [Math.sin(X.yaw), Math.cos(X.yaw)],
         n = X.v / FAST;
-      // the wake: foam from the stern, spray from the bow
-      for (let q = 0; q < 1 + n * 3; q++) {
-        const u = rnd(-7, 7);
-        foam.push({ p: [x - f[0] * 27 + f[1] * u, H.isles.SEA + 0.3, z - f[1] * 27 - f[0] * u], v: [f[1] * u * 0.9, 0, -f[0] * u * 0.9], t: 0, l: rnd(1.6, 3), r: rnd(1.4, 3), lie: 1 }); // prettier-ignore
-        if (n > 0.3) {
-          const g = q % 2 ? 1 : -1;
-          foam.push({ p: [x + f[0] * 12 + f[1] * g * 8, H.isles.SEA + 1.4, z + f[1] * 12 - f[0] * g * 8], v: [f[1] * g * rnd(12, 26) + f[0] * X.v * 0.5, rnd(8, 20), -f[0] * g * rnd(12, 26) + f[1] * X.v * 0.5], t: 0, l: rnd(0.4, 0.8), r: rnd(0.5, 1.1) }); // prettier-ignore
-        }
-      }
+      WAKE.hull(X, 28 * SIZE, 8.4 * SIZE, X.tr);
       if ((X.beat = (X.beat || 0) - dt) < 0) {
         X.beat = 0.34 - 0.16 * n;
         SOUND.thump(0.25 + 0.35 * n);
@@ -381,6 +373,10 @@ const FERRY = (() => {
     "The Briny Dash. Named her after an old sailor who'd never say no to a trip.",
     "You can sail yourself, of course. It's lovely. It's slow. It's lovely.",
     "What's in the bill? None of your business. A sandwich.",
+    "There's water out there I don't cross at night. No reason. Lovely stars, though.",
+    "My gran used to say the sea breathes in fours. My gran said a lot of things.",
+    "They come back pale and tell me there's something big in the deep. It's the whale. It's always the whale.",
+    "Lovely thing, that whale. Goes round at her own pace. Wouldn't hurt a shrimp.",
   ];
   // (second: something else comes first here, such as one's own boat, and he has the third button)
   const offer = (o, second) => {
@@ -402,7 +398,7 @@ const FERRY = (() => {
       el(
         "div",
         "grid ports",
-        ...H.isles.L.filter(i => i !== at).map(i => {
+        ...H.isles.L.filter(i => i !== at && (!i.old || LOST.told(i.id))).map(i => {
           const b = el("button", "it port"),
             d = Math.hypot(i.x - at.x, i.z - at.z),
             L = LOCALS.on(i.id).filter(LOCALS.met),
@@ -413,7 +409,7 @@ const FERRY = (() => {
           pic.style.setProperty("--sand", s);
           pic.style.setProperty("--big", Math.min(74, Math.round(i.r * 0.48)) + "%");
           b.type = "button";
-          b.append(pic, el("b", "", i.name), el("span", "", L.length ? L.map(LOCALS.called).join(" and ") : "about " + Math.max(5, Math.round(3.5 + d / 190)) + " seconds")); // prettier-ignore
+          b.append(pic, el("b", "", i.old ? LOST.called(i) : i.name), el("span", "", L.length ? L.map(LOCALS.called).join(" and ") : "about " + Math.max(5, Math.round(3.5 + d / 190)) + " seconds")); // prettier-ignore
           b.onclick = () => {
             H.shut();
             go(i.id);
@@ -425,13 +421,6 @@ const FERRY = (() => {
   };
   const tick = dt => {
     T += dt;
-    for (const q of foam) {
-      q.t += dt;
-      if (!q.lie) q.v[1] -= 42 * dt;
-      for (let i = 0; i < 3; i++) q.p[i] += q.v[i] * dt;
-    }
-    foam = foam.filter(q => q.t < q.l && q.p[1] > H.isles.SEA - 0.2);
-    if (foam.length > 420) foam.splice(0, foam.length - 420);
     if (AWAY.on) return;
     if (!bill) {
       bill = A.being("bill", 0, 0, 17.5);
@@ -479,11 +468,6 @@ const FERRY = (() => {
     }
   };
   const scene = (s, out) => {
-    for (const q of foam) {
-      const k = q.t / q.l;
-      if (q.lie) out.dot(q.p, q.r * (1 + k * 1.8), [0.93, 0.98, 1], 0.7 * (1 - k), { s: 0, lie: 1 });
-      else out.dot(q.p, q.r, [0.9, 0.97, 1], 0.9 * (1 - k), { s: 0 });
-    }
     if (AWAY.on || SWIM.under || !at || !bill) return;
     const p = X ? [X.x, X.z] : berth(at);
     if (!X && Math.hypot(s.cam.eye[0] - p[0], s.cam.eye[2] - p[1]) > 270) return;
@@ -506,8 +490,11 @@ const FERRY = (() => {
       o = (p.launch = p.launch || { x: q[0], z: q[1], yaw: q[2] });
     // (she is where they sit, whatever was heard last)
     o.yaw = b.yaw;
+    o.x = b.x + Math.cos(b.yaw) * 3.7;
+    o.z = b.z - Math.sin(b.yaw) * 3.7;
     const k = Math.min(1, Math.abs(q[3]) / FAST),
-      M = A.b3.trs([b.x + Math.cos(b.yaw) * 3.7, H.isles.SEA - DRAUGHT + k * 2.6, b.z - Math.sin(b.yaw) * 3.7], b.yaw, [SIZE, SIZE, SIZE], -k * 0.1, 0); // prettier-ignore
+      M = A.b3.trs([o.x, H.isles.SEA - DRAUGHT + k * 2.6, o.z], b.yaw, [SIZE, SIZE, SIZE], -k * 0.1, 0); // prettier-ignore
+    WAKE.hull(o, 28 * SIZE, 8.4 * SIZE);
     s.mons.push(H.thing("launch" + p.id, "launch", M));
     if (!p.crew) p.crew = [A.being("bill", b.x, b.z, 17.5), A.being("peep", b.x, b.z, 5.5)];
     p.crew.forEach((c, i) => {
@@ -527,7 +514,6 @@ const FERRY = (() => {
       H = h;
       A = h.api;
       X = at = bill = peep = cam = null;
-      foam = [];
     },
     tick,
     drive,

@@ -28,8 +28,7 @@ const WILD = (() => {
   let stroke = 0,
     next = 8,
     volley = 4,
-    airT = 0,
-    foot = 0;
+    airT = 0;
   const start = h => {
     H = h;
     A = h.api;
@@ -71,6 +70,15 @@ const WILD = (() => {
     }
     H.ripple([x, 0, z]);
   };
+  const G = 36;
+  const leap = j => {
+    j.wait = 0;
+    j.y = I.SEA - 0.6;
+    j.v = Math.max(j.v, 12);
+    jumps.push(j);
+    splash(j.x, j.z, 4, 4);
+    RIPPLES.poke(j.x, j.z, 2, 0.4);
+  };
   const tick = dt => {
     T += dt;
     const m = A.st.me,
@@ -89,23 +97,48 @@ const WILD = (() => {
           x = m.x + Math.cos(a) * d,
           z = m.z + Math.sin(a) * d;
         if (I.h(x, z) > -5) continue;
-        jumps.push({
-          x,
-          z,
-          yaw: rnd(TAU),
-          t: 0,
-          n: ["f_minnow", "f_tang", "f_trout", "f_sunset"][(Math.random() * 4) | 0],
-          k: rnd(1.5, 1),
-        });
-        splash(x, z, 5, 5);
+        // (what it can throw: so fast, so steeply. The rest is falling)
+        const yaw = rnd(TAU),
+          fast = rnd(23, 15),
+          steep = rnd(1.25, 0.85);
+        // (out at sea now and then something larger, and it doesn't stop at one)
+        if (Math.min(...I.L.map(i => Math.hypot(i.x - x, i.z - z) - i.r)) > 110 && Math.random() < 0.3) {
+          leap({ x, y: I.SEA - 0.6, z, yaw: H.g.aboard ? H.ship().yaw + rnd(0.5, -0.5) : yaw, u: rnd(40, 33), v: rnd(31, 25), n: "f_marlin", k: rnd(1.5, 1.2), roll: 0, spin: rnd(2.4, -2.4), flap: 0, more: 2 + ((Math.random() * 5) | 0), big: 1 }); // prettier-ignore
+          H.first("marlin", "A marlin went by, mostly through the air.");
+          break;
+        }
+        leap({ x, y: I.SEA - 0.6, z, yaw, u: Math.cos(steep) * fast, v: Math.sin(steep) * fast, n: ["f_minnow", "f_tang", "f_trout", "f_sunset"][(Math.random() * 4) | 0], k: rnd(1.5, 1), roll: 0, spin: Math.random() < 0.3 ? rnd(7, -7) : rnd(1, -1), flap: rnd(TAU), more: Math.random() < 0.35 ? 1 + ((Math.random() * 2) | 0) : 0 }); // prettier-ignore
         break;
       }
     }
     for (let k = jumps.length - 1; k >= 0; k--) {
-      const j = jumps[k];
-      if ((j.t += dt) > 0.9) {
-        splash(j.x + Math.sin(j.yaw) * 7, j.z + Math.cos(j.yaw) * 7, 6, 5);
-        jumps.splice(k, 1);
+      const j = jumps[k],
+        top = I.SEA + SWELL.at(j.x, j.z);
+      if (j.wait > 0) {
+        // (under water, on the way to the next)
+        j.wait -= dt;
+        j.x += Math.sin(j.yaw) * (j.big ? 38 : 13) * dt;
+        j.z += Math.cos(j.yaw) * (j.big ? 38 : 13) * dt;
+        if (j.wait <= 0) I.h(j.x, j.z) > -5 ? jumps.splice(k, 1) : (jumps.splice(k, 1), leap(j));
+        continue;
+      }
+      j.v -= G * dt;
+      j.x += Math.sin(j.yaw) * j.u * dt;
+      j.z += Math.cos(j.yaw) * j.u * dt;
+      j.y += j.v * dt;
+      j.roll += j.spin * dt;
+      j.flap += dt * 26;
+      // (it drips)
+      if (Math.random() < dt * 22 && drops.length < 160) drops.push({ x: j.x, y: j.y, z: j.z, u: rnd(1.5, -1.5), v: j.v * 0.3, w: rnd(1.5, -1.5), t: 0, s: rnd(0.4, 0.2) }); // prettier-ignore
+      if (j.v < 0 && j.y < top - 0.4) {
+        // (flat on its side it makes more of it than head first)
+        const flat = Math.abs(Math.sin(j.roll));
+        const L = j.big ? 3 : 1;
+        splash(j.x, j.z, (5 + 5 * flat) * L, (4 + 3 * flat) * (j.big ? 2 : 1));
+        RIPPLES.poke(j.x, j.z, (2.2 + flat) * (j.big ? 2 : 1), (0.45 + 0.5 * flat) * L);
+        if (j.more > 0)
+          Object.assign(j, { more: j.more - 1, wait: rnd(0.75, 0.4), roll: 0, v: j.big ? rnd(32, 24) : rnd(17, 12) });
+        else jumps.splice(k, 1);
       }
     }
     // dolphins like company that hurries
@@ -151,8 +184,9 @@ const WILD = (() => {
           if (gone || I.h(d.x, d.z) > -6) d.out = true;
         }
         if (d.out) continue;
-        if (was < 0.02 && d.t >= 0.02) splash(d.x, d.z, 9, 7);
-        if (was < 1.12 && d.t >= 1.12) splash(d.x + Math.sin(d.yaw) * 4, d.z + Math.cos(d.yaw) * 4, 11, 7);
+        if (was < 0.02 && d.t >= 0.02) (splash(d.x, d.z, 9, 7), RIPPLES.poke(d.x, d.z, 4, 0.9));
+        if (was < 1.12 && d.t >= 1.12)
+          (splash(d.x + Math.sin(d.yaw) * 4, d.z + Math.cos(d.yaw) * 4, 11, 7), RIPPLES.poke(d.x, d.z, 4.4, 1.3));
       }
       if (pod.L.every(d => d.out)) pod = null;
     }
@@ -206,58 +240,7 @@ const WILD = (() => {
       if (was < UP && r.t >= UP) SOUND.boom(r.x + r.dx, r.z + r.dz);
       if (r.t > UP + 2.3) rockets.splice(k, 1);
     }
-    // feet: what they stand on is heard, and flies up behind whoever runs
-    if (
-      (H.g.riding === null || DECK.at) &&
-      !WYRM.up &&
-      m.amp > 0.3 &&
-      !m.up &&
-      m.act !== "climb" &&
-      (!o || (DECK.at && !DECK.at.nest))
-    ) {
-      const k = Math.floor((m.ph / Math.PI) % 2);
-      if (k !== foot) {
-        foot = k;
-        const i = I.at(m.x, m.z, 1.8),
-          e = i ? I.out(i, m.x, m.z) : 1,
-          wet = !o && m.y < I.SEA - 0.1,
-          kind = wet
-            ? "water"
-            : o || (i && m.y > 0.5 && I.h(m.x, m.z) < 0.2)
-              ? "wood"
-              : i && i.id === "ember"
-                ? "rock"
-                : e < 0.76 && i.id !== "palm"
-                  ? "grass"
-                  : "sand";
-        WINTER.foot(m);
-        SOUND.step(kind, m.run > 0.5);
-        if (wet) {
-          H.ring(m.x, m.z);
-          for (let n = 0; n < 4; n++)
-            drops.push({
-              x: m.x,
-              y: I.SEA + 0.3,
-              z: m.z,
-              u: rnd(5, -5),
-              v: rnd(8, 4),
-              w: rnd(5, -5),
-              t: 0,
-              s: rnd(0.6, 0.3),
-            });
-        } else if (m.run > 0.6 && (WINTER.on() || kind === "sand" || kind === "rock"))
-          for (let n = 0; n < 3; n++)
-            dust.push({
-              x: m.x - Math.sin(m.yaw) * 1.6 + rnd(0.8, -0.8),
-              y: m.y + 0.4,
-              z: m.z - Math.cos(m.yaw) * 1.6 + rnd(0.8, -0.8),
-              u: -Math.sin(m.yaw) * rnd(5, 1) + rnd(1.5, -1.5),
-              w: -Math.cos(m.yaw) * rnd(5, 1) + rnd(1.5, -1.5),
-              t: 0,
-              c: WINTER.on() ? [0.95, 0.97, 1] : kind === "rock" ? [0.42, 0.36, 0.36] : [0.96, 0.88, 0.68],
-            });
-      }
-    }
+    // (feet: stride.js)
     for (let k = dust.length - 1; k >= 0; k--) {
       const p = dust[k];
       if ((p.t += dt) > 0.55) dust.splice(k, 1);
@@ -360,20 +343,8 @@ const WILD = (() => {
         );
       });
     jumps.forEach((j, n) => {
-      const q = j.t / 0.9,
-        y = I.SEA - 1.5 + Math.sin(q * Math.PI) * 6;
-      s.mons.push(
-        H.thing(
-          "jump" + n,
-          j.n,
-          V.trs(
-            [j.x + Math.sin(j.yaw) * 7 * q, y, j.z + Math.cos(j.yaw) * 7 * q],
-            j.yaw,
-            [j.k, j.k, j.k],
-            -Math.cos(q * Math.PI) * 1.0,
-          ),
-        ),
-      );
+      if (j.wait > 0) return;
+      s.mons.push(H.thing("jump" + n, j.n, V.trs([j.x, j.y, j.z], j.yaw + 0.16 * Math.sin(j.flap), [j.k, j.k, j.k], -Math.atan2(j.v, j.u), j.roll), null, null, [j.flap % TAU, 1])); // prettier-ignore
     });
     if (pod)
       pod.L.forEach((d, n) => {
@@ -384,10 +355,12 @@ const WILD = (() => {
             "dolphin" + n,
             "dolphin",
             V.trs(
-              [d.x, I.SEA - 5 + Math.sin(q * Math.PI) * 10.5, d.z],
+              // (a throw is a parabola, and its nose follows it)
+              [d.x, I.SEA - 5 + 4 * q * (1 - q) * 11, d.z],
               d.yaw,
               [0.85, 0.85, 0.85],
-              -Math.cos(q * Math.PI) * 0.85,
+              -Math.atan2((1 - 2 * q) * 37, 32),
+              0.12 * d.side * Math.sin(q * Math.PI),
             ),
           ),
         );

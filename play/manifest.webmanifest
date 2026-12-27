@@ -1,7 +1,7 @@
 {
  "name": "Myrgic Isles",
  "short_name": "Myrgic Isles",
- "description": "Myrgic Isles: ten islands in one sea",
+ "description": "A sea full of islands, and room for yours.",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
@@ -37,5 +37,50 @@
    "type": "image/png",
    "purpose": "maskable"
   }
- ]
+ ],
+ "shortcuts": [
+  {
+   "name": "Invite friends",
+   "url": "./#invite",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Visit a friend",
+   "url": "./#friend",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  }
+ ],
+ "share_target": {
+  "action": "./shared",
+  "method": "POST",
+  "enctype": "multipart/form-data",
+  "params": {
+   "title": "title",
+   "text": "text",
+   "url": "url",
+   "files": [
+    {
+     "name": "file",
+     "accept": [
+      "application/json",
+      ".json",
+      "text/plain",
+      ".txt"
+     ]
+    }
+   ]
+  }
+ }
 }

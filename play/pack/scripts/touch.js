@@ -16,10 +16,11 @@ const TOUCH = id => {
       let e = TAGS.get(k);
       if (!e) {
         e = document.createElement(on ? "button" : "span");
-        e.className = "ct" + (on ? "" : " ctn") + (o.cls ? " " + o.cls : "");
         box.append(e);
         TAGS.set(k, e);
       }
+      const cls = "ct" + (on ? "" : " ctn") + (o.cls ? " " + o.cls : "");
+      if (e.dataset.c !== cls) e.className = e.dataset.c = cls;
       if (e.dataset.t !== text) {
         e.dataset.t = text;
         e.textContent = text;

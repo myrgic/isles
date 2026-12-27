@@ -1,6 +1,7 @@
 // The chart: numbered places in the sea about the main islands, and what happens on the way between them. The numbers are one long line, 1, 2, 3 and so on, laid down in a spiral over a grid of hexagons, so that number and place always follow from each other and no table of them is kept anywhere. The rings nearest the middle belong to the main islands. An island that a player raised holds a number (made.js, `n`); friends with the same chart mean the same water by it. Author: Cog.
 // For a script:
-//   CHART.at(n)      where a number lies, {x, z}. Everybody's is the same, for ever
+//   CHART.at(n)      where a number lies on the plain chart, {x, z}, while no island is too wide for its place. Everybody's is the same, for ever
+//   CHART.lay(L)     where all of them lie: L is [{n, r}], number and size; a Map from number to {x, z}. An island that is too wide for its place pushes all others straight away from itself, each by as much as it is too wide, and the pushes add up. So any two are at least as far apart as before, nobody changes their turn in the spiral, and it hangs on numbers and sizes alone, never on who grew first
 //   CHART.on(f)      f(what, {isle, n, first}) from now on: "sea" somebody casts off, "sight" an island comes near while one is at sea, "landed" ashore from a boat. isle: as in B3_ISLES.L; n: its number, 0 for one of the main islands; first: never before in this save
 //   CHART.now        {how: "sea" or "land", isle: the nearest, d: how far off its shore is}
 //   CHART.call(isle) its call: four numbers from 0 to 4, stones by the fire (C D E G A). No two numbers have the same
@@ -8,9 +9,12 @@
 "use strict";
 const CHART = (() => {
   // APART: from each place to its six neighbours, near enough to see across. INNER: the rings that are the main islands'; places: how many numbers there are, two rings of them
-  const APART = 420,
+  const APART = 630,
     INNER = 2,
     PLACES = 42,
+    // HOLDS: how wide an island may be before anybody has to move; MANY: with more than so many wider ones, all places move apart alike instead, or the sea would grow too wide
+    HOLDS = 128,
+    MANY = 5,
     NEAR = 260,
     FAR = 340,
     KNOWN = 200;
@@ -34,19 +38,74 @@ const CHART = (() => {
       z: Math.round((a[1] * (k - t) + b[1] * t) * APART),
     };
   };
+  // (every push leads away from where it comes from, so it never brings two nearer to each other. The middle is where one measures from, for the main islands stay where they are. constellation-server.js has the same)
+  const lay = L => {
+    const size = new Map();
+    for (const { n, r } of L) size.set(n, Math.max(r, size.get(n) || 0));
+    const by = [...size].sort((a, b) => a[0] - b[0]),
+      share = Math.max(HOLDS, by.map(q => q[1]).sort((a, b) => b - a)[MANY] || 0),
+      wide = 1 + (2 * (share - HOLDS)) / APART,
+      grown = by.filter(q => q[1] > share).map(([n, r]) => ({ ...at(n), by: r - share })),
+      go = p => {
+        let x = p.x * wide,
+          z = p.z * wide;
+        for (const q of grown) {
+          const u = p.x - q.x,
+            v = p.z - q.z,
+            d = Math.sqrt(u * u + v * v);
+          if (!d) continue;
+          x += (u / d) * q.by;
+          z += (v / d) * q.by;
+        }
+        return [x, z];
+      },
+      [x0, z0] = go({ x: 0, z: 0 });
+    return new Map(
+      by.map(([n]) => {
+        const [x, z] = go(at(n));
+        return [n, { x: Math.round(x - x0), z: Math.round(z - z0) }];
+      }),
+    );
+  };
+  // whether anybody had to move
+  const moved = all => [...all].some(([n, p]) => p.x !== at(n).x || p.z !== at(n).z);
   const good = n => Number.isInteger(n) && n >= 1 && n <= PLACES;
-  // the numbers an island of that size can have, the first of them first. L: the islands there are; taken: numbers that are somebody's whose island isn't out there now
-  const open = (r, L, taken = new Set()) => {
-    const out = [];
+  // where that number would lie if an island of that size came to it, among the others, and where those would lie then. L: the islands there are; taken: a Map of the numbers that are somebody's whose island isn't out there now, and how wide it is
+  const held = (L, taken) => [
+      ...L.filter(i => numberOf(i)).map(i => ({ n: numberOf(i), r: i.r })),
+      ...[...taken].map(([n, r]) => ({ n, r })),
+    ],
+    would = (n, r, L, taken = new Map()) => {
+      const all = lay([...held(L, taken), { n, r }]);
+      return {
+        ...all.get(n),
+        others: L.map(i => (numberOf(i) ? Object.assign({}, i, all.get(numberOf(i))) : i)),
+        moved: moved(all),
+      };
+    };
+  // the numbers an island of that size can have, the first of them first. (Those with numbers make room for it. The main ones don't; and one in open water only does when somebody has grown so wide that the others move at all: `settled` in made.js)
+  const open = (r, L, taken = new Map()) => {
+    const out = [],
+      used = new Set(held(L, taken).map(q => q.n));
     for (let n = 1; n <= PLACES; n++) {
-      const { x, z } = at(n);
-      if (!taken.has(n) && I().room(x, z, r, L)) out.push(n);
+      if (used.has(n)) continue;
+      const { x, z, others, moved } = would(n, r, L, taken);
+      if (
+        I().room(
+          x,
+          z,
+          r,
+          others.filter(i => !moved || !i.made || numberOf(i)),
+          Infinity,
+        )
+      )
+        out.push(n);
     }
     return out;
   };
-  // the number that is meant by a tap on the map
-  const near = (x, z, L) =>
-    L.map(n => [Math.hypot(at(n).x - x, at(n).z - z), n])
+  // the number that is meant by a tap on the map. spot: where they lie there
+  const near = (x, z, L, spot = at) =>
+    L.map(n => [Math.hypot(spot(n).x - x, spot(n).z - z), n])
       .filter(q => q[0] < APART * 0.34)
       .sort((a, b) => a[0] - b[0])
       .map(q => q[1])[0];
@@ -126,7 +185,11 @@ const CHART = (() => {
   const API = {
     APART,
     PLACES,
+    HOLDS,
     at,
+    lay,
+    would,
+    moved,
     ring,
     good,
     open,

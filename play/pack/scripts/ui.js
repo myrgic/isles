@@ -7,11 +7,10 @@ const UI = (() => {
     HUES = {
       vroku: "#0b6fc4",
       rince: "#b34d17",
-      slowbrow: "#6b3fc4",
       bobobson: "#33333d",
       duke: "#13734c",
       wingnut: "#8f5a0c",
-      cog: "#b13c77",
+      ...RESIDENTS.each("hue"),
       storm: "#c2407c",
       echo: "#2c62b0",
     };
@@ -23,6 +22,7 @@ const UI = (() => {
     T = 0,
     bannerT = 0,
     titled = false,
+    begun = null,
     typing = [];
   for (const w of Object.keys(FONT)) {
     const f = new FontFace(
@@ -111,6 +111,7 @@ const UI = (() => {
       // (what has happened meanwhile comes when the name has been read)
       if (then) setTimeout(then, 1500);
     };
+    begun = go;
     for (const k of ["pointerdown", "keydown"]) addEventListener(k, go, true);
   };
   // ---- the name of an island, large, as one comes to it
@@ -140,6 +141,20 @@ const UI = (() => {
   };
   // ---- a little drawing for a thing that can be done, found by the word for it: the first that fits
   const DRAWN = [
+      [
+        /^fight$/i,
+        "M4 4l9 9M4 4v4l7 7M20 4l-9 9M20 4v4l-7 7M4 4h4l7 7M20 4h-4l-7 7M5.500 14.500l4 4M18.500 14.500l-4 4M7 17l-3 3M17 17l3 3",
+      ],
+      [/^look$/i, "M10.500 4a6.500 6.500 0 1 0 .1 0M15.500 15.500L21 21M8 10.500h5M10.500 8v5"],
+      [/^leave$/i, "M10 4H5v16h5M9 12h11M16 7.500l4.500 4.500-4.500 4.500"],
+      [
+        /^snack$/i,
+        "M12 8c-3-2.500-7-1-7 4 0 4.500 3 8.500 5 8.500 1 0 1.200-.5 2-.5s1 .5 2 .5c2 0 5-4 5-8.500 0-5-4-6.500-7-4zM12 8c0-2 .8-3.800 3-4.500",
+      ],
+      [
+        /^bugs$/i,
+        "M12 8c-3 0-5 2.500-5 6s2 6.500 5 6.500 5-3 5-6.500-2-6-5-6zM12 8v12.500M9 8.500a3 3 0 0 1 6 0M9.500 5.500L8 3.500M14.500 5.500L16 3.500M7 12l-3.500-1.500M7 15H3.500M8 18l-3 2M17 12l3.500-1.500M17 15h3.500M16 18l3 2",
+      ],
       // (the first that fits is taken: what is particular stands before what is general)
       [
         /wheel$/i,
@@ -330,6 +345,10 @@ const UI = (() => {
     hats: '<path d="M3 17.5c2 1.5 16 1.5 18 0M6.5 17V9c0-3 11-3 11 0v8M6.5 13.5c3 1.2 8 1.2 11 0"/>',
     league:
       '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5.5H4.5c0 3 1.5 4.5 3.8 4.8M16 5.5h3.5c0 3-1.5 4.5-3.8 4.8M12 13v4M8.5 20h7M9.5 17h5"/>',
+    together:
+      '<circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.5c.4-3.8 2.8-5.8 6.2-5.8s5.8 2 6.2 5.8M15.5 4.9a3.3 3.3 0 0 1 0 6.2M17.6 14.2c2.1.7 3.3 2.5 3.6 5.3"/>',
+    agents:
+      '<rect x="4.5" y="8" width="15" height="11.5" rx="4"/><path d="M12 8V4.5M9 13v1M15 13v1M2.5 12.5v3M21.5 12.5v3"/><circle cx="12" cy="3.7" r=".9"/>',
     things: '<path d="M12 3.5l8 4.2v8.6l-8 4.2-8-4.2V7.7zM4 7.7l8 4.3 8-4.3M12 12v8.5"/>',
     folk: '<circle cx="12" cy="12" r="8.5"/><path d="M9 10v.6M15 10v.6M8.5 14q3.5 3.2 7 0"/>',
     lands:
@@ -371,6 +390,8 @@ const UI = (() => {
     type,
     pop,
     hue: n => HUES[n],
+    // the title goes, as with a key (bot.js)
+    begin: () => begun && begun(),
     get titled() {
       return titled;
     },

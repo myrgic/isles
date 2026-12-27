@@ -70,6 +70,9 @@ const BUGS = (() => {
           // (a shape out of a pack may have such colours of its own: meshes.js)
           pal: HD_MONS[m.k].odd || HD_MONS[m.k].pal.map(c => other(c, D[m.k].turn || 150)),
         });
+        // (one with a shape written out in a pack has nothing packed to open again: made.js, know)
+        const M = monModel(m.k);
+        if (M) MON_M[n] = Object.assign({}, M, { D: HD_MONS[n] });
         MON_FACE[n] = MON_FACE[m.k];
         MON_STANCE[n] = MON_STANCE[m.k];
       }
@@ -94,6 +97,7 @@ const BUGS = (() => {
     b.live = {};
     return {
       ...DUEL.fighter(mon),
+      land: (B && B.land && B.land.t) || "",
       foe,
       b,
       sees: most(mon),
@@ -113,7 +117,7 @@ const BUGS = (() => {
     const o = s.foe ? OURS : THEIRS;
     return Math.atan2(o[0] - s.home[0], o[2] - s.home[2]);
   };
-  const at = s => add([s.home[0], B.kind === "table" ? 1.5 : 0.1, s.home[2]], s.off),
+  const at = s => add([s.home[0], B.floor, s.home[2]], s.off),
     heart = s => add(at(s), [0, (s.b.K.hi * 0.45 + (s.b.K.up || 0)) * D[s.mon.k].big, 0]);
   const drawn = (s, L) => {
     if (s.hid || s.k < 0.02) return;
@@ -272,8 +276,8 @@ const BUGS = (() => {
   // how much further off, and how much of the picture's height the middle has to go up by, for both to be in what the cards leave free
   let fitted = null;
   const fits = (c, wide, dt) => {
-    const lo = 0.02,
-      hi = 0.74, // (of the picture, from its middle up: under the one card, over the other)
+    const lo = -0.3,
+      hi = 0.76, // (of the picture, from its middle up: over the one card, under the other)
       f = norm(sub(c.to, c.eye)),
       r = norm(b3.cross(f, [0, 1, 0])),
       u = b3.cross(r, f),
@@ -320,11 +324,7 @@ const BUGS = (() => {
       e.append(...k);
       return e;
     };
-  const nature = t => {
-    const e = el("i", "bn", t ? NT[t].name : "Plain");
-    e.style.background = t ? NT[t].c : "#8b7a6a";
-    return e;
-  };
+  const nature = t => WHEEL.chip(t);
   function* wait(s) {
     while (s > 0) {
       s -= dt;
@@ -347,7 +347,51 @@ const BUGS = (() => {
       yield;
     }
   }
-  // L: [{t, sub, n: a nature, off, wide}]; back: what the way out is called. Gives which, or -1
+  // a move, and all one may know of it before: its nature, how it goes with who is there, how much it takes, how often it lands
+  const WORD = { hit: "hits", guard: "guard", quick: "speed", aim: "aim" };
+  const face = (e, { move: m, foe, me }) => {
+    const v = MV[m],
+      g = DUEL.guess(me, foe, m),
+      pc = q => Math.min(100, Math.round(q * 100)),
+      how =
+        g.x === 0
+          ? ["none", "Does it good"]
+          : v.p && g.x > 1
+            ? ["up", "Strong"]
+            : v.p && g.x < 1
+              ? ["down", "Weak"]
+              : null;
+    e.classList.add("mv");
+    e.style.setProperty("--hue", WHEEL.of(v.t).c);
+    e.prepend(WHEEL.icon(v.t));
+    const w = v.more || {},
+      does = w.sleep
+        ? "Sleep"
+        : w.heal
+          ? "Heals " + Math.round(w.heal * 100) + "%"
+          : w.me || w.foe
+            ? (w.me ? "Own " : "Their ") + WORD[w.me || w.foe] + (w.by > 0 ? " ▲" : " ▼")
+            : "";
+    const n = el("span", "nums");
+    if (v.p && g.x) n.append(el("span", "", (pc(g.lo) === pc(g.hi) ? "" : pc(g.lo) + "–") + pc(g.hi) + "%"));
+    if (does) n.append(el("span", "", does));
+    if (g.aim < 100) n.append(el("span", "aim", "◎ " + g.aim));
+    e.append(n);
+    if (how) e.append(el("em", how[0], how[1]));
+    e.setAttribute(
+      "aria-label",
+      v.name +
+        ", " +
+        WHEEL.of(v.t).name +
+        (how ? ", " + how[1].toLowerCase() + " here" : "") +
+        (v.p && g.x ? ", takes up to " + pc(g.hi) + " percent" : "") +
+        ", lands " +
+        g.aim +
+        " in 100. " +
+        v.say,
+    );
+  };
+  // L: [{t, sub, n: a nature, off, pic: a drawing, or move: what it does, with me and foe}]; back: what the way out is called. Gives which, or -1
   // o.on: told which of them is thought of; o.first: which that is to begin with
   function* ask(q, L, back, o = {}) {
     $("bugsay").textContent = q;
@@ -355,9 +399,12 @@ const BUGS = (() => {
     const on = o.on,
       box = $("bugask"),
       put = (o, i) => {
-        const e = el("button", o.cls || "", el("b", "", o.t));
-        if (o.n !== undefined) e.append(nature(o.n));
-        if (o.sub) e.append(el("small", "", o.sub));
+        const e = el("button", o.cls || "", ...(o.pic ? [UI.drawing(o.pic)] : []), el("b", "", o.t));
+        if (o.move) face(e, o);
+        else {
+          if (o.n !== undefined) e.append(nature(o.n));
+          if (o.sub) e.append(el("small", "", o.sub));
+        }
         e.disabled = !!o.off;
         e.onclick = () => {
           SOUND.pop();
@@ -386,36 +433,92 @@ const BUGS = (() => {
     box.replaceChildren();
     return got;
   }
+  const UPS = [
+    ["hit", "Hits"],
+    ["guard", "Guard"],
+    ["quick", "Speed"],
+    ["aim", "Aim"],
+  ];
   const card = s => {
-    const e = $(s.foe ? "bugfoe" : "bugme");
-    const id = [s.mon.k, s.mon.lv, s.foe, nm(s.mon)].join();
+    const e = $(s.foe ? "bugfoe" : "bugme"),
+      kn = WHEEL.knack(s.mon.k),
+      L = s.foe ? B.foes : B.team,
+      left = L ? L.map(m => (m === s.mon ? s.hp : (s.foe ? B.fhp : B.hp).get(m)) > 0) : [],
+      id = [s.mon.k, s.mon.lv, s.foe, nm(s.mon)].join();
     if (e.dataset.k !== id) {
       e.dataset.k = id;
+      e.style.setProperty("--hue", NT[D[s.mon.k].t].c);
       e.replaceChildren(
-        el("b", s.mon.s ? "shiny" : "", nm(s.mon)),
-        nature(D[s.mon.k].t),
-        el("span", "", "Level " + s.mon.lv),
-        el("div", "bh", el("u")),
-        el("em"),
+        WHEEL.icon(D[s.mon.k].t),
+        el(
+          "div",
+          "what",
+          el("div", "top", el("b", s.mon.s ? "shiny" : "", nm(s.mon)), el("span", "lvl", "Lv " + s.mon.lv)),
+          el("div", "bh", el("s"), el("u")),
+          el("div", "low", el("span", "hp"), el("span", "kn", kn ? kn.name : ""), el("span", "left")),
+          ...(s.foe ? [] : [el("div", "bx", el("u"))]),
+        ),
+        el("div", "ups"),
       );
-      if (!s.foe) e.append(el("div", "bx", el("u")));
+      e.ghost = s.sees / s.most;
     }
     const h = clamp(s.sees / s.most),
-      u = e.querySelector(".bh u");
+      u = e.querySelector(".bh u"),
+      ghost = e.querySelector(".bh s");
+    // (what a blow has just taken stays to be seen for a moment)
+    if (e.ghost === undefined || e.ghost < h) e.ghost = h;
+    if (Math.abs(s.sees - s.hp) < s.most * 0.02) e.ghost += (h - e.ghost) * Math.min(1, dt * 4);
     u.style.width = h * 100 + "%";
-    u.style.background = h > 0.5 ? "#4fae5a" : h > 0.22 ? "#e5a52c" : "#d8504a";
-    const w = [];
-    if (s.sleep) w.push("asleep");
-    for (const [k, n] of [
-      ["hit", "hit"],
-      ["guard", "guard"],
-      ["quick", "speed"],
-      ["aim", "aim"],
-    ])
-      if (s.st[k]) w.push(n + (s.st[k] > 0 ? " ▲" : " ▼").repeat(1) + (Math.abs(s.st[k]) > 1 ? Math.abs(s.st[k]) : ""));
-    e.querySelector("em").textContent =
-      (s.foe ? "" : Math.ceil(s.sees) + " / " + s.most) + (w.length ? (s.foe ? "" : " · ") + w.join(", ") : "");
+    ghost.style.width = e.ghost * 100 + "%";
+    u.className = h > 0.5 ? "" : h > 0.22 ? "mid" : "lo";
+    e.classList.toggle("tight", h <= 0.22 && s.hp > 0);
+    e.querySelector(".hp").textContent = s.foe ? Math.ceil(h * 100) + "%" : Math.ceil(s.sees) + " / " + s.most;
+    const dots = left.map(v => (v ? "●" : "○")).join("");
+    if (L && L.length > 1) e.querySelector(".left").textContent = dots;
+    const ups = e.querySelector(".ups"),
+      now = (s.sleep ? "z" : "") + UPS.map(([k]) => s.st[k]).join();
+    if (ups.dataset.k !== now) {
+      ups.dataset.k = now;
+      ups.replaceChildren(
+        ...(s.sleep ? [el("span", "zz", "Asleep")] : []),
+        ...UPS.filter(([k]) => s.st[k]).map(([k, n]) =>
+          el("span", s.st[k] > 0 ? "up" : "down", n + " " + (s.st[k] > 0 ? "▲" : "▼").repeat(Math.abs(s.st[k]))),
+        ),
+      );
+    }
     if (!s.foe) e.querySelector(".bx u").style.width = clamp(s.mon.xp / next(s.mon)) * 100 + "%";
+  };
+  // a word or a number that flies up from somebody: placed on the picture as it was last drawn
+  const pop = (s, t, cls = "") => {
+    const e = el("span", "pop " + cls, t);
+    $("bugpops").append(e);
+    B.pops.push({ e, s, t: 0, p: add(heart(s), [0, 5 + B.pops.filter(q => q.s === s && q.t < 0.5).length * 5, 0]) });
+  };
+  const floats = d => {
+    const c = B.view;
+    B.pops = B.pops.filter(q => {
+      q.t += d;
+      if (q.t > 1.15 || !c) return void q.e.remove();
+      const f = norm(sub(c.to, c.eye)),
+        r = norm(b3.cross(f, [0, 1, 0])),
+        u = b3.cross(r, f),
+        v = sub(q.p, c.eye),
+        z = Math.max(1, b3.dot(v, f)),
+        k = Math.tan(c.fov / 2) * z,
+        x = 0.5 + b3.dot(v, r) / ((k * innerWidth) / innerHeight) / 2,
+        y = 0.5 - (b3.dot(v, u) / k + (c.up || 0)) / 2;
+      q.e.style.transform = `translate(${clamp(x, 0.08, 0.92) * innerWidth}px,${clamp(y, 0.1, 0.9) * innerHeight - q.t * 38}px) translate(-50%,-50%)`; // prettier-ignore
+      return true;
+    });
+  };
+  // its knack shows itself: a flag from its side of the picture
+  const flag = s => {
+    const kn = WHEEL.knack(s.mon.k),
+      e = el("div", "flag " + (s.foe ? "foe" : "me"), WHEEL.icon(D[s.mon.k].t), el("div", "", el("small", "", nm(s.mon)), el("b", "", kn.name))); // prettier-ignore
+    e.style.setProperty("--hue", NT[D[s.mon.k].t].c);
+    for (const q of [...$("bugpops").querySelectorAll(".flag." + (s.foe ? "foe" : "me"))]) q.remove();
+    $("bugpops").append(e);
+    setTimeout(() => e.remove(), 1900);
   };
 
   // ---- sparks
@@ -652,10 +755,22 @@ const BUGS = (() => {
     B.dust = v.c || ["#ffffff", "#e0e0e0"];
     let blows = 0;
     for (const q of DUEL.strike(s, o, m, roll)) {
+      if (q.a === "knack") {
+        flag(q.s);
+        SOUND.find(2);
+        burst(heart(q.s), hex(NT[D[q.s.mon.k].t].c), 10, { s: 2, v: 14, g: -8, r: 1.1, l: 0.8, add: 0.3 });
+        yield* wait(0.55);
+        continue;
+      }
       if (q.a === "blow") {
         blows++;
         yield* HOW[v.how](s, o, c, (big = 1) => {
+          const was = o.hp;
           q.land();
+          if (was > o.hp) {
+            const e = odds(v.t, D[o.mon.k].t);
+            pop(o, "" + (was - o.hp), (q.crit ? "crit " : "") + (e > 1 ? "strong" : e < 1 ? "weak" : ""));
+          }
           if (v.p) {
             hits(o, mix(c, [1, 1, 1], 0.35), big * (q.crit ? 1.6 : 1));
             SOUND.thud(q.crit || odds(v.t, D[o.mon.k].t) > 1 ? 1.4 : 1);
@@ -682,10 +797,35 @@ const BUGS = (() => {
           s.off = mul(go(s, o), 0.3 * (1 - t));
         });
       }
+      if (q.a === "missed") pop(o, "Missed", "word");
+      if (q.a === "crit") pop(o, "Soft spot!", "word crit");
+      if (q.a === "strong") pop(o, "Strong!", "word strong");
+      if (q.a === "weak") pop(o, "Weak", "word weak");
+      if (q.a === "better" || q.a === "drinks") {
+        pop(q.s, "+", "heal");
+        burst(heart(q.s), [0.6, 1, 0.6], 10, { s: 2, v: 12, g: -10, r: 1.1, l: 0.9 });
+      }
+      if (q.a === "ouch") q.s.flash = 0.7;
       if (q.a === "strong") for (const g of B.giants) if (Math.random() < 0.6) act(g, "cheer", 1.6);
       yield* tell(DUEL.says(q), STAYS[q.a]);
     }
     if (blows && v.p) yield* wait(0.25);
+  }
+  // what comes of a knack when nobody has made a move
+  function* shows(G) {
+    for (const q of G) {
+      if (q.a === "knack") {
+        flag(q.s);
+        SOUND.find(2);
+        yield* wait(0.5);
+        continue;
+      }
+      if (q.a === "better") {
+        pop(q.s, "+", "heal");
+        burst(heart(q.s), [0.6, 1, 0.6], 8, { s: 2, v: 10, g: -10, r: 1, l: 0.8 });
+      }
+      yield* tell(DUEL.says(q), -0.45);
+    }
   }
   function* falls(s) {
     on(s, { d: 34 });
@@ -975,6 +1115,7 @@ const BUGS = (() => {
   }
   function* goesIn(i) {
     if (B.me.hp > 0) {
+      B.hp.set(B.me.mon, DUEL.leaves(B.me));
       yield* tell("Come back, " + nm(B.me.mon) + "!", -0.3);
       yield* over(0.3, t => (B.me.k = 1 - t));
     }
@@ -984,6 +1125,7 @@ const BUGS = (() => {
     usual();
     yield* tell("Off you go, " + nm(B.me.mon) + "!", -0.4);
     yield* arrives(B.me, "jar");
+    yield* shows(DUEL.greets(B.me, B.foe));
   }
   function* sends(must) {
     const i = yield* whom(must);
@@ -994,6 +1136,7 @@ const BUGS = (() => {
   // the same on the other side, where somebody else has chosen
   function* theirs(i, who) {
     if (B.foe.hp > 0) {
+      B.fhp.set(B.foe.mon, DUEL.leaves(B.foe));
       yield* tell(who + " takes back " + nm(B.foe.mon) + ".", -0.3);
       yield* over(0.3, t => (B.foe.k = 1 - t));
     }
@@ -1002,7 +1145,44 @@ const BUGS = (() => {
     usual();
     yield* tell("Out comes " + nm(B.foe.mon) + "!", -0.3);
     yield* arrives(B.foe, "jar");
+    yield* shows(DUEL.greets(B.foe, B.me));
   }
+
+  // who gets the better of whom, with the two who are here picked out, and what each has about it
+  const chart = on => {
+    const e = $("bugchart");
+    e.hidden = !on;
+    if (!on || !B || !B.me || !B.foe) return;
+    const one = s => {
+      const t = D[s.mon.k].t,
+        q = WHEEL.against(t),
+        kn = WHEEL.knack(s.mon.k);
+      return el(
+        "section",
+        "",
+        el("h3", "", nm(s.mon), nature(t)),
+        ...(q
+          ? [
+              el("p", "", el("b", "up", "Strong on "), nature(q.beats)),
+              el("p", "", el("b", "down", "Wary of "), nature(q.fears)),
+            ]
+          : [el("p", "", "Hits everybody hard, and everybody hits it hard.")]),
+        ...(kn ? [el("p", "knk", el("b", "", kn.name + ". "), kn.say + ".")] : []),
+      );
+    };
+    const g = B.land;
+    e.replaceChildren(
+      WHEEL.ring(D[B.me.mon.k].t, D[B.foe.mon.k].t),
+      el(
+        "div",
+        "",
+        one(B.me),
+        one(B.foe),
+        el("p", "key", "Strong is 1.6 times, weak two thirds. Of its own nature a move counts for a quarter more."),
+        ...(g && g.t ? [el("p", "key", g.name + ": moves of ", nature(g.t), " count for a fifth more.")] : []),
+      ),
+    );
+  };
 
   // ---- all of a battle. o: {wild: a bug, or foe: one of BUGDATA.table with its team, like: the island}
   function* fight(o) {
@@ -1069,6 +1249,8 @@ const BUGS = (() => {
     yield* tell("Go on, " + nm(B.me.mon) + "!", -0.5);
     yield* arrives(B.me, "jar");
     B.ui = true;
+    // (for the same one first on both pages)
+    for (const [a, b] of peer && !peer.first ? [[B.foe, B.me], [B.me, B.foe]] : [[B.me, B.foe], [B.foe, B.me]]) yield* shows(DUEL.greets(a, b)); // prettier-ignore
     let tries = 0,
       idx = 0,
       turn = 0,
@@ -1080,33 +1262,31 @@ const BUGS = (() => {
       let todo = null;
       while (!todo) {
         const main = [
-            { t: "Fight" },
+            { t: "Fight", pic: "Fight", cls: "big" },
             {
               t: "Bugs",
+              pic: "Bugs",
               sub: B.team.filter(m => B.hp.get(m) > 0 || m === me.mon).length + " ready",
               off: B.team.length < 2,
             },
-            B.wild ? { t: "Jar", sub: foe.hp < foe.most * 0.4 ? "Good moment" : "" } : { t: "Look closer" },
-            { t: B.wild ? "Tiptoe off" : "Give up" },
+            B.wild
+              ? {
+                  t: "Jar",
+                  pic: "Jar",
+                  sub: Math.round(DUEL.holds(foe, me.mon.lv, 1.15) * 100) + "%, put down well",
+                }
+              : { t: "Look closer", pic: "Look", sub: "Who beats whom" },
+            { t: B.wild ? "Tiptoe off" : "Give up", pic: "Leave" },
             // (once: then it has had enough)
-            ...(B.wild && !foe.fed && SNACKS.got().length ? [{ t: "Snack", sub: "It stays for that" }] : []),
+            ...(B.wild && !foe.fed && SNACKS.got().length
+              ? [{ t: "Snack", pic: "Snack", sub: "It stays for that" }]
+              : []),
           ],
           k = yield* ask("What will " + nm(me.mon) + " do?", main);
         if (k === 0) {
           const i = yield* ask(
             "Which one?",
-            me.mon.m.map(m => ({
-              t: MV[m].name,
-              n: MV[m].t,
-              sub:
-                (MV[m].p
-                  ? odds(MV[m].t, D[foe.mon.k].t) > 1
-                    ? "Strong here. "
-                    : odds(MV[m].t, D[foe.mon.k].t) < 1
-                      ? "Weak here. "
-                      : ""
-                  : "") + MV[m].say,
-            })),
+            me.mon.m.map(m => ({ t: MV[m].name, move: m, me, foe })),
             "Back",
           );
           if (i >= 0) todo = ["move", me.mon.m[i]];
@@ -1120,7 +1300,10 @@ const BUGS = (() => {
           if (B.wild) todo = ["jar"];
           else {
             on(foe, { d: 28, turn: 0.35 });
-            yield* tell(nm(foe.mon) + ", the " + D[foe.mon.k].title + ". " + D[foe.mon.k].say, 1.4);
+            yield* tell(nm(foe.mon) + ", the " + D[foe.mon.k].title + ". " + D[foe.mon.k].say, 0.2);
+            chart(true);
+            yield* ask("", [], "Back");
+            chart(false);
             usual();
           }
         } else if (k === 4) {
@@ -1149,7 +1332,6 @@ const BUGS = (() => {
         yield* tell(B.wild ? "You tiptoe off. The ground shakes a little." : "You call it a day. No hard feelings.");
         return "left";
       }
-      const quick = s => DUEL.speed(s, roll);
       if (peer) {
         // who is taken back is taken back first
         B.fhp.set(foe.mon, foe.hp);
@@ -1173,15 +1355,16 @@ const BUGS = (() => {
         }
       }
       // (the quicker first. The dice are thrown for the same one first on both pages)
-      const q1 = quick(!peer || peer.first ? B.me : B.foe),
-        q2 = quick(!peer || peer.first ? B.foe : B.me),
-        meFirst = !peer || peer.first ? q1 >= q2 : q1 < q2,
+      const lead1 = !peer || peer.first,
+        meFirst = lead1 ? DUEL.before(B.me, mv, B.foe, fm, roll) : !DUEL.before(B.foe, fm, B.me, mv, roll),
         order = [
           [B.me, B.foe, mv],
           [B.foe, B.me, fm],
         ].filter(q => q[2]);
       if (!meFirst) order.reverse();
       for (const [s, t, m] of order) if (s.hp > 0 && t.hp > 0) yield* runs(s, t, m);
+      if (B.me.hp > 0 && B.foe.hp > 0)
+        for (const s of lead1 ? [B.me, B.foe] : [B.foe, B.me]) yield* shows(DUEL.rounds(s));
       if (B.foe.hp > 0) yield* nibbles(B.me);
       B.hp.set(B.me.mon, B.me.hp);
       B.fhp.set(B.foe.mon, B.foe.hp);
@@ -1202,6 +1385,7 @@ const BUGS = (() => {
           usual();
           B.foe = side(L[idx], true);
           yield* arrives(B.foe, "jar");
+          if (B.me.hp > 0) yield* shows(DUEL.greets(B.foe, B.me));
         }
       }
       if (B.me.hp <= 0) {
@@ -1324,7 +1508,30 @@ const BUGS = (() => {
     e.classList.toggle("on", shut);
     setTimeout(then, 430);
   };
-  const enter = (kind, like, giants, co) => {
+  // where it is held: told to the picture and to the rules alike, and said in a corner
+  const ground = (kind, like, on) => {
+    B.set.on = TABLETOP.has(on) ? on : TABLETOP.has(like) && kind !== "table" ? like : "";
+    B.land = BUGDATA.grounds[B.set.on || (kind === "table" ? "table" : like || "hearth")] || null;
+    B.floor = TABLETOP.set(A.R, kind, B.set).floor;
+    const e = $("bugland");
+    e.replaceChildren();
+    if (B.land) e.append(el("b", "", B.land.name), ...(B.land.t ? [nature(B.land.t), el("span", "", "+20%")] : []));
+  };
+  // to another place in the middle of it: the picture closes, and opens there
+  function* moves(on) {
+    if (!TABLETOP.has(on) || B.set.on === on) return;
+    let there = false;
+    wipe(true, () => {
+      if (B) {
+        ground(B.kind, B.set.like, on);
+        usual({ cut: true });
+      }
+      wipe(false, () => {});
+      there = true;
+    });
+    while (!there) yield;
+  }
+  const enter = (kind, like, giants, co, on) => {
     if (B || enter.busy) return;
     enter.busy = true;
     SOUND.pop();
@@ -1339,6 +1546,8 @@ const BUGS = (() => {
         extra: [],
         bits: [],
         shots: [],
+        pops: [],
+        floor: 0.1,
         shake: 0,
         white: 0,
         ui: false,
@@ -1347,7 +1556,8 @@ const BUGS = (() => {
       };
       usual({ cut: true });
       B.co = co();
-      TABLETOP.set(A.R, kind, B.set);
+      chart(false);
+      ground(kind, like, on);
       document.body.classList.add("bugs");
       $("bugs").hidden = false;
       $("bugask").hidden = true;
@@ -1364,6 +1574,7 @@ const BUGS = (() => {
     wipe(true, () => {
       const then = B.then;
       B = null;
+      $("bugpops").replaceChildren();
       TABLETOP.drop(A.R);
       document.body.classList.remove("bugs");
       $("bugs").hidden = true;
@@ -1610,7 +1821,11 @@ const BUGS = (() => {
     if (L[i].p) {
       const foe = yield* asks(L[i].p);
       if (foe) yield* table(foe);
-    } else yield* table(set2(BUGDATA.table.find(f => f.who === who)));
+    } else {
+      const f = BUGDATA.table.find(f => f.who === who);
+      yield* moves(f.on);
+      yield* table(set2(f));
+    }
   }
   const choose = () => {
     if (!mine().team.length) return begin(choose);
@@ -1638,7 +1853,7 @@ const BUGS = (() => {
   };
   const against = foe => {
     if (!mine().team.length) return begin(() => against(foe));
-    enter("table", H.like(), crowd(foe.who), () => table(set2(foe), foe.then));
+    enter("table", H.like(), crowd(foe.who), () => table(set2(foe), foe.then), foe.on || (BUGDATA.table.find(f => f.who === foe.who) || {}).on); // prettier-ignore
   };
   // ---- down the Long Stair, for below.js: one wild one after another, each a little further along than the last, and nobody gets their strength back but on a landing. done(how far, what lies in the hand at the end)
   const LANDING = 5;
@@ -1808,13 +2023,13 @@ const BUGS = (() => {
     const env = P.env,
       lamps = (B.lamp ? [B.lamp] : []).concat(P.lamps);
     return {
-      cam: {
+      cam: (B.view = {
         eye: add(add(from, j), [Math.sin(t * 0.5) * 0.35, Math.sin(t * 0.37) * 0.22, 0]),
         to: add(c.to, j),
         fov,
         focus: c.at,
-        up: wide < 0.8 ? 0.36 + (fk ? (B.fitF.up - 0.36) * fk : 0) : wide < 1.25 ? 0.3 : B.ui || B.asking ? 0.2 : 0.1,
-      },
+        up: wide < 0.8 ? 0.2 + (fk ? (B.fitF.up - 0.2) * fk : 0) : wide < 1.25 ? 0.3 : B.ui || B.asking ? 0.2 : 0.1,
+      }),
       env,
       // (snow on all of a patch; round the table, and not on it)
       snow: B.set.snow ? (B.kind === "table" ? [0, 0, 160, 1] : [1e4, 1e4, 0, 1]) : null,
@@ -1849,7 +2064,7 @@ const BUGS = (() => {
         if (w && !w.met) wild = wild.filter(q => q !== w);
         return;
       }
-      const L = m.L.slice(0, 6).filter(q => Array.isArray(q) && Number.isInteger(q[0]) && typeof q[1] === "string" && Object.hasOwn(D, q[1]) && [q[3], q[4], q[5]].every(v => Number.isFinite(v) && Math.abs(v) < 2000)); // prettier-ignore
+      const L = m.L.slice(0, 6).filter(q => Array.isArray(q) && Number.isInteger(q[0]) && typeof q[1] === "string" && Object.hasOwn(D, q[1]) && [q[3], q[4], q[5]].every(v => Number.isFinite(v) && Math.abs(v) < B3_ISLES.FAR)); // prettier-ignore
       wild = wild.filter(w => w.of !== i || w.met || L.some(q => q[0] === w.n));
       for (const [n, k, s0, x, z, lv] of L) {
         if (wild.some(w => w.of === i && w.n === n) || Math.hypot(x - A.st.me.x, z - A.st.me.z) > 140) continue;
@@ -2093,12 +2308,16 @@ const BUGS = (() => {
       q.id = "bugs";
       q.hidden = true;
       q.innerHTML =
-        '<div id="bugfoe" class="bugc"></div><div id="bugme" class="bugc"></div><div id="bugbox"><p id="bugsay" role="status"></p><div id="bugask" hidden></div></div>';
+        '<div id="bugpops" aria-hidden="true"></div><div id="bugland"></div><div id="bugfoe" class="bugc"></div><div id="bugme" class="bugc"></div><div id="bugchart" hidden></div><div id="bugbox"><p id="bugsay" role="status"></p><div id="bugask" hidden></div></div>';
       q.addEventListener("pointerdown", () => B && (B.hurry = true));
       A.cv.addEventListener("pointerdown", () => B && (B.hurry = true));
     },
     get on() {
       return !!B;
+    },
+    // the picture is closing or opening: nothing else can be begun until that is over
+    get busy() {
+      return !!enter.busy;
     },
     get state() {
       return B;
@@ -2166,6 +2385,7 @@ const BUGS = (() => {
       if (B.ui && B.me && B.foe) {
         card(B.me);
         card(B.foe);
+        floats(d);
       }
       if (B.co && B.co.next().done) leave();
     },

@@ -413,7 +413,7 @@ const TAG = (() => {
         m.a === "start" &&
         Array.isArray(m.q) &&
         m.q.length === 2 &&
-        m.q.every(v => Number.isFinite(v) && Math.abs(v) < 2000)
+        m.q.every(v => Number.isFinite(v) && Math.abs(v) < B3_ISLES.FAR)
       )
         begin(i, m.q[0], m.q[1]); // prettier-ignore
       else if (m.a === "join") join(i);

@@ -1,4 +1,4 @@
-// Midwinter on the isles, from the 18th of December to the 6th of January: snow on whatever faces up (S.snow, src/b3dgl.js) but on Ember Rock, flakes in place of rain (weather.js), feet that leave prints, and on Hearth Isle a tree with lights and a present a day under it. Settings can keep it winter, or keep it away. land.js calls build, isles.js calls start, tick, scene, offer. Author: wingnut.
+// Midwinter on the isles, from the 18th of December to the 6th of January: snow on whatever faces up (S.snow, src/b3dgl.js) but on Ember Rock and on paving, which is swept, flakes in place of rain (weather.js), feet that leave prints, and on Hearth Isle a tree with lights and a present a day under it. Settings can keep it winter, or keep it away. land.js calls build, isles.js calls start, tick, scene, offer. Author: wingnut.
 "use strict";
 const WINTER = (() => {
   const TREE = PLAN.hearth.TREE,
@@ -162,37 +162,8 @@ const WINTER = (() => {
     fly(dt);
     if (on()) {
       quarrel(dt);
-      // whoever walks about near by leaves prints as well
-      for (const b of A.st.herd) {
-        if (b.amp < 0.5 || b.inn || b.deck || Math.hypot(b.x - A.st.me.x, b.z - A.st.me.z) > 80) continue;
-        const [x, z] = b.trod || (b.trod = [b.x, b.z]);
-        if (Math.hypot(b.x - x, b.z - z) < b.size * 0.26 + 0.6) continue;
-        b.trod = [b.x, b.z];
-        foot(b);
-      }
     }
     for (let k = prints.length - 1; k >= 0; k--) if ((prints[k].t += dt) > 50) prints.splice(k, 1);
-  };
-  // a foot came down here, facing there
-  const foot = m => {
-    if (
-      !on() ||
-      H.isles.h(m.x, m.z) < 0.3 ||
-      m.y > H.isles.h(m.x, m.z) + 1 ||
-      Math.hypot(m.x - H.ember.x, m.z - H.ember.z) < H.ember.r + 6
-    )
-      return;
-    const left = (m.left = m.left === 1 ? -1 : 1),
-      w = m === A.st.me ? 1 : Math.min(1.5, m.size / 15);
-    prints.push({
-      x: m.x + Math.cos(m.yaw) * left * 0.9 * w,
-      z: m.z - Math.sin(m.yaw) * left * 0.9 * w,
-      y: m.y,
-      w: m.yaw,
-      k: w,
-      t: 0,
-    });
-    if (prints.length > 170) prints.shift();
   };
   // ---- snowballs. One goes where whoever throws it looks, and a little toward the nearest one there; whoever is hit throws back
   const balls = [],
@@ -402,5 +373,5 @@ const WINTER = (() => {
         );
       }
   };
-  return { on, build, start, tick, foot, offer, throws, scene, wind, TREE, prints, balls };
+  return { on, build, start, tick, offer, throws, scene, wind, TREE, prints, balls };
 })();

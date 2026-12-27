@@ -344,7 +344,7 @@ const ABOVE = (() => {
       for (let i = 0; i < n; i++) {
         const q = (d, a) => {
           const [x, z] = at(d, a);
-          return [x, 0.05, z];
+          return [x, 0.17, z];
         };
         if ((i * 5) % 17 === 0) continue;
         plate(
@@ -374,10 +374,10 @@ const ABOVE = (() => {
         for (const s of [-1, 0])
           plate(
             [
-              P(u0, s * w + 0.1, 0.015),
-              P(u1, s * w + 0.1, 0.015),
-              P(u1, (s + 1) * w - 0.1, 0.015),
-              P(u0, (s + 1) * w - 0.1, 0.015),
+              P(u0, s * w + 0.1, 0.09),
+              P(u1, s * w + 0.1, 0.09),
+              P(u1, (s + 1) * w - 0.1, 0.09),
+              P(u0, (s + 1) * w - 0.1, 0.09),
             ].reverse(),
             (i + s) % 2 ? WHITE : BONE,
           );
@@ -388,10 +388,10 @@ const ABOVE = (() => {
         M.quad(...(s > 0 ? q : [q[1], q[0], q[3], q[2]]), GOLD, 5, 0, [d[1] * s, 0, -d[0] * s]);
         plate(
           [
-            P(0, s * (w - 0.7) - 0.14, 0.06),
-            P(l, s * (w - 0.7) - 0.14, 0.06),
-            P(l, s * (w - 0.7) + 0.14, 0.06),
-            P(0, s * (w - 0.7) + 0.14, 0.06),
+            P(0, s * (w - 0.7) - 0.14, 0.2),
+            P(l, s * (w - 0.7) - 0.14, 0.2),
+            P(l, s * (w - 0.7) + 0.14, 0.2),
+            P(0, s * (w - 0.7) + 0.14, 0.2),
           ].reverse(),
           BLUE,
           1,
@@ -420,12 +420,12 @@ const ABOVE = (() => {
         R - 0.4,
         5,
         30,
-        () => 0.03,
+        () => 0.16,
         (a, b) => (Math.floor(Math.hypot(a - x, b - z) / 3.4) % 2 ? WHITE : BONE),
         { kind: 0, x, z },
       );
       for (let i = 0; i < 40; i++) {
-        const q = (d, a) => [x + Math.cos(a) * d, 0.09, z + Math.sin(a) * d],
+        const q = (d, a) => [x + Math.cos(a) * d, 0.27, z + Math.sin(a) * d],
           a = (i / 40) * TAU;
         plate([q(6.4, a), q(6.4, a + 0.12), q(7, a + 0.12), q(7, a)], [1.4, 1.2, 0.7], 1);
       }

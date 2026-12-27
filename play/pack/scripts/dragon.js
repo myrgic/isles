@@ -77,9 +77,11 @@ const WYRM = (() => {
     b.stay = 1e9;
     const i = H.isles.L.find(i => i.id === "ember");
     b.isle = i;
-    const p = room(i.x + i.dx * i.r * 0.62 - i.dz * i.r * 0.34, i.z + i.dz * i.r * 0.62 + i.dx * i.r * 0.34) || {
-      x: i.x + i.dx * i.r * 0.7,
-      z: i.z + i.dz * i.r * 0.7,
+    // (by the landing stage, wherever that has gone to since)
+    const R0 = i.r - 40;
+    const p = room(i.x + i.dx * R0 * 0.82 - i.dz * -R0 * 0.42, i.z + i.dz * R0 * 0.82 + i.dx * -R0 * 0.42) || {
+      x: i.x + i.dx * R0 * 0.8,
+      z: i.z + i.dz * R0 * 0.8,
     };
     lair = Object.assign(p, { yaw: i.dock - 0.5 });
     home();
@@ -411,9 +413,9 @@ const WYRM = (() => {
         ? [r2(b.x), r2(b.y), r2(b.z), r2(b.yaw), r2(b.tip), r2(b.roll), r2(b.air), r2(b.glide), up ? 1 : 0]
         : 0;
   const LIM = [
-    [-1900, 1900],
+    [-B3_ISLES.FAR, B3_ISLES.FAR],
     [-30, 130],
-    [-1900, 1900],
+    [-B3_ISLES.FAR, B3_ISLES.FAR],
     [-1e4, 1e4],
     [-1.5, 1.5],
     [-1.5, 1.5],

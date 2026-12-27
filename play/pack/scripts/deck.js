@@ -292,7 +292,7 @@ const DECK = (() => {
     if (H.g.line) at.yaw = o.yaw + at.cast;
     m.yaw = at.yaw;
     A.go(m, 0, 0, false, 0);
-    if (m.act === "fish") m.actK = Math.min(1, m.actK + dt * 2.6);
+    if (m.act === "fish" || m.act === "cast") m.actK = Math.min(1, m.actK + dt * 2.6);
     set(m, o, at, !!H.g.line);
     m.yaw = at.yaw;
     return true;

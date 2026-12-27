@@ -289,8 +289,8 @@ const CITY = (() => {
         const pale = mul(zn.c, 0.55);
         for (let k = 0; k < 4; k++) {
           const u = STREET + 3 + k * 7;
-          if (rnd2(i, j, 10 + k) > 0.2) flat(x + u, z - 0.3, x + u + 3.4, z + 0.3, 0.06, pale, 1);
-          if (rnd2(i, j, 20 + k) > 0.2) flat(x - 0.3, z + u, x + 0.3, z + u + 3.4, 0.06, pale, 1);
+          if (rnd2(i, j, 10 + k) > 0.2) flat(x + u, z - 0.3, x + u + 3.4, z + 0.3, 0.4, pale, 1);
+          if (rnd2(i, j, 20 + k) > 0.2) flat(x - 0.3, z + u, x + 0.3, z + u + 3.4, 0.46, pale, 1);
         }
         // and what has been raining all year, with the light of the signs in it
         for (let k = 0; k < 2; k++) {
@@ -298,21 +298,21 @@ const CITY = (() => {
             pz = z + (rnd2(i, j, 40 + k) - 0.5) * (k ? 40 : 10),
             w = 2 + rnd2(i, j, 50 + k) * 4,
             e = [ZONES.plaza.c, zn.c, ZONES.row.c][k + (rnd2(i, j, 60) > 0.5 ? 1 : 0)];
-          if (!open(px, pz)) continue;
+          if (!open(px, pz) || Math.hypot(px, pz) < PLAZA + 2) continue; // (the plaza is paved)
           // (no two that touch are as high as one another)
-          const wet = 0.012 + 0.006 * ((i & 1) + 2 * (j & 1) + 4 * k);
+          const wet = 0.06 + 0.035 * ((i & 1) + 2 * (j & 1) + 4 * k);
           M.lathe(
             px,
             pz,
             [
-              [w, wet - 0.01],
+              [w, wet - 0.05],
               [w, wet],
             ],
             9,
             mix(HX(0x1c1638), mul(e, 0.3), 0.6),
             { kind: 5, squash: 0.6 },
           );
-          flat(px - w * 0.2, pz - w * 0.34, px + w * 0.2, pz + w * 0.34, 0.07, mul(e, 0.5), 1);
+          flat(px - w * 0.2, pz - w * 0.34, px + w * 0.2, pz + w * 0.34, 0.36, mul(e, 0.5), 1);
         }
       }
     // ---- the houses
@@ -344,8 +344,8 @@ const CITY = (() => {
           flat(cx + u - 0.12, cz - w, cx + u + 0.12, cz + w, -3.5, mul(zn.c, 0.35), 1);
         }
         for (const e of [-1, 1]) {
-          flat(cx - w, cz + e * w - 0.25, cx + w, cz + e * w + 0.25, 0.1, mul(zn.c, 0.9), 1);
-          flat(cx + e * w - 0.25, cz - w, cx + e * w + 0.25, cz + w, 0.1, mul(zn.c, 0.9), 1);
+          flat(cx - w, cz + e * w - 0.25, cx + w, cz + e * w + 0.25, 0.52, mul(zn.c, 0.9), 1);
+          flat(cx + e * w - 0.25, cz - w, cx + e * w + 0.25, cz + w, 0.52, mul(zn.c, 0.9), 1);
         }
         // (a step back half way up, for the tall ones)
         const steps =
@@ -580,7 +580,7 @@ const CITY = (() => {
             z + v * 6 + 0.25,
             x + u * 6 + 5.75,
             z + v * 6 + 5.75,
-            0.08,
+            0.34, // (over whatever puddle is there)
             mix(HX(0x1a142c), mul((u + v) % 2 ? c : ZONES.plaza.c, 0.5), 0.2 + e * 0.35),
             1,
           );
@@ -825,7 +825,7 @@ const CITY = (() => {
       const y = (b.y || 0) + (b.up || 0) + (o.up || 0);
       L.push({ p: [b.x + (o.dx || 0), y, b.z + (o.dz || 0)], img: q, k: q.k, flash: o.flash, see: b === m || o.see });
       // (its shadow is a round spot, as it always was)
-      out.dot([b.x + (o.dx || 0), 0.17, b.z + (o.dz || 0)], Math.min(9, b.size * 0.3), [0.02, 0.01, 0.06], 0.5, {
+      out.dot([b.x + (o.dx || 0), 0.5, b.z + (o.dz || 0)], Math.min(9, b.size * 0.3), [0.02, 0.01, 0.06], 0.5, {
         lie: 1,
         s: 0,
       });

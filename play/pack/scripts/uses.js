@@ -119,9 +119,11 @@ const USES = (() => {
   const holds = b => with1.some(w => w.b === b),
     let1 = w => {
       with1 = with1.filter(q => q !== w);
+      TREK.forget(w.b);
       w.b.ways = undefined;
       w.b.stop = true;
       w.b.deck = null;
+      w.b.ways = undefined;
       if (w.swing) {
         w.b.act = "";
         w.b.actK = 0;
@@ -148,12 +150,30 @@ const USES = (() => {
     if (!A.st.props.includes(w.p)) return void let1(w); // (it was picked up)
     const [x, z] = w.swing ? spot(w.p, 0, 3) : spot(w.p, w.seat[0], w.seat[1]);
     if (!w.there) {
-      if (Math.hypot(x - b.x, z - b.z) > 4.5 && w.t < 14) {
-        // (the last bit is through what one sits on)
-        A.go(b, x - b.x, z - b.z, Math.hypot(x - b.x, z - b.z) > 45, dt);
+      const off = Math.hypot(x - b.x, z - b.z);
+      // (as near as his feet get him: the rest is past the arm of it, or between it and the table, and there he squeezes through)
+      if (off > 3.4 && off < 10 && TREK.there(b)) w.close = true;
+      if (w.close && off > 3.4 && off < 12) {
+        const v = Math.min(off, 13 * dt);
+        A.tread(b, v, dt);
+        b.amp += (1 - b.amp) * (1 - Math.exp(-dt * 9));
+        b.x += ((x - b.x) / off) * v;
+        b.z += ((z - b.z) / off) * v;
+        b.want = Math.atan2(x - b.x, z - b.z);
+        b.yaw += A.turn(b.want - b.yaw) * (1 - Math.exp(-dt * 8));
         return;
       }
-      if (w.t >= 14 && Math.hypot(x - b.x, z - b.z) > 16) return void let1(w);
+      if (off > 4.5 && w.t < 40 && !w.close) {
+        // (the last bit is through what one sits on)
+        const q = TREK.next(b, x, z, 4.2, dt);
+        if (q) A.go(b, q[0] - b.x, q[1] - b.z, off > 45, dt);
+        else A.go(b, 0, 0, false, dt);
+        // (there is no way to it: then he thinks of something else)
+        if (TREK.there(b) && off >= 9) return void let1(w);
+        return;
+      }
+      if (off > 9) return void let1(w);
+      TREK.forget(b);
       if (w.swing && X && X.p === w.p) return void let1(w);
       w.there = true;
       w.t = 0;
@@ -311,9 +331,37 @@ const USES = (() => {
     X.q.L[i][1]();
     X.hits = [...X.hits.filter(t => T - t < 4), T];
     const m = A.st.me;
+    // (the hands take turns at it: drummed, below)
+    X.hand = -(X.hand || 1);
+    X.hit = { i, s: X.hand, t: 0 };
     for (let k = 0; k < 4; k++) puff(m, one([[1, 0.6, 0.8], [0.6, 0.9, 1], [1, 0.9, 0.5]])); // prettier-ignore
     // (it takes a few in a row for anybody's feet to notice)
     if (X.hits.length > 4) dancers(X.p, 5);
+  };
+  // at the drums, or whatever else is played standing: both hands over it all the while, and down goes the one whose turn it is
+  const drummed = dt => {
+    const m = A.st.me,
+      { p } = X,
+      drums = p.name === "w_drums",
+      M = b3.trs([p.x, A.high(p.x, p.z), p.z], p.yaw, p.size),
+      // (which side of the thing is on his left)
+      way = Math.cos(p.yaw - m.yaw) < 0 ? -1 : 1,
+      q = X.hit;
+    if (q) q.t += dt;
+    for (const s of [1, -1]) {
+      const on = q && q.s === s ? q : null,
+        rest = drums ? [s * way * 2, 11.2, way * -0.6] : null,
+        to = drums ? [[0, 9.2, way * -2], [s * way * 2, 9.8, 0], [s * way * 5.6, 6.6, -3]][on ? on.i : 1] || rest : null; // prettier-ignore
+      let at = rest && b3.at(M, rest);
+      if (!rest) at = GRIP.before(m, m.size * 0.36, s * m.size * (0.13 + (on ? on.i * 0.05 : 0)), m.size * 0.42);
+      if (on && on.t < 0.36) {
+        // (a little up first, then down hard, and back)
+        const t = on.t,
+          d = t < 0.07 ? -0.35 * Math.sin((t / 0.07) * 1.57) : t < 0.13 ? -0.35 + 1.35 * ((t - 0.07) / 0.06) ** 2 : 1 - clamp((t - 0.13) / 0.23) ** 0.7; // prettier-ignore
+        at = drums ? mix(at, b3.at(M, to), d) : add(at, [0, -1.1 * d, 0]);
+      } else at = add(at, [0, 0.35 * Math.sin(T * 5 + s), 0]);
+      GRIP.hold(m, s, at, 0.25, clamp(X.t * 3), true);
+    }
   };
   const dancers = (p, secs) => {
     if (H.visiting()) return;
@@ -418,7 +466,22 @@ const USES = (() => {
     if (was.how === "swing" || was.how === "play") {
       m.act = "";
       m.actK = 0;
+      m.ways = undefined;
     }
+    // (off a seat he gets up to where he looked, and not into the middle of it)
+    if (
+      was.how === "seat" &&
+      was.seat &&
+      Math.hypot(...[0, 1].map(i => [m.x, m.z][i] - spot(was.p, was.seat[0], was.seat[1])[i])) < 2
+    )
+      for (const d of [5.4, 7, 9]) {
+        const a = was.p.yaw + was.seat[3],
+          x = m.x + Math.sin(a) * d,
+          z = m.z + Math.cos(a) * d;
+        if (A.blocked(m, x, z)) continue;
+        [m.x, m.z] = [x, z];
+        break;
+      }
     m.y = A.high(m.x, m.z);
   };
   const near = () => {
@@ -541,7 +604,11 @@ const USES = (() => {
         rides =
           !swinger &&
           everybody().find(
-            b => b !== m && b.act === "bench" && dist(b, p) < 9 * p.size && Math.hypot(b.x - p.x, b.z - p.z) < 9,
+            b =>
+              b !== m &&
+              /^(bench|swing)$/.test(b.act) &&
+              dist(b, p) < 9 * p.size &&
+              Math.hypot(b.x - p.x, b.z - p.z) < 9,
           );
       for (let n = 0; n < 2; n++) {
         q.v += (-Math.sin(q.a) * 5.2 - q.v * (busy ? 0.035 : swinger ? 0.06 : 0.5)) * dt * 0.5;
@@ -562,22 +629,28 @@ const USES = (() => {
       if (rider) {
         const M = seatOf(p),
           V = A.b3;
-        rider.act = "bench";
-        rider.actK = 1;
+        // how he works at it: he lies back as it starts forward and sits up as it goes back, a little ahead of the swing itself, the more so the higher it goes
+        const w = 2.28,
+          high = Math.hypot(q.a, q.v / w),
+          works = high < 0.02 ? 0 : (((q.v / w) * 0.9 - q.a * 0.44) / high) * clamp(high * 1.9 - 0.05, 0, 1);
+        q.lean = (q.lean || 0) + (clamp(works + (busy ? (X.push || 0) * 0.5 : 0), -1, 1) - (q.lean || 0)) * (1 - Math.exp(-dt * 9)); // prettier-ignore
+        if (rider.act !== "swing") {
+          rider.act = "swing";
+          rider.actK = 0.35;
+        }
+        rider.actK = Math.min(1, rider.actK + dt * 3);
         rider.stop = false;
+        rider.ways = { reach: 0, glad: 0, look: 0, low: -q.a, lean: q.lean };
         if (busy) X.push = Math.max(0, (X.push || 0) - dt);
-        rider.deck = V.mm(
-          M,
-          V.trs(
-            [0, 4.5 - hips(rider) / p.size, 0],
-            0,
-            Array(3).fill(rider.k / p.size),
-            (busy ? X.push * 0.7 : 0) - q.v * 0.06,
-          ),
-        );
+        const r = rider.k / p.size,
+          up = 4.5 - hips(rider) / p.size;
+        rider.deck = V.mm(M, V.trs([0, up, 0], 0, [r, r, r]));
         [rider.x, rider.y, rider.z] = [rider.deck[12], rider.deck[13], rider.deck[14]];
         rider.up = 0;
         rider.yaw = rider.want = p.yaw;
+        // (a hand round either rope, said in his own measure: they go along with him)
+        for (const s of [1, -1])
+          GRIP.hold(rider, s, { own: [(s * 2.4) / r, (4.2 + (rider.size * 0.36) / p.size - up) / r, 0.2 / r] }, 0.25, 1, true); // prettier-ignore
       }
       if (busy) {
         // (the ropes creak as it turns)
@@ -599,6 +672,7 @@ const USES = (() => {
     alone(dt);
     if (!X) return;
     X.t += dt;
+    if (X.how === "play") drummed(dt);
     if (X.how === "seat") {
       // (up by himself: he walked, or was taken somewhere)
       if (

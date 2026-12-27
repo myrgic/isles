@@ -1,4 +1,4 @@
-// Greenhorn Isle: where one is to learn how things were done in the old online games, a lesson at a time. It is the first island with a mind to rules of its own (`rules` in its map), which are lessons.js's: here are the land, its houses and fences, who lives there, and a marked place with a sign for each lesson. One rows there from the landing stage of Loose End. Where everything lies is greenhornmap.js (written by tools/greenhorn-map.js, read by grid.js); going and coming back is away.js's. Everything on it is our own. Author: Cog.
+// Greenhorn Isle: where one is to learn how things were done in the old online games, a lesson at a time. It is the first island with a mind to rules of its own (`rules` in its map), which are lessons.js's: here are the land, its houses and fences, who lives there, and a marked place with a sign for each lesson. A raft goes there from the landing stage of the island that has one (`ports`). Where everything lies is greenhornmap.js (written by tools/greenhorn-map.js, read by grid.js); going and coming back is away.js's. Everything on it is our own. Author: Cog.
 "use strict";
 const GREENHORN = (() => {
   const TAU = Math.PI * 2,
@@ -106,6 +106,7 @@ const GREENHORN = (() => {
     T = 0,
     lid = null, // the house whose roof is off, and how far
     k = 0;
+  const WAY = "Take the raft to " + NAME;
   const mine = () => H.S.greenhorn || (H.S.greenhorn = {});
 
   // ---- the picture
@@ -207,15 +208,15 @@ const GREENHORN = (() => {
         if (n % 2 && pane) {
           // a window: what is under it, over it and either side of it
           box(x, up + 2.6, z, thin[0], 5, thin[1], plaster);
-          box(x, up + 13.6, z, thin[0], WALL - 13.6, thin[1], plaster);
+          box(x, up + 13.6, z, thin[0], WALL - 14.2, thin[1], plaster); // (it ends inside the beam)
           for (const q of [-1, 1])
             box(x + (turned ? 0 : q * 3), up + 7.6, z + (turned ? q * 3 : 0), turned ? 1.15 : 1.9, 6, turned ? 1.9 : 1.15, plaster); // prettier-ignore
           box(x, up + 7.4, z, turned ? 1.7 : 4.6, 0.5, turned ? 4.6 : 1.7, DARK);
           box(x, up + 7.9, z, turned ? 0.4 : 0.4, 5.7, 0.4, DARK);
-        } else box(x, up + 2.6, z, thin[0], WALL - 2.6, thin[1], plaster);
+        } else box(x, up + 2.6, z, thin[0], WALL - 3.2, thin[1], plaster);
         box(x, up + WALL - 1.2, z, turned ? 1.5 : TILE, 1.25, turned ? TILE : 1.5, DARK);
       };
-      const post = (x, z) => box(x, base - 0.1, z, 1.9, WALL + 0.15, 1.9, DARK);
+      const post = (x, z) => box(x, base - 0.1, z, 1.9, WALL + 0.25, 1.9, DARK);
       for (let a = a0, n = 0; a < a1; a++, n++)
         for (const b of [b0, b1]) if (!open(a + 0.5, b, false)) piece(to(a + 0.5), to(b), false, n);
       for (let b = b0, n = 0; b < b1; b++, n++)
@@ -229,7 +230,7 @@ const GREENHORN = (() => {
           post(to(x) + (turn ? 0 : q * half), to(z) + (turn ? q * half : 0));
           solid.push([to(x) + (turn ? 0 : q * half), to(z) + (turn ? q * half : 0), 1]);
         }
-        box(to(x), base + WALL - 2.6, to(z), turn ? 1.5 : half * 2, 2.55, turn ? half * 2 : 1.5, DARK);
+        box(to(x), base + WALL - 2.6, to(z), turn ? 1.5 : half * 2, 2.45, turn ? half * 2 : 1.5, DARK);
         flat(to(x) - (turn ? 3 : 5), to(z) - (turn ? 5 : 3), to(x) + (turn ? 3 : 5), to(z) + (turn ? 5 : 3), base + 0.12, mul(roof, 0.8), 8); // prettier-ignore
       }
       // the roof, over the longer side
@@ -377,7 +378,7 @@ const GREENHORN = (() => {
     if (act) o.act = act;
     if (L)
       o[act ? "deck" : "act"] = ["Read the sign", () => H.toast(L.say, "Lesson " + (L.i + 1) + ": " + L.name)]; // prettier-ignore
-    else if (!act && A.st.me.z > PIER[1] + 14) o.act = ["Row back to the isles", () => AWAY.up()];
+    else if (!act && A.st.me.z > PIER[1] + 14) o.act = ["Sail back to the isles", () => AWAY.up()];
     return o;
   };
   const tick = dt => {
@@ -390,7 +391,7 @@ const GREENHORN = (() => {
   const scene = (s, out) => {
     s.env = Object.assign({}, s.env, { isles: [[0, 0, 200, 0]] });
     LESSONS.scene(s, out);
-    s.mons.push(H.thing("ghboat", "rowboat", A.b3.trs([BOAT[0], SEA + 0.4 + Math.sin(T * 1.1) * 0.25, BOAT[1]], 0.1, [0.62, 0.62, 0.62], Math.sin(T * 0.9) * 0.03))); // prettier-ignore
+    s.mons.push(afloat(BOAT[0], BOAT[1], 0));
     out.lamp([PIER[0] - 7, 13, PIER[2] - 3], 18, [1, 0.8, 0.5], 0.25);
     if (k > 0.01 && lid !== null) {
       const [a0, b0, a1, b1] = HOUSES[lid],
@@ -408,27 +409,58 @@ const GREENHORN = (() => {
     }
   };
 
-  // ---- the boat at Loose End, at the landing stage
-  const LOOSE = 0.9,
-    berth = () => {
-      const i = H.isles.L.find(i => i.id === "loose"),
-        u = i.r * LOOSE + 8;
-      return { i, at: H.isles.from(i, [u, 0]), boat: H.isles.from(i, [u, -11]) };
+  // ---- the raft that goes there, at the landing stage of every island that has one (`raft` in made.js); the first of them is Sir Trimley's (locals.js). Should there be none, as when an island had no room, it lies at Loose End: nobody is ever shut out
+  const ports = () => {
+      // (a friend's island on my chart keeps its raft to itself: he doesn't move away because of it. Over at a friend's, all there is is theirs)
+      const lent = TOGETHER.visiting() ? [] : FLEET.out().map(i => i.id);
+      const L = B3_ISLES.L.filter(i => i.made && i.made.raft && !lent.includes(i.id));
+      return L.length ? L : B3_ISLES.L.filter(i => i.id === "loose");
+    },
+    berths = new Map(),
+    wet = (i, u, v) => {
+      const [x, z] = B3_ISLES.from(i, [u, v]);
+      return B3_ISLES.h(x, z) < SEA - 1.6;
+    },
+    // where it floats, beside the stage and across from Captain Bill's; where one steps on to it; and its ferryman's place, on dry land by the foot of the stage
+    berth = i => {
+      const key = [i.x, i.z, i.r, i.end, i.dock].join();
+      let q = berths.get(i.id);
+      if (q && q.key === key && q.map === i.map) return q;
+      const dry = u => {
+        const [x, z] = B3_ISLES.from(i, [u, -19]);
+        return B3_ISLES.h(x, z) > SEA + 2;
+      };
+      let u = i.r * 0.8,
+        v = i.r * 1.1;
+      while (u < i.end + 30 && ![-13, 0, 13].every(a => [-8, -22].every(b => wet(i, u + a, b)))) u++;
+      while (v > 0 && !dry(v)) v--;
+      q = { key, map: i.map, i, raft: B3_ISLES.from(i, [u, -15]), at: B3_ISLES.from(i, [Math.min(u, i.end - 3), 0]), man: B3_ISLES.from(i, [v - 4, -19]), yaw: Math.atan2(i.dx, i.dz) }; // prettier-ignore
+      berths.set(i.id, q);
+      return q;
     };
+  const afloat = (x, z, yaw) =>
+    H.thing("ghraft", "raft", A.b3.trs([x, SEA - 0.9 + Math.sin(T * 1.1) * 0.22, z], yaw, [0.78, 0.78, 0.78], Math.sin(T * 0.9) * 0.025)); // prettier-ignore
   const door = (s, out, t) => {
     T = t;
-    const { i, boat } = berth(),
-      m = A.st.me;
-    if (Math.hypot(boat[0] - m.x, boat[1] - m.z) > 300) return;
-    const y = SEA + 0.5 + Math.sin(T * 1.2) * 0.25,
-      yaw = Math.atan2(i.dx, i.dz);
-    s.mons.push(
-      H.thing("ghboat", "rowboat", A.b3.trs([boat[0], y, boat[1]], yaw, [0.62, 0.62, 0.62], Math.sin(T) * 0.03)),
+    const m = A.st.me;
+    for (const i of ports()) {
+      const { raft, yaw } = berth(i);
+      if (Math.hypot(raft[0] - m.x, raft[1] - m.z) > 340) continue;
+      s.mons.push(Object.assign(afloat(raft[0], raft[1], yaw), { who: "ghraft" + i.id }));
+      out.lamp([raft[0] + Math.sin(yaw) * 10, SEA + 7, raft[1] + Math.cos(yaw) * 10], 16, [1, 0.8, 0.5], 0.25);
+    }
+    // (whoever knew the way from Loose End is told once where it is now)
+    const S = mine(),
+      to = ports()[0],
+      was = B3_ISLES.L.find(i => i.id === "loose");
+    if (S.moved || TOGETHER.visiting() || !was || !to || to === was) return;
+    if (!(S.come || (H.S.locals && H.S.locals.knight && H.S.locals.knight.met))) return void (S.moved = 1);
+    const q = berth(was).at;
+    if (!near(q[0], q[1], 30)) return;
+    S.moved = 1;
+    H.toast(
+      "Sir Trimley has moved to " + to.name + ", and the way to " + NAME + " with him. Captain Bill can take you.",
     );
-    // (a green pennant on a stick, to tell it from the others)
-    out.line([boat[0], y, boat[1]], [boat[0], y + 13, boat[1]], 0.3, [0.42, 0.29, 0.2], 1, 0);
-    for (let n = 0; n < 5; n++)
-      out.dot([boat[0] + Math.sin(yaw + 1.5) * (0.6 + n * 0.8), y + 12 + Math.sin(T * 5 - n) * 0.25, boat[1] + Math.cos(yaw + 1.5) * (0.6 + n * 0.8)], 1.1 - n * 0.16, [0.35, 0.78, 0.35], 1, { s: 0 }); // prettier-ignore
   };
 
   return AWAY.add({
@@ -453,7 +485,7 @@ const GREENHORN = (() => {
       LESSONS.begin();
       if (!first) return;
       H.toast("Click where you want to go. Sir Trimley is waiting in the house.", NAME);
-      H.log("Rowed over to " + NAME + ".");
+      H.log("Went over on the raft to " + NAME + ".");
     },
     sub: () => {
       const m = A.st.me,
@@ -462,10 +494,10 @@ const GREENHORN = (() => {
     },
     // where somebody may stand: on land, and in no wall
     dry: (x, z) => inside(from(x), from(z)) && h(x, z) > -1 && !(flagAt(from(x), from(z)) & 6),
-    at: () => {
-      const { at } = berth();
-      return near(at[0], at[1], 11) && "Row to " + NAME;
-    },
+    at: () => ports().some(i => near(...berth(i).at, 12)) && WAY,
+    WAY,
+    ports,
+    berth,
     // (for what is built on it: the map, and how its tiles lie)
     LESSONS: PLACES,
     HOUSES,

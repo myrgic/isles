@@ -18,12 +18,13 @@ const LIGHT = (() => {
       old: [[0.035, 0.022, 0.006], [1.1, 1.0, 0.8], 0.16, 0.34],
     },
     // and what the hour does to them
-    HOURS = {
+    TINTS = {
       day: [[0, 0, 0], [1, 1, 1], 1],
       eve: [[0.012, 0.004, 0.014], [1.05, 1, 0.96], 1.4],
       dusk: [[0.012, 0.0, 0.02], [1.05, 0.99, 0.98], 1.45],
       night: [[0, 0.004, 0.018], [0.98, 1.0, 1.05], 0.7],
     };
+  const GLOWS = { day: 0.9, eve: 1.15, dusk: 1.15, night: 1.5 };
   let H = null,
     tired = 0; // how far the page has asked for less, because the machine can't keep up. Not kept: next time it may
   const add = (a, b) => a.map((v, i) => v + b[i]),
@@ -47,21 +48,22 @@ const LIGHT = (() => {
       const at = Object.keys(SETS).find(n => Object.keys(SETS[n]).every(q => SETS[n][q] === L[q]));
       L.set = at || "own";
     },
-    // what is drawn now. inside: in a house there is no sun to shine through anything
+    // what is drawn now. inside: in a house there is no sun to shine through anything; "sea": under water there is (swim.js)
     ease: n => (tired = n),
-    look: (tod, inside, wet = 0) => {
+    // (four: not in the isles, where the hour flows, but somewhere it is one of four)
+    look: (tod, inside, wet = 0, four = false) => {
       const M = mine(),
         L = tired ? Object.assign({}, M, { sea: 0, ao: tired > 1 ? 0 : M.ao, rays: tired > 1 ? 0 : M.rays }) : M;
       if (L.set === "plain") return null;
       const t = TONES[L.tone] || TONES.natural,
-        h = L.tone === "plain" ? HOURS.day : HOURS[tod] || HOURS.day,
+        h = L.tone === "plain" ? TINTS.day : four || HOURS.now === null ? TINTS[tod] || TINTS.day : HOURS.blend(TINTS),
         sun = 1 - 0.8 * wet;
       return {
         ao: L.ao * (inside ? 1.15 : 1),
-        rays: inside ? 0 : L.rays * h[2] * sun * 0.6,
+        rays: inside === "sea" ? L.rays * (1 - 0.5 * wet) : inside ? 0 : L.rays * h[2] * sun * 0.6,
         haze: inside ? 0 : L.rays * 0.7 * sun,
         sea: L.sea,
-        glow: L.glow * (tod === "night" ? 1.5 : tod === "day" ? 0.9 : 1.15),
+        glow: L.glow * (four || HOURS.now === null ? GLOWS[tod] || 0.9 : HOURS.blend(GLOWS)),
         emit: Math.max(0, L.glow - 0.5) * 1.3,
         rim: inside ? 0 : L.rim * 0.8 * sun,
         lift: add(t[0], h[0]),

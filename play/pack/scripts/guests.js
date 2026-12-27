@@ -1,5 +1,5 @@
 // What friends who are over may do on somebody's isles, and how it is asked for. The isles are the host's: a visitor's page asks, the host's page looks at what was asked and does it, and what comes of it goes out to everybody (together.js: "do" to the host, "trust" and "crop" from the host).
-// Two levels. A guest works in the patch at home. Somebody trusted does whatever the host can do out there: puts things out, carries them about and takes them in, and works in Mossy's garden. The host says who is, on the page Friends over, and it holds for the next time they come as well: a name is anybody's to take, so whoever is trusted is given a word nobody could guess, which their page keeps (S.words, by whose isles) and says when it comes again; the host's page keeps it in S.trusted. Taking the trust back throws the word away.
+// Two levels. A guest works in the patch at home. Somebody trusted does whatever the host can do out there: puts things out, carries them about and takes them in, and works in Mossy's garden. The host says who is, on the page Friends under Connect, and it holds for the next time they come as well: a name is anybody's to take, so whoever is trusted is given a word nobody could guess, which their page keeps (S.words, by whose isles) and says when it comes again; the host's page keeps it in S.trusted. Taking the trust back throws the word away.
 "use strict";
 const GUESTS = (() => {
   // so many things of theirs can stand about at once, and so often can something be asked for
@@ -65,14 +65,27 @@ const GUESTS = (() => {
     put: (i, m) => {
       const [t, x, z, k, yaw] = Array.isArray(m.a) ? m.a : [];
       if (!trusted.has(i) || !H.words.things.some(q => q.id === t)) return;
-      if ([num(x, -1900, 1900), num(z, -1900, 1900), num(k, 0.1, 4), num(yaw, -1e4, 1e4)].includes(null)) return;
+      if (
+        [
+          num(x, -B3_ISLES.FAR, B3_ISLES.FAR),
+          num(z, -B3_ISLES.FAR, B3_ISLES.FAR),
+          num(k, 0.1, 4),
+          num(yaw, -1e4, 1e4),
+        ].includes(null)
+      )
+        return;
       if (A.st.props.filter(p => !p.fixed).length >= MOST + 40) return;
       if (!H.put(t, x, z, k, yaw)) return;
       LOG.write("friend", N().who(i) + " put something out: " + H.nameOf(t) + ".");
     },
     lift: (i, m) => {
       const [t, x, z] = Array.isArray(m.a) ? m.a : [];
-      if (!trusted.has(i) || num(x, -1900, 1900) === null || num(z, -1900, 1900) === null) return;
+      if (
+        !trusted.has(i) ||
+        num(x, -B3_ISLES.FAR, B3_ISLES.FAR) === null ||
+        num(z, -B3_ISLES.FAR, B3_ISLES.FAR) === null
+      )
+        return;
       const p = A.st.props.find(p => !p.fixed && p.name === t && Math.hypot(p.x - x, p.z - z) < 1.5);
       if (!p) return;
       H.lift(p);

@@ -1,8 +1,9 @@
 // The plotting table: an island put together out of pieces of maps (Create, Islands, The plotting table). A map (map.js) is cut into nine pieces, three by three: of 9 × 9 cells for a large island, and of 7 × 7 out of its middle for a smaller one, or the corners would be nothing but sea. A sheet is a whole map to take pieces from: one's own islands, those of friends on the chart (fleet.js), and as many as one likes made up from a seed. A piece goes to any of the nine places on the table and can be turned there. Where pieces don't meet, `join` in map.js puts in the steps and bridges that are missing, so whatever is laid can be walked. Author: Cog.
 "use strict";
 const PLOT = (() => {
-  const { N, THINGS, middle, clean, join, make } = MAPS,
-    size = q => (q.r > 50 ? N / 3 : 7),
+  const { THINGS, clean } = MAPS,
+    // (as wide as nine of them cover the island and a little of the sea; odd, so that there is a middle)
+    size = q => (q.r > 100 ? 19 : q.r > 60 ? 13 : q.r > 50 ? 9 : 7),
     MID = 4; // (the piece in the middle: the house and its garden are there, so it stays a middle, the right way up)
   const HUE = { s: "#f2deaa", p: "#cda874", v: "#b8b0aa", w: "#3fb4d4", b: "#a87c50", r: "#e4ddd0" },
     DOT = {
@@ -21,7 +22,8 @@ const PLOT = (() => {
     };
   // the cells of one of the nine, turned n quarters to the right, in the order they lie in where they go
   const cells = (P, slot, n = 0) => {
-    const edge = (N - 3 * P) / 2,
+    const { N } = MAPS.of({ r: P > 9 ? 100 : 46 }),
+      edge = (N - 3 * P) / 2,
       a = edge + (slot % 3) * P,
       b = edge + Math.floor(slot / 3) * P,
       L = [];
@@ -36,13 +38,15 @@ const PLOT = (() => {
   // board: nine of {map, from: which piece of it, turn}. The map they make, as it can be walked. q: the island it is for
   const build = (q, board, out) => {
     const P = size(q),
-      base = board[MID].map,
+      { cells: letters, join } = MAPS.of(q),
+      base = letters(board[MID].map),
       // (what lies farther out than the pieces reach is sea, or beach, whoever's it is)
       m = { g: [...base.g], u: [...base.u], t: [...base.t] };
     board.forEach((s, slot) => {
-      const from = cells(P, s.from, s.turn);
+      const from = cells(P, s.from, s.turn),
+        map = letters(s.map);
       cells(P, slot).forEach((k, i) => {
-        for (const c of ["g", "u", "t"]) m[c][k] = s.map[c][from[i]];
+        for (const c of ["g", "u", "t"]) m[c][k] = map[c][from[i]];
       });
     });
     const { home } = base,
@@ -65,7 +69,7 @@ const PLOT = (() => {
     sheet = 0,
     held = -1; // (which piece of the sheet is in hand)
   const invent = (q, out) =>
-    make(q, out, {
+    MAPS.make(q, out, {
       seed: 1 + ((Math.random() * 1e6) | 0),
       hills: 0.2 + Math.random() * 0.7,
       water: 0.2 + Math.random() * 0.7,
@@ -73,7 +77,7 @@ const PLOT = (() => {
     });
   // what the table is laid for: this island, and its land as it is now. Whatever was done to that elsewhere counts
   const same = (a, b) => a.map === b.map && a.from === b.from && a.turn === b.turn;
-  const mark = q => q.id + JSON.stringify(q.map || 0);
+  const mark = q => q.id + q.r + JSON.stringify(MAPS.cells(q.map) || 0);
   const begin = (q, out, others) => {
     if (whose !== mark(q) || !board) {
       whose = mark(q);
@@ -97,8 +101,10 @@ const PLOT = (() => {
     own = q.map;
   };
   // a piece as it is seen from above. L: its cells; at: where those lie on the island, to see what is sea
-  const draw = (cv, q, out, map, L, at) => {
+  const draw = (cv, q, out, sheet, L, at) => {
     const P = size(q),
+      { cells: letters, middle } = MAPS.of(q),
+      map = letters(sheet),
       g = cv.getContext("2d"),
       w = cv.width / P;
     L.forEach((k, i) => {

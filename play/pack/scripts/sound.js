@@ -231,6 +231,12 @@ const SOUND = (() => {
   };
   const thump = v => note(96, 0.16, 0.2 * v, { bend: 0.5 });
   const tap = () => note(190, 0.09, 0.16, { bend: 0.6 });
+  // two palms
+  const clap = () => {
+    puff(1900, 0.9, 0.05, 0.42, "bandpass");
+    puff(900, 0.7, 0.09, 0.2);
+    note(240, 0.05, 0.1, { bend: 0.6 });
+  };
   const rattle = n => {
     for (let i = 0; i < Math.min(7, n); i++)
       note(rnd(1500, 900), 0.06, 0.05, { at: i * 0.032, type: "triangle", bend: 0.8 });
@@ -246,6 +252,41 @@ const SOUND = (() => {
     note(95, 0.8, 0.34 * v, { bend: 0.45 });
     puff(300, 0.5, 0.9, 0.3 * v, "lowpass");
     for (let k = 0; k < 9; k++) puff(rnd(4200, 2200), 2, 0.035, 0.07 * v, "bandpass", null, 0.45 + rnd(1.1));
+  };
+  // far off a long low roll, near by a crack before it
+  const thunder = v => {
+    if (v > 0.75) puff(1900, 0.6, 0.22, 0.26 * v, "bandpass");
+    for (let k = 0; k < 5; k++)
+      puff(rnd(170, 80), 0.7, 0.9 + rnd(0.8), (0.34 - k * 0.05) * v, "lowpass", null, 0.05 + k * 0.34 + rnd(0.2));
+  };
+  // four breaths, each on another note, from a very long way down
+  const fathom = v => {
+    [329.6, 293.7, 261.6, 261.6].forEach((f, i) => {
+      const at = i * 2.1;
+      for (const [m, w, d] of [[0.125, 1, 0], [0.25, 0.34, 0.7], [0.1875, 0.2, -0.4]]) note(f * m + d, 2.7, 0.2 * w * v, { at, soft: 0.9, bend: 0.93 }); // prettier-ignore
+      puff(120, 0.8, 2.4, 0.09 * v, "lowpass", null, at + 0.2);
+    });
+  };
+  // and what comes after them, when it opens
+  const maw = v => {
+    for (const [f, w, at] of [[43, 1, 0], [45.4, 0.8, 0.1], [64.7, 0.5, 0.3], [87, 0.25, 0.5]]) note(f, 4.2, 0.17 * w * v, { type: "sawtooth", at, soft: 1.2, bend: 0.62 }); // prettier-ignore
+    puff(210, 0.9, 4.4, 0.2 * v, "lowpass", null, 0.1);
+    for (let k = 0; k < 16; k++)
+      puff(520 + (k % 5) * 130, 5, 0.05, 0.1 * v, "bandpass", null, 0.5 + k * 0.17 + (k % 3) * 0.03);
+  };
+  // very much water, going somewhere at once
+  const surge = v => {
+    puff(170, 0.6, 3.2, 0.3 * v, "lowpass");
+    puff(900, 0.5, 2.2, 0.16 * v, "bandpass", null, 0.12);
+    puff(3200, 0.5, 2.8, 0.07 * v, "highpass", null, 0.3);
+    note(46, 1.6, 0.2 * v, { bend: 0.6, soft: 0.08 });
+    for (let k = 0; k < 9; k++)
+      puff(1300 + k * 170, 0.8, 0.18, 0.05 * v, "bandpass", null, 0.7 + k * 0.19 + Math.random() * 0.1);
+  };
+  // off the ground: breath and cloth
+  const hop = () => {
+    puff(900, 0.6, 0.12, 0.05, "bandpass");
+    note(150, 0.09, 0.045, { bend: 1.7 });
   };
   const fire = () => {
     for (const [hz, q, v] of [
@@ -289,17 +330,47 @@ const SOUND = (() => {
       });
     }
   };
-  const step = (kind, run) => {
-    const v = run ? 1.25 : 0.85;
+  // a foot: what it stands on, how hard it comes down (a stroll .5, a run 1.3, a jump 2), how loud that is from here, how big whoever it is. At a walk the heel is heard before the toes
+  let foot = 0;
+  const step = (kind, hard = 0.7, vol = 1, big = 1) => {
+    const v = vol * (0.45 + 0.6 * hard),
+      // (never twice the same, and one foot a little lower than the other)
+      q = (rnd(1.09, 0.93) * ((foot ^= 1) ? 1 : 0.95)) / Math.sqrt(big),
+      two = hard < 0.95 ? 0.055 : 0;
     if (kind === "water") {
-      puff(rnd(1500, 900), 0.6, 0.16, 0.11 * v);
-      note(rnd(420, 300), 0.09, 0.05 * v, { bend: 0.6 });
+      puff(rnd(1500, 900) * q, 0.6, 0.13 + 0.09 * hard, 0.12 * v);
+      puff(3600 * q, 0.7, 0.2, 0.035 * v, "highpass", null, 0.05);
+      note(rnd(420, 300) * q, 0.09, 0.05 * v, { bend: 0.6 });
+      if (hard > 0.9) note(rnd(620, 480) * q, 0.07, 0.03 * v, { bend: 0.5, at: 0.09 });
     } else if (kind === "wood") {
-      note(rnd(150, 118), 0.07, 0.13 * v, { bend: 0.7 });
-      puff(900, 1.1, 0.045, 0.05 * v);
-    } else if (kind === "rock") puff(1900, 1.4, 0.05, 0.06 * v);
-    else if (kind === "grass") puff(2600, 0.6, 0.075, 0.04 * v);
-    else puff(1100, 0.5, 0.1, 0.055 * v);
+      note(rnd(150, 118) * q, 0.08, 0.14 * v, { bend: 0.7 });
+      note(262 * q, 0.04, 0.035 * v, { bend: 0.8, type: "triangle" });
+      puff(900 * q, 1.1, 0.045, 0.05 * v);
+      if (two)
+        (puff(1500 * q, 1.3, 0.03, 0.03 * v, "bandpass", null, two),
+          note(176 * q, 0.05, 0.05 * v, { bend: 0.7, at: two }));
+      // (now and then a board has something to say)
+      if (Math.random() < 0.05) note(rnd(330, 250), 0.16, 0.018 * v, { type: "sawtooth", bend: 1.25, soft: 0.05 });
+    } else if (kind === "rock" || kind === "stone") {
+      puff(1900 * q, 1.4, 0.05, 0.065 * v);
+      note(95 * q, 0.05, 0.06 * v, { bend: 0.7 });
+      if (two) puff(2700 * q, 1.6, 0.035, 0.035 * v, "bandpass", null, two);
+    } else if (kind === "snow") {
+      // (it creaks as it is pressed together)
+      for (let i = 0; i < 4; i++) puff((2300 + i * 260) * q, 3, 0.035, 0.05 * v, "bandpass", null, i * 0.026);
+      puff(520 * q, 0.8, 0.1, 0.06 * v);
+    } else if (kind === "grass") {
+      puff(2600 * q, 0.6, 0.08, 0.042 * v);
+      puff(4600 * q, 0.9, 0.06, 0.018 * v, "bandpass", null, 0.03);
+      note(84 * q, 0.05, 0.045 * v, { bend: 0.7 });
+    } else if (kind === "shore") {
+      puff(640 * q, 0.9, 0.09, 0.085 * v);
+      note(rnd(260, 210) * q, 0.07, 0.03 * v, { bend: 0.55, at: 0.02 });
+    } else {
+      puff(1100 * q, 0.5, 0.11, 0.06 * v);
+      if (two) puff(1700 * q, 0.6, 0.07, 0.03 * v, "bandpass", null, two);
+    }
+    if (hard > 1.6) note(62, 0.13, 0.16 * v, { bend: 0.6 });
   };
   // ---- all the while
   const ease = (p, v, dt, k = 2.5) => (p.value += (v - p.value) * (1 - Math.exp(-dt * k)));
@@ -657,6 +728,7 @@ const SOUND = (() => {
     card: safe(card),
     shuffle: safe(shuffle),
     tap: safe(tap),
+    clap: safe(clap),
     tone: safe(tone),
     thump: safe(thump),
     whoosh: safe(whoosh),
@@ -666,6 +738,11 @@ const SOUND = (() => {
     buzz: safe(buzz),
     door: safe(door),
     boom: safe(boom),
+    thunder: safe(thunder),
+    fathom: safe(fathom),
+    maw: safe(maw),
+    surge: safe(surge),
+    hop: safe(hop),
     under,
     hush,
     step: safe(step),

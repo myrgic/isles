@@ -13,11 +13,10 @@ const REGATTA = (() => {
     CREW = {
       rince: [0.8, 1.02, 0.1],
       vroku: [0.8, 1, 0.12],
-      slowbrow: [0.72, 0.97, 0.3],
       bobobson: [0.68, 1.07, 0],
       duke: [0.84, 0.93, 0.05],
       wingnut: [0.86, 0.98, 0.05],
-      cog: [0.93, 0.95, 0],
+      ...RESIDENTS.each("rows"),
       storm: [0.9, 1.0, 0.2],
     };
   let H = null,
@@ -96,7 +95,6 @@ const REGATTA = (() => {
       lane,
       q: 0,
       was: 0,
-      wake: [],
       end: 0,
       way: CREW[name] || [0.76, 1, 0.1],
       glad: 0,
@@ -501,12 +499,7 @@ const REGATTA = (() => {
             : 0.6 + 0.12 * Math.sin(T * 2 + r.lane);
         o.ph = ph;
         r.kick = Math.max(0, r.kick - d * 3);
-        if (o.v > 2 && (r.wt = (r.wt || 0) - d) < 0) {
-          r.wt = 0.12;
-          r.wake.push([o.x, o.z - 7, 0]);
-        }
-        for (const w of r.wake) w[2] += d;
-        while (r.wake.length && r.wake[0][2] > 2.2) r.wake.shift();
+        WAKE.hull(o, 12.5, 5);
       }
       for (const b of X.bits) {
         b.t += d;
@@ -586,14 +579,6 @@ const REGATTA = (() => {
         m.soul = 0;
         m.whole = 1;
         s.mons.push(m);
-        for (const w of r.wake) {
-          const q = w[2] / 2.2;
-          for (const k of [1, -1])
-            out.dot([w[0] + k * (1.4 + q * 4.2), H.sea + 0.2, w[1]], 0.75 + q * 0.9, [1, 1, 1], 0.7 * (1 - q), {
-              lie: 1,
-              s: 1,
-            });
-        }
         if (o.v > 4)
           for (const k of [1, -1])
             out.dot([o.x + k * 2.2, H.sea + 0.35, o.z + 7.5], 0.9 + o.v * 0.03, [1, 1, 1], 0.5, { s: 4 });

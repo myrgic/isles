@@ -42,7 +42,8 @@ const SEEK = (() => {
         .map(n => [n, Math.random()])
         .sort((a, b) => a[1] - b[1])
         .map(q => q[0]);
-    if (P.length < 2) return;
+    // (somebody has cleared the wood: changes.js)
+    if (P.length < 2) return H.toast("There are too few trees left to hide behind.");
     X = { i, t: -COUNT, got: 0, say: 0, all: [], sum: null, end: 0 };
     X.all = P.slice(0, N.length).map((p, k) => {
       const b = A.being(N[k], p[0], p[1]);

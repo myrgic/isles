@@ -442,7 +442,7 @@ const TRADE = (() => {
       " needs the pack " +
       name +
       ", which isn't on at your isles. At home it waits out of sight till that pack is there. " +
-      (own ? "Turn it on there, under Settings, Packs." : "To take the pack along, press Keep it under Visit.")
+      (own ? "Turn it on there, under Settings, Packs." : "To take the pack along, press Keep it under Connect.")
     );
   };
   const page = p => {

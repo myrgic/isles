@@ -1,5 +1,5 @@
 // Packs with friends (packs.js has the packs themselves): the host says what the isles are played with, and what a friend lacks comes over from the host, for the visit. What one has to have is there before the welcome: till then they wait at the door, seen by nobody.
-// The host's word on each pack that is on, in the save (S.lend: {id: "give" | "need" | "keep"}): friends get it as they come; nobody comes in without it; or nothing is said of it. A pack that is not to be handed on ("share": false) is never sent, whatever the save says: friends need to have it already, or aren't told of it. One with ready-made shapes (meshes.js) says that of itself always, and is sent all the same if its host says so and both play a dev version (DEV): Chaz's word, 2026-12-26. A release neither sends one nor takes one.
+// The host's word on each pack that is on, in the save (S.lend: {id: "give" | "need" | "keep"}): friends get it as they come; nobody comes in without it; or nothing is said of it. A pack that is not to be handed on ("share": false) is never sent, whatever the save says: friends need to have it already, or aren't told of it. One with ready-made shapes (meshes.js) says that of itself always, and is sent all the same if its host says so and both play a dev version (DEV): 2026-12-26. A release neither sends one nor takes one.
 // What goes over: {t: "packs", L: [{id, name, version, sum, size, need, give, made: it has ready-made shapes}]} from the host as somebody comes; {t: "want", id, n} and {t: "part", id, n, x}: a piece of its text, a few on their way at once, for one message holds 64 KB; {t: "got", L: [ids]} once there is all that one has to have. A pack from a friend is somebody else's word like the rest: its sum has to be right, and it goes through the same check as a file does (PACKS.check). It is data, never run. Author: Cog.
 "use strict";
 const LEND = (() => {
@@ -21,7 +21,7 @@ const LEND = (() => {
   const fact = async q => {
     if (!facts.has(q)) {
       // (the shapes count as well. A release has no text for one that has any, and so nothing to send)
-      const text = JSON.stringify(q.pack),
+      const text = PACKS.textOf(q),
         shapes = PACKS.shapes(q),
         sum = q.pack.shapes && !shapes ? q.sum : await PACKS.sumOf({ text, shapes });
       facts.set(q, { sum, text: q.pack.shapes ? (DEV() && PACKS.whole(q)) || "" : text });
@@ -134,6 +134,8 @@ const LEND = (() => {
     if ((await (r.pack.shapes ? PACKS.sumOf(r) : PACKS.sum(text))) !== q.sum) throw bad;
     if (r.pack.shapes && !r.shapes) throw new Error("its shapes didn't come along");
     if (r.pack.id !== q.id) throw new Error("it is another one");
+    const forged = await COURIER.wrong(r.raw);
+    if (forged) throw new Error(forged);
     if (r.shapes) {
       const no = await MESHES.check(r.shapes);
       if (no.length) throw new Error(no[0]);
@@ -289,7 +291,8 @@ const LEND = (() => {
               b.setAttribute("aria-label", "Keep " + q.name);
               b.onclick = async () => {
                 b.disabled = true;
-                const older = PACKS.list.some(o => o.pack.id === q.id),
+                // (one that its own author made anew takes the place of the one I have)
+                const older = PACKS.list.some(o => o.pack.id === q.id && !COURIER.newer(JSON.parse(q.text), o.pack)),
                   r = older
                     ? { problems: ["You have another version of it. Remove that one first, under Settings, Packs."] }
                     : await PACKS.add(q.text);

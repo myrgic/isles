@@ -114,6 +114,16 @@ const FIGURE = (() => {
         }
       }),
     );
+    c.append(
+      b("Share it", () =>
+        SHARE.open({
+          kind: "figure",
+          name,
+          url: SHARE.at() + "#figure=" + code(q),
+          back: show => show("figures"),
+        }),
+      ),
+    );
     if (q.other) {
       const me = A.st.me.name,
         S = GREENHORN.mine();
@@ -141,6 +151,13 @@ const FIGURE = (() => {
     }
     return c;
   };
+  // one that `read` has read comes onto the table. "" or why not
+  const add = q => {
+    if (others().length >= MOST) return "The table is full. Take one off first.";
+    GREENHORN.mine().shelf = [...shelf(), q];
+    H.keep();
+    return "";
+  };
   const page = (p, said = "") => {
     const again = t => {
         p.replaceChildren();
@@ -155,7 +172,7 @@ const FIGURE = (() => {
     word.setAttribute("role", "status");
     p.append(
       el("p", "dim", "Whoever has begun the lessons on Greenhorn Isle has a figure, and it holds what they have learnt. Press it to turn it. Its code takes it to a friend, or to another device of yours. (Not yet for somebody you made yourself.)"), // prettier-ignore
-      L.length ? el("div", "figs", ...L.map(q => card(q, again))) : el("p", "", "Nobody of yours has begun yet. The rowing boat with the green pennant, by the landing stage of Loose End, goes there."), // prettier-ignore
+      L.length ? el("div", "figs", ...L.map(q => card(q, again))) : el("p", "", "Nobody of yours has begun yet. Sir Trimley's raft goes there, from the landing stage of " + GREENHORN.ports()[0].name + "."), // prettier-ignore
     );
     if (O.length) p.append(el("h3", "", "From friends"), el("div", "figs", ...O.map(q => card(q, again))));
     t.id = "figurecode";
@@ -166,9 +183,8 @@ const FIGURE = (() => {
     go.onclick = () => {
       const q = read(t.value);
       if (typeof q === "string") return (word.textContent = q);
-      if (O.length >= MOST) return (word.textContent = "The table is full. Take one off first.");
-      GREENHORN.mine().shelf = [...shelf(), q];
-      H.keep();
+      const no = add(q);
+      if (no) return (word.textContent = no);
       again(H.cap(H.nameOf(q.n)) + " stands on the table now.");
     };
     go.style.marginTop = "10px";
@@ -202,6 +218,7 @@ const FIGURE = (() => {
     scene,
     code,
     read,
+    add,
     mine,
     others,
   };

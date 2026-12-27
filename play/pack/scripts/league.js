@@ -2,6 +2,8 @@
 "use strict";
 const LEAGUE = (() => {
   // [id, what it is called, how many shells for it, what else, who one meets: [who, team, what they say before and after]]
+  // where each of them is held, one after another
+  const GROUNDS = ["stump", "book", "felt", "bench", "desk"];
   const CUPS = [
     [
       "acorn",
@@ -120,7 +122,7 @@ const LEAGUE = (() => {
       [
         [
           "slowbrow",
-          "Slowbrow",
+          "Slow",
           [
             ["snoozle", 20],
             ["hermite", 21],
@@ -323,6 +325,7 @@ const LEAGUE = (() => {
         team,
         say,
         cup: 1,
+        on: GROUNDS[CUPS.indexOf(c) % GROUNDS.length],
         then: r => {
           if (r !== "won")
             return H.toast(

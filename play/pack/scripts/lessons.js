@@ -203,7 +203,7 @@ const LESSONS = (() => {
   };
   for (const q of FIXED) q.opts = () => USES[q.kind](q);
   const boats = [
-    { kind: "boat", id: "boat", name: "Rowing boat", x: 14, z: 236, r: 6, tall: 5, wet: true, say: "It knows the way back.", opts: () => [["Row home in", () => AWAY.up()]] }, // prettier-ignore
+    { kind: "boat", id: "boat", name: "Raft", x: 14, z: 236, r: 6, tall: 12, wet: true, say: "It knows the way back.", opts: () => [["Sail home on", () => AWAY.up()]] }, // prettier-ignore
   ];
   const signs = () =>
     GREENHORN.LESSONS.map(L => ({
@@ -593,7 +593,7 @@ const LESSONS = (() => {
 
   // ---- the lessons
   const DONE =
-    "All nine lessons are done, and what you've learnt stays yours: it's all in your figure, on the table in the gatehouse. Row home whenever you like.";
+    "All nine lessons are done, and what you've learnt stays yours: it's all in your figure, on the table in the gatehouse. Sail home whenever you like.";
   // what a step asks for may be so already
   const already = s => {
     const [k, i] = s.on.split(":");
@@ -637,7 +637,7 @@ const LESSONS = (() => {
       }
     }
     const s = STEPS[P.step],
-      line = s && s.by === n && s.say ? s.say : !s && n === "frog" ? "You did it! Nine lessons, one duck. Now row home and be dangerous. Mildly." : H.fresh(F.say); // prettier-ignore
+      line = s && s.by === n && s.say ? s.say : !s && n === "frog" ? "You did it! Nine lessons, one duck. Now sail home and be dangerous. Mildly." : H.fresh(F.say); // prettier-ignore
     AWAY.greet(b);
     AWAY.tell(b, line);
     chat(F.name + ": " + line, "talk");

@@ -4,7 +4,7 @@
 // For a script: TOGETHER.open() (the link), .visit(link), .end(). isles.js calls start, tick, scene, said; what this needs of it comes in start. Author: Cog.
 "use strict";
 const TOGETHER = (() => {
-  const V = 9,
+  const V = 13,
     APP = "myrgic.com/isles/" + V,
     HOMEPAGE = "https://myrgic.com/isles/play/",
     MOST = 3,
@@ -24,6 +24,7 @@ const TOGETHER = (() => {
     people = new Map(),
     herd = new Map(),
     hour = "",
+    hourAt = null,
     sendT = 0,
     putT = 0,
     putWas = "",
@@ -32,6 +33,8 @@ const TOGETHER = (() => {
     madeT = -9,
     made = null,
     parts = null,
+    coats = {}, // (what the host has changed on the islands of the game, till the message that it goes with is here)
+    rooms = {}, // (and how they have furnished their houses)
     homeWas = "",
     cardWas = "",
     typed = false,
@@ -52,8 +55,25 @@ const TOGETHER = (() => {
 
   // ---- what comes in is checked
   const num = (v, lo, hi) => (typeof v === "number" && v >= lo && v <= hi ? v : null),
-    FAR = 1900,
-    PART = 8; // (islands in one message: a map is 2.5 KB)
+    FAR = B3_ISLES.FAR,
+    PART = 4, // (the most islands in one message)
+    FULL = 45000; // (and the most letters of them, for 64 KB get through: a map with something on every tile is 9.5 KB, and one of a huge island up to 30)
+  // a list of islands as so many lists, each short enough for a message. used: letters of the first that are taken already
+  const inParts = (L, used = 0) => {
+    const out = [[]];
+    let n = used;
+    for (const i of L) {
+      const k = JSON.stringify(i).length;
+      // (the first may be left without any, if whoever lives there fills it)
+      if (n && (out.at(-1).length >= PART || n + k > FULL)) {
+        out.push([]);
+        n = 0;
+      }
+      out.at(-1).push(i);
+      n += k;
+    }
+    return out;
+  };
   const whole = (v, lo, hi) => (Number.isInteger(v) ? num(v, lo, hi) : null);
   const text = (v, n) =>
     typeof v === "string"
@@ -174,6 +194,11 @@ const TOGETHER = (() => {
     same() {
       const i = room && room.r.getPeers()[this.peer];
       return !!i && i.connection === this.c;
+    }
+    // the certificates at both ends, the same for the two of us and for nobody in between (crew.js). "" if they can't be told
+    get ends() {
+      const e = this.same() && ends(this.peer);
+      return e ? [e.ours, e.theirs].sort().join(" ") : "";
     }
     // fast: places, of which only the newest is worth anything, so none waits behind an older one of its kind; the rest arrives, and in order
     send(m, fast) {
@@ -353,11 +378,12 @@ const TOGETHER = (() => {
 
   // ---- who is here
   const KEY = SLOTS.at("isles.name");
-  let who = "";
+  let who = "",
+    script = false; // is it a script that speaks, and nobody's hands?
   try {
     who = text(localStorage.getItem(KEY) || "", 16);
   } catch (e) {}
-  const myName = () => who || H.cap(H.name(A.st.me.name)),
+  const myName = () => BOT.badge(who || H.cap(H.name(A.st.me.name))),
     named = v => {
       who = text(v, 16);
       try {
@@ -491,7 +517,7 @@ const TOGETHER = (() => {
       const t = (going = setTimeout(() => {
         if (on() || going !== t) return;
         leave();
-        H.toast("Nobody answered. If their door is open, press Visit to try again.", null, "Home");
+        H.toast("Nobody answered. If their door is open, press Connect to try again.", null, "Home");
       }, PATIENCE));
       redraw();
       await leaving;
@@ -653,7 +679,10 @@ const TOGETHER = (() => {
         if (m.t === "wild") BUGS.shared(i, m);
         else GREEN.smoked(i, m);
         all(Object.assign({}, m, { i }), false, l);
-      } else if (m.t === "home") FLEET.take(m, (people.get(i) || {}).who, l);
+      } else if (m.t === "hush" && people.has(i)) {
+        if (LURK.heard(m)) all(m, false, l);
+      } else if (COURIER.heard(m, (people.get(i) || {}).who || "A friend", l, false)) return;
+      else if (m.t === "home") FLEET.take(m, (people.get(i) || {}).who, l);
       else if (FLEET.heard(m, (people.get(i) || {}).who || "A friend", l)) return;
       else if (m.t === "bye") l.close();
     } else if (visiting()) {
@@ -678,13 +707,19 @@ const TOGETHER = (() => {
       } else if (m.t === "p") hears(m);
       else if (m.t === "h") lives(m);
       else if (m.t === "who") MADE.meet(m.c);
-      else if (m.t === "made") {
+      else if (m.t === "coat") {
+        if (Object.keys(coats).length < 12) coats[text(m.i, 12)] = m.q;
+      } else if (m.t === "decor") {
+        if (Object.keys(rooms).length < 40) rooms[text(m.i, 16)] = m.q;
+      } else if (m.t === "made") {
         // (it comes in parts, for a message has a most)
         if (m.part > 0 && parts) parts.isles.push(...(Array.isArray(m.isles) ? m.isles.slice(0, PART) : []));
         else parts = Object.assign({}, m, { isles: Array.isArray(m.isles) ? m.isles.slice(0, PART) : [] });
         if (m.more === 1 && parts.isles.length < 64) return;
-        made = parts;
+        made = Object.assign(parts, { ours: coats, rooms });
         parts = null;
+        coats = {};
+        rooms = {};
         settle();
       } else if (m.t === "trust" || m.t === "crop") GUESTS.told(m);
       else if (m.t === "chess") CHESS.told(m);
@@ -692,6 +727,8 @@ const TOGETHER = (() => {
       else if (m.t === "score") GAMES.told(m);
       else if (m.t === "smoke") GREEN.smoked(whole(m.i, 0, MOST) || 0, m);
       else if (m.t === "wild") BUGS.shared(whole(m.i, 0, MOST) || 0, m);
+      else if (m.t === "hush") LURK.heard(m);
+      else if (COURIER.heard(m, (people.get(0) || {}).who || "A friend", l, true)) return;
       else if (m.t === "home") FLEET.take(m, (people.get(0) || {}).who, l);
       else if (FLEET.heard(m, (people.get(0) || {}).who || "A friend", l, true)) return;
       else if (m.t === "rooms" || m.t === "irc") ROOMS.told(m);
@@ -800,7 +837,7 @@ const TOGETHER = (() => {
     p.told1 = p.place;
     LOG.write("friend", p.who + " is " + whereabouts(p) + ".");
     if (!here(p))
-      H.toast(p.place ? "Under Visit you can go there too." : "Back again.", p.who + " is " + whereabouts(p));
+      H.toast(p.place ? "Under Connect you can go there too." : "Back again.", p.who + " is " + whereabouts(p));
   };
   // where a friend is: {q: place, n: who they walk as, o: whose boat they are in (-1: none), s: their boat, l: their line, a: the place away from the isles they are in}
   const hears = m => {
@@ -868,6 +905,8 @@ const TOGETHER = (() => {
   // the host's friends and visitors, for those who are visiting
   const lives = m => {
     hour = ["day", "eve", "dusk", "night"].includes(m.d) ? m.d : "";
+    // (the hour itself, from whoever says it: the light here goes with the light there)
+    hourAt = Number.isFinite(m.h) && m.h >= 0 && m.h < 24 ? m.h : null;
     if (!Array.isArray(m.L)) return;
     const seen = new Set();
     for (const e of m.L.slice(0, 24)) {
@@ -1020,7 +1059,6 @@ const TOGETHER = (() => {
         s.yaw += A.turn(w - s.yaw) * k;
         s.tr = tr;
         s.v = v;
-        H.wake(s, dt);
       }
       WYRM.follow(p, dt);
       const b = p.b;
@@ -1088,6 +1126,7 @@ const TOGETHER = (() => {
             t: "h",
             c: r2(clock),
             d: AWAY.on ? H.tod() : g.tod,
+            h: HOURS.now === null ? undefined : r2(HOURS.now),
             // (while I am somewhere else they stand where they are, but for those a friend who came meanwhile walks as)
             L: home1()
               .filter(b => !AWAY.on || b.guest || b.held || ![...people.values()].some(p => p.b && p.b.name === b.name))
@@ -1111,15 +1150,20 @@ const TOGETHER = (() => {
         madeWas = k;
         // (what is too long for one message arrives nowhere, so whoever has a model of their own goes in one by themselves)
         for (const c of M.folk) if (c.model) all({ t: "who", c });
-        for (let i = 0; !i || i < M.isles.length; i += PART)
+        // (and so does each island of the game that is other than it was)
+        for (const i in M.ours) all({ t: "coat", i, q: M.ours[i] });
+        for (const i in M.rooms) all({ t: "decor", i, q: M.rooms[i] });
+        const folk = M.folk.map(MADE.light);
+        inParts(M.isles, JSON.stringify(folk).length).forEach((isles, part, L) =>
           all({
             t: "made",
-            isles: M.isles.slice(i, i + PART),
-            folk: i ? undefined : M.folk.map(MADE.light),
+            isles,
+            folk: part ? undefined : folk,
             home: M.home,
-            part: i / PART,
-            more: i + PART < M.isles.length ? 1 : 0,
-          });
+            part,
+            more: part < L.length - 1 ? 1 : 0,
+          }),
+        );
       }
       // (my home, for them to take along)
       const Q = FLEET.mine(),
@@ -1128,7 +1172,8 @@ const TOGETHER = (() => {
         homeWas = h;
         if (Q) all(Q);
       }
-      for (const l of links.values()) if (!l.mind && !l.wait) for (const m of FLEET.news(l)) l.send(m);
+      for (const l of links.values())
+        if (!l.mind && !l.wait) for (const m of [...FLEET.news(l), ...COURIER.news(l)]) l.send(m);
       const L = [...(AWAY.on ? H.S.put : H.put()), ...FLEET.things()],
         s = JSON.stringify(L);
       if (s !== putWas) {
@@ -1342,26 +1387,23 @@ const TOGETHER = (() => {
       t.readOnly = true;
       t.value = linkTo(door);
       t.onfocus = () => t.select();
-      const c = b(
-        "Copy the link",
-        async () => {
-          try {
-            await navigator.clipboard.writeText(t.value);
-          } catch (e) {
-            t.focus();
-            t.select();
-            document.execCommand("copy");
-          }
-          c.textContent = "Copied";
-        },
-        "go",
-      );
+      const c = b("Copy the link", async () => {
+        try {
+          await navigator.clipboard.writeText(t.value);
+        } catch (e) {
+          t.focus();
+          t.select();
+          document.execCommand("copy");
+        }
+        c.textContent = "Copied";
+      });
       return [
         l,
         t,
         el(
           "div",
           "row",
+          b("Share", () => SHARE.visit(), "go"),
           c,
           ...(!links.size
             ? [
@@ -1514,6 +1556,17 @@ const TOGETHER = (() => {
           trouble = "";
           visit(ci.value).catch(fail);
         }),
+        // (Firefox and a page that isn't served safely have no such thing)
+        ...(navigator.clipboard && navigator.clipboard.readText
+          ? [
+              b("Paste it", async () => {
+                try {
+                  ci.value = (await navigator.clipboard.readText()).trim().slice(0, 300);
+                } catch (e) {}
+                ci.focus();
+              }),
+            ]
+          : []),
       ),
       known,
     );
@@ -1540,6 +1593,7 @@ const TOGETHER = (() => {
     f.onsubmit = e => {
       e.preventDefault();
       const x = text(i.value, 120);
+      if (!script) BOT.hands();
       shut();
       if (x) {
         typed = true;
@@ -1565,6 +1619,8 @@ const TOGETHER = (() => {
     setTimeout(called, 0);
   };
   return {
+    PART,
+    inParts,
     berth: () => berth(myId, H.g.riding),
     start,
     tick,
@@ -1592,6 +1648,7 @@ const TOGETHER = (() => {
     },
     redraw: () => redraw(),
     news,
+    linkTo,
     // (to the host I visit)
     toHost: f => {
       const l = visiting() && links.get(0);
@@ -1599,6 +1656,18 @@ const TOGETHER = (() => {
     },
     end,
     callMe: named,
+    // (an agent plays now, or no more: friends hear the name anew)
+    again: () => on() && all(hi()),
+    // what a script says aloud, as if it had been typed
+    speak: x => {
+      script = true;
+      try {
+        $("words").value = x;
+        $("chat").requestSubmit();
+      } finally {
+        script = false;
+      }
+    },
     get called() {
       return who;
     },
@@ -1609,6 +1678,7 @@ const TOGETHER = (() => {
       return asked || trouble;
     },
     hour: () => (visiting() ? hour : ""),
+    clock: () => (visiting() ? hourAt : null),
     hello: b => {
       for (const [i, o] of herd) if (o === b) all({ t: "hello", h: i });
     },

@@ -1,5 +1,5 @@
-// Cards on the isles: a table of blackjack on Hearth Isle, for shells, alone or with friends over (together.js). The Duke deals, or whoever is about when he isn't. Nobody can go broke: who has no shells left is lent some.
-// The rules: two packs, shuffled for every round; the dealer draws to 17 and stands on it; twenty-one with the first two cards pays three for two; double on the first two; no splitting. The host's page holds the table, and what a visitor sees of it never has the dealer's covered card in it.
+// Cards on the isles: a table of blackjack on Hearth Isle, for shells, alone or with friends over (together.js). The Duke deals, or whoever is about when he isn't. Nobody can go broke: who has no shells left is lent some. What the Duke has to lose stands in a bowl (S.bank: {n: shells in it, lv: how often it was broken}): it goes down by what I win and up by what I lose, and whoever empties it has broken the bank.
+// The rules: two packs, shuffled for every round; the dealer draws to 17 and stands on it; twenty-one with the first two cards pays three for two; double on the first two; two of the same worth may be split once, and each half is played as a hand of its own (twenty-one is then only twenty-one). The host's page holds the table, and what a visitor sees of it never has the dealer's covered card in it.
 // What is seen of it, the cards and the shells and whoever sits there, is cardtable.js: this file only knows how things stand.
 // CARDS.Table is the game alone, without a page (tests/isles-cards.js). For a script: CARDS.act(what, n), CARDS.view. Author: Cog.
 "use strict";
@@ -9,7 +9,8 @@ const CARDS = (() => {
     STAKES = [2, 4, 10],
     START = 20,
     LOAN = 10,
-    SWAP = 40;
+    SWAP = 40,
+    BANKS = [40, 70, 100, 150, 200]; // (what he brings each time, once the last lot is gone)
   const RANK = { A: "Ace", J: "Jack", Q: "Queen", K: "King" },
     SUIT = { "♠": "spades", "♥": "hearts", "♦": "diamonds", "♣": "clubs" };
   // a card is its rank and its suit: "10♥"
@@ -28,7 +29,13 @@ const CARDS = (() => {
       const soft = a > 0 && n <= 11;
       return { n: soft ? n + 10 : n, soft };
     },
-    natural = H => H.length === 2 && count(H).n === 21;
+    natural = H => H.length === 2 && count(H).n === 21,
+    worth = c => count([c]).n,
+    pair = H => H.length === 2 && worth(H[0]) === worth(H[1]),
+    // the hands somebody has: one, or two once they have split. Each is {hand, state, bet, net}
+    hands = s => (s.two ? [s, s.two] : [s]),
+    stake = s => hands(s).reduce((n, h) => n + h.bet, 0),
+    came = s => hands(s).reduce((n, h) => n + h.net, 0);
   const any = n => {
     const u = new Uint32Array(1),
       top = Math.floor(2 ** 32 / n) * n;
@@ -64,6 +71,11 @@ const CARDS = (() => {
     get at() {
       return this.phase === "play" ? this.seats[this.turn] || null : null;
     }
+    // the hand that is being played
+    get now() {
+      const s = this.at;
+      return s && (hands(s).find(h => !h.state) || s);
+    }
     // (an id is given again to whoever comes next: the hand its last holder walked away from stays that one's, under no id, and the newcomer waits for the next round)
     sit(id, name) {
       const s = this.seat(id);
@@ -88,7 +100,7 @@ const CARDS = (() => {
         return;
       }
       s.gone = true;
-      if (!s.state) s.state = "stand";
+      for (const h of hands(s)) if (!h.state) h.state = "stand";
       if (mine) this.next();
     }
     bet(id, n) {
@@ -108,7 +120,7 @@ const CARDS = (() => {
     }
     clear() {
       this.seats = this.seats.filter(s => !s.gone);
-      for (const s of this.seats) Object.assign(s, { bet: 0, hand: [], state: "", net: 0 });
+      for (const s of this.seats) Object.assign(s, { bet: 0, hand: [], state: "", net: 0, two: null });
       this.dealer = [];
       this.phase = "bets";
       this.turn = -1;
@@ -135,47 +147,60 @@ const CARDS = (() => {
     }
     next() {
       this.t = 0;
-      const i = this.seats.findIndex(s => s.bet && !s.state);
+      const i = this.seats.findIndex(s => s.bet && hands(s).some(h => !h.state));
       if (i >= 0) {
         this.turn = i;
         return;
       }
       this.turn = -1;
-      if (this.seats.some(s => s.state === "stand")) this.phase = "dealer";
+      if (this.seats.some(s => hands(s).some(h => h.state === "stand"))) this.phase = "dealer";
       else this.settle();
     }
     hit(id) {
       const s = this.at;
       if (!s || s.id !== id) return false;
+      const h = this.now;
       this.t = 0;
-      s.hand.push(this.P.pop());
-      const n = count(s.hand).n;
-      if (n > 21) s.state = "bust";
-      else if (n === 21) s.state = "stand";
-      if (s.state) this.next();
+      h.hand.push(this.P.pop());
+      const n = count(h.hand).n;
+      if (n > 21) h.state = "bust";
+      else if (n === 21) h.state = "stand";
+      if (h.state) this.next();
       return true;
     }
     stand(id) {
       const s = this.at;
       if (!s || s.id !== id) return false;
-      s.state = "stand";
+      this.now.state = "stand";
       this.next();
       return true;
     }
     double(id) {
       const s = this.at;
-      if (!s || s.id !== id || s.hand.length !== 2) return false;
-      s.bet *= 2;
-      s.hand.push(this.P.pop());
-      s.state = count(s.hand).n > 21 ? "bust" : "stand";
+      const h = this.now;
+      if (!s || s.id !== id || h.hand.length !== 2) return false;
+      h.bet *= 2;
+      h.hand.push(this.P.pop());
+      h.state = count(h.hand).n > 21 ? "bust" : "stand";
+      this.next();
+      return true;
+    }
+    // two of the same worth: as much again is staked, and each gets a second card
+    split(id) {
+      const s = this.at;
+      if (!s || s.id !== id || s.two || !pair(s.hand)) return false;
+      s.two = { hand: [s.hand.pop()], state: "", bet: s.bet, net: 0 };
+      for (const h of hands(s)) {
+        h.hand.push(this.P.pop());
+        if (count(h.hand).n === 21) h.state = "stand";
+      }
       this.next();
       return true;
     }
     settle() {
       const d = count(this.dealer).n,
         nat = natural(this.dealer);
-      for (const s of this.seats) {
-        if (!s.bet) continue;
+      for (const s of this.seats.filter(s => s.bet).flatMap(hands)) {
         const n = count(s.hand).n;
         s.net =
           s.state === "bust"
@@ -239,6 +264,7 @@ const CARDS = (() => {
             hand: s.hand.slice(),
             state: s.state,
             net: s.net,
+            two: s.two ? { bet: s.two.bet, hand: s.two.hand.slice(), state: s.two.state, net: s.two.net } : null,
           })),
       };
     }
@@ -251,10 +277,22 @@ const CARDS = (() => {
     V = null,
     paid = 0,
     line = "",
-    wordAt = "";
+    wordAt = "",
+    run = 0, // (how many I have won one after the other)
+    boast = null,
+    broke = 0; // what breaking the bank brought in the last round
   const S = () => H.S,
     shells = () => (Number.isFinite(S().shells) && S().shells >= 0 ? Math.floor(S().shells) : START),
     me = () => (N.on() ? N.id : 0);
+  // what is in the Duke's bowl: {n, top}
+  const bank = () => {
+    const q = S().bank && typeof S().bank === "object" ? S().bank : {},
+      lv = int(q.lv, 0, 1e6) ? q.lv : 0,
+      top = BANKS[Math.min(lv, BANKS.length - 1)],
+      n = Number.isFinite(q.n) && q.n > 0 ? Math.min(q.n, top * 2) : top;
+    S().bank = { lv, n };
+    return { n, top };
+  };
   const CARD = /^(A|[2-9]|10|J|Q|K)[♠♥♦♣]$/,
     int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b,
     PHASES = ["bets", "play", "dealer", "done"],
@@ -276,18 +314,16 @@ const CARDS = (() => {
       v.seats.length > 4
     )
       return null;
-    const seats = [];
+    const seats = [],
+      held = h =>
+        !!h &&
+        typeof h === "object" &&
+        int(h.bet, 0, 20) &&
+        STATES.includes(h.state) &&
+        hand(h.hand) &&
+        int(h.net, -20, 20);
     for (const s of v.seats) {
-      if (
-        !s ||
-        !int(s.id, 0, 3) ||
-        !int(s.bet, 0, 20) ||
-        !STATES.includes(s.state) ||
-        !hand(s.hand) ||
-        typeof s.net !== "number" ||
-        !int(s.net, -20, 20)
-      )
-        return null;
+      if (!held(s) || !int(s.id, 0, 3) || (s.two && !held(s.two))) return null;
       seats.push({
         id: s.id,
         name: H.clean(s.name, 16) || "A friend",
@@ -297,6 +333,7 @@ const CARDS = (() => {
         hand: s.hand,
         state: s.state,
         net: s.net,
+        two: s.two ? { bet: s.two.bet, hand: s.two.hand, state: s.two.state, net: s.two.net } : null,
       });
     }
     return {
@@ -328,20 +365,46 @@ const CARDS = (() => {
           ? "deal"
           : !s || !s.bet
             ? "push"
-            : s.net > 0
+            : came(s) > 0
               ? s.state === "blackjack"
                 ? "natural"
                 : v.word === "bust"
                   ? "bust"
                   : "lose"
-              : s.net < 0
+              : came(s) < 0
                 ? "win"
                 : "push";
       line = H.pick(W[k]);
     }
     if (v.phase === "done" && s && s.bet && paid !== v.round) {
       paid = v.round;
-      let n = shells() + s.net;
+      const net = came(s);
+      let n = shells() + net;
+      run = net > 0 ? run + 1 : net < 0 ? 0 : run;
+      if (run > 2 && net > 0) line = H.pick(W.streak);
+      // the bowl
+      const b = bank();
+      broke = 0;
+      b.n = Math.min(b.top * 2, b.n - net);
+      if (b.n <= 0) {
+        broke = 20 + 10 * Math.min(8, S().bank.lv);
+        n += broke;
+        S().bank = { lv: S().bank.lv + 1 };
+        const t = H.gifts() ? H.gift() : null;
+        line = H.pick(W.broke);
+        H.first("bank", "The bank, broken", "Broke the Duke's bank");
+        H.log("Broke the bank at the card table.");
+        // (said once it has been seen to happen: cardtable.js)
+        boast = [
+          broke +
+            " shells on top" +
+            (t ? ", and yours now: " + t.name.toLowerCase() + ". It's under Create." : ".") +
+            " Next time he brings " +
+            bank().top +
+            ".",
+          "You broke the bank!",
+        ];
+      } else S().bank.n = b.n;
       if (s.state === "blackjack" && s.net > 0)
         H.first("blackjack", "Twenty-one, with two cards", "Twenty-one, straight off");
       if (n < STAKES[0]) {
@@ -352,21 +415,22 @@ const CARDS = (() => {
       H.keep();
     }
     const e = document.getElementById("cardsay"),
-      n = s && s.hand.length ? count(s.hand).n : 0;
+      said1 = h => h.hand.map(said).join(", ") + ": " + count(h.hand).n;
     if (e)
       e.textContent = !s
         ? ""
         : [
             v.dealer.length ? "The dealer shows " + v.dealer.map(said).join(", ") + "." : "",
-            n ? "You have " + s.hand.map(said).join(", ") + ": " + n + "." : "",
+            s.hand.length ? "You have " + hands(s).map(said1).join("; and in your other hand ") + "." : "",
             v.turn === me() ? "Your turn." : "",
             v.phase === "done" && s && s.bet
-              ? s.net > 0
-                ? "You won " + s.net + "."
-                : s.net < 0
-                  ? "You lost " + -s.net + "."
+              ? came(s) > 0
+                ? "You won " + came(s) + "."
+                : came(s) < 0
+                  ? "You lost " + -came(s) + "."
                   : "Evens."
               : "",
+            v.phase === "bets" || v.phase === "done" ? "There are " + bank().n + " shells in the Duke's bowl." : "",
           ]
             .filter(Boolean)
             .join(" ");
@@ -396,12 +460,20 @@ const CARDS = (() => {
     else if (a === "hit") T.hit(i);
     else if (a === "stand") T.stand(i);
     else if (a === "double") T.double(i);
+    else if (a === "split") T.split(i);
     else return;
     share();
   };
+  // whether I can double or split just now, and have the shells for it
+  const more = a => {
+    const s = mine();
+    if (!s || V.phase !== "play" || V.turn !== me()) return false;
+    const h = hands(s).find(h => !h.state) || s;
+    return h.hand.length === 2 && stake(s) + h.bet <= shells() && (a === "double" || (!s.two && pair(s.hand)));
+  };
   const act = (a, n) => {
     const s = mine();
-    if ((a === "bet" && n > shells()) || (a === "double" && s && s.bet * 2 > shells())) return;
+    if ((a === "bet" && n > shells()) || (/^(double|split)$/.test(a) && !more(a))) return;
     if (N.visiting()) N.send({ t: "card", a, n });
     else host(me(), a, n, N.on() ? N.myName : "You");
   };
@@ -420,6 +492,7 @@ const CARDS = (() => {
     reset = () => {
       T = V = null;
       paid = 0;
+      run = broke = 0;
       wordAt = line = "";
       // (whoever sat at it as a visit began or ended would be left looking at no table, without a button)
       CARDTABLE.up();
@@ -464,11 +537,11 @@ const CARDS = (() => {
   const WAYS = {
       rince: { stop: 18, stake: [10, 10, 4], slow: 0.5, double: 1 },
       vroku: { stop: 17, stake: [4, 10], slow: 1, double: 1 },
-      slowbrow: { stop: 15, stake: [2, 2, 4], slow: 2.2 },
       bobobson: { stop: 16, stake: [10, 2], slow: 0.7 },
       duke: { stop: 17, stake: [4], slow: 1.4 },
       wingnut: { stop: 17, stake: [2, 4], slow: 1.1, double: 1 },
-      cog: { stop: 17, stake: [4], slow: 0.8, double: 1 },
+      // (these rules run without the game too, in Node, where nobody lives)
+      ...(typeof RESIDENTS === "undefined" ? {} : RESIDENTS.each("cards")),
       storm: { stop: 18, stake: [4, 10], slow: 0.6, double: 1 },
     },
     CHAIRS = 3,
@@ -495,12 +568,14 @@ const CARDS = (() => {
     }
     if (!s || !s.npc) return;
     const w = WAYS[s.as] || WAYS.duke,
-      q = count(s.hand),
+      h = T.now,
+      q = count(h.hand),
       up = count([T.dealer[0]]).n;
     if (T.t < 0.35 + w.slow * 0.45) return;
     // (against a poor card of the dealer's one stops sooner, but for those who never do)
     const stop = q.soft ? 18 : up >= 4 && up <= 6 && w.stop < 18 ? 13 : w.stop;
-    if (w.double && s.hand.length === 2 && (q.n === 11 || q.n === 10) && up < 10) return T.double(s.id);
+    if (!s.two && pair(s.hand) && /^(A|8)/.test(s.hand[0]) && w.double) return T.split(s.id);
+    if (w.double && h.hand.length === 2 && (q.n === 11 || q.n === 10) && up < 10) return T.double(s.id);
     return q.n < stop ? T.hit(s.id) : T.stand(s.id);
   };
   // ---- those who live here and for whom an agent thinks (seat.js): each has a chair like anybody else, plays as the agent says, and has a purse of its own, kept with what else is known of them (S.eidolons)
@@ -521,7 +596,7 @@ const CARDS = (() => {
       for (const s of T.seats) {
         if (!s.mind || !s.bet || s.paid === T.round) continue;
         s.paid = T.round;
-        const n = purseOf(s.mind) + s.net;
+        const n = purseOf(s.mind) + came(s);
         s.lent = n < STAKES[0];
         kept(s.mind).shells = s.lent ? n + LOAN : n;
         H.keep();
@@ -583,7 +658,9 @@ const CARDS = (() => {
       if (!s || CARDTABLE.busy) return [];
       if (T.phase === "done" || (T.phase === "bets" && !s.bet)) return STAKES.filter(k => k <= n).map(k => "bet " + k);
       if (T.at !== s) return [];
-      return ["hit", "stand", ...(s.hand.length === 2 && s.bet * 2 <= n ? ["double"] : [])];
+      const h = T.now,
+        rich = h.hand.length === 2 && stake(s) + h.bet <= n;
+      return ["hit", "stand", ...(rich ? ["double"] : []), ...(rich && !s.two && pair(s.hand) ? ["split"] : [])];
     },
     act: (id, what, n) => {
       const s = chairOf(id);
@@ -593,6 +670,7 @@ const CARDS = (() => {
         T.bet(s.id, n);
       } else if (what === "hit") T.hit(s.id);
       else if (what === "stand") T.stand(s.id);
+      else if (what === "split") T.split(s.id);
       else T.double(s.id);
       share();
       return true;
@@ -604,17 +682,21 @@ const CARDS = (() => {
       const v = T.view("duke"),
         hand = L =>
           L.map(said).join(", ") + " (" + count(L.filter(c => c !== "?")).n + (L.includes("?") ? " showing" : "") + ")",
-        came = q => (q.net > 0 ? "won " + q.net : q.net < 0 ? "lost " + -q.net : "came out even"),
+        ended = q => (came(q) > 0 ? "won " + came(q) : came(q) < 0 ? "lost " + -came(q) : "came out even"),
         // (a name is what somebody calls themselves)
         line = q =>
           (q.id === s.id ? "You" : JSON.stringify(q.name)) +
           ": " +
           (q.bet
-            ? q.bet + " staked" + (q.hand.length ? ", " + hand(q.hand) : "") + (q.state ? ", " + q.state : "")
+            ? hands(q)
+                .map(
+                  h => h.bet + " staked" + (h.hand.length ? ", " + hand(h.hand) : "") + (h.state ? ", " + h.state : ""),
+                )
+                .join("; other hand: ")
             : v.phase === "bets" || v.phase === "done"
               ? "nothing staked"
               : "sits this one out") +
-          (v.phase === "done" && q.bet ? ", " + came(q) : "") +
+          (v.phase === "done" && q.bet ? ", " + ended(q) : "") +
           ".",
         can = minds.can(id);
       return [
@@ -663,6 +745,22 @@ const CARDS = (() => {
     Table,
     count,
     natural,
+    hands,
+    came,
+    more,
+    boast: () => {
+      if (boast) H.toast(...boast);
+      boast = null;
+    },
+    get bank() {
+      return bank();
+    },
+    get run() {
+      return run;
+    },
+    get broke() {
+      return broke;
+    },
     pack,
     STAKES,
     start,

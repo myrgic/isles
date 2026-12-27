@@ -1,0 +1,1 @@
+{"apiVersion":"pack.oracle-modeller/v0","kind":"Words","name":"SLOW","data":{"id":"slowbrow","name":"Slow","quirk":"dozy","home":"hearth","hue":"#6b3fc4","plays":"chimes","cards":{"stop":15,"stake":[2,2,4],"slow":2.2},"rows":[0.72,0.97,0.3],"city":"Slow"}}

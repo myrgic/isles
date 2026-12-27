@@ -6,7 +6,7 @@ const ARRIVAL = (() => {
     // an island, and what is said of it. The first MOST of those that are there are shown
     WORDS = {
       ember: "A volcano, and it's awake. The dragon who is carrying you lives up here. Come back and say thank you.",
-      loose: "Wingnut and Cog live here, by the mill. Their arcade machine plays a city you can walk into.",
+      loose: "Wingnut lives here, by the mill. Their arcade machine plays a city you can walk into.",
       pine: "The tallest hill, with a camp fire near the top. Good trees for hide and seek.",
       lantern: "Everything glows here after dark. Walk into the crystals, and they ring.",
       frost: "It's always winter here. Bring a hat.",

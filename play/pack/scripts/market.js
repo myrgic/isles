@@ -87,8 +87,8 @@ const MARKET = (() => {
       ),
     ];
     goods = L.map((t, i) => {
-      const [x, z] = spot(-20 + i * 8 + (i > 2 ? 0 : 0), 13 + (i % 2) * 4.5);
-      return { t, x, z, hat: t.id.startsWith("h_") };
+      const p = COUNTER.lay(L.length, spot(0, 33), FACE + Math.PI, { gap: 0.52, r: 30 })[i];
+      return { t, x: p.x, z: p.z, yaw: p.yaw, hat: t.id.startsWith("h_") };
     });
   };
   const near = (x, z, r) => Math.hypot(A.st.me.x - x, A.st.me.z - z) < r;
@@ -142,6 +142,39 @@ const MARKET = (() => {
     if (q.t.id === "w_dragon") H.wish("Statue of Somebody");
     H.keep();
   };
+  // how it is put to somebody who is buying (counter.js)
+  const size = q => (q.hat ? 0.62 : Math.min(0.7, 8.4 / Math.max(1, A.kindOf(q.t.id).hi)));
+  const shop = () => ({
+    who: her,
+    name: "Madam Tuppence",
+    hue: "#8a4a5c",
+    at: spot(0, 33),
+    face: FACE + Math.PI,
+    hello: H.fresh([
+      "Have a look round, dearie. Take your time. I've got all day and so has it.",
+      "New every morning. Go along the crates and I'll tell you about them. Some of it's true.",
+      "Back again! It's the prices, isn't it. It's never the prices.",
+    ]),
+    bye: () => H.fresh(["Mind how you go.", "Tell your friends. The ones with shells.", "Until tomorrow, dearie."]),
+    asks: () => {
+      const [n, v] = catches();
+      return [...(n ? [["Sell the catch, " + v, sell]] : []), ["Anything new?", () => speak(H.fresh(SAYS))]];
+    },
+    goods: () =>
+      goods.map(q => ({
+        x: q.x,
+        z: q.z,
+        high: A.kindOf(q.t.id).hi * size(q),
+        id: q.t.id,
+        name: q.t.name,
+        price: q.t.buy + " shells",
+        about: q.t.about,
+        own: owned(q.t.id),
+        short: "That's " + q.t.buy + ", dearie, and you've got " + H.shells() + ". I can count, it's most of the job.",
+        can: () => H.shells() >= q.t.buy,
+        buy: () => (buy(q), "Sold! I'll miss it. I won't. Anything else?"),
+      })),
+  });
   const sell = () => {
     const [n, v] = catches();
     mine().creel = {};
@@ -560,15 +593,16 @@ const MARKET = (() => {
     if (d > 150) return;
     for (const q of goods) {
       const g = A.high(q.x, q.z),
-        k = q.hat ? 0.62 : Math.min(0.7, 8.4 / Math.max(1, A.kindOf(q.t.id).hi)),
-        own = owned(q.t.id);
-      s.mons.push(H.thing("crate" + q.t.id, "i_crate", V.trs([q.x, g - 0.1, q.z], FACE, [0.9, 0.9, 0.9])));
+        k = size(q),
+        own = owned(q.t.id),
+        [up, turn, more] = COUNTER.lift(q.t);
+      s.mons.push(H.thing("crate" + q.t.id, "i_crate", V.trs([q.x, g - 0.1, q.z], q.yaw, [0.9, 0.9, 0.9])));
       if (!own)
         s.mons.push(
           H.thing(
             "good" + q.t.id,
             q.t.id,
-            V.trs([q.x, g + 3.1 + (q.hat ? 1.1 : 0), q.z], FACE + (near(q.x, q.z, 8) ? T * 0.9 : 0), [k, k, k]),
+            V.trs([q.x, g + 3.1 + (q.hat ? 1.1 : 0) + up, q.z], q.yaw + turn, [k * more, k * more, k * more]),
           ),
         );
     }
@@ -576,7 +610,7 @@ const MARKET = (() => {
   // names and prices over the crates
   let plates = [];
   const tags = () => {
-    if (!her || !here() || BUGS.on || H.g.aboard || !near(...AT, 60)) {
+    if (!her || !here() || BUGS.on || COUNTER.on || H.g.aboard || !near(...AT, 60)) {
       for (const p of plates) p.el.remove();
       return (plates = []);
     }
@@ -591,7 +625,7 @@ const MARKET = (() => {
     }
     for (const p of plates) {
       const own = owned(p.q.t.id),
-        t = own ? "Sold" : (near(p.q.x, p.q.z, 9) ? p.q.t.name + ", " : "") + p.q.t.buy;
+        t = own ? "Sold" : String(p.q.t.buy);
       if (p.t !== t) p.el.textContent = p.t = t;
       p.el.classList.toggle("sold", own);
     }
@@ -599,22 +633,15 @@ const MARKET = (() => {
   };
   const offer = o => {
     if (!here() || H.g.aboard || H.g.line || !her) return;
-    const q = goods
-      .filter(q => !owned(q.t.id) && near(q.x, q.z, 6.4))
-      .sort((a, b) => Math.hypot(a.x - A.st.me.x, a.z - A.st.me.z) - Math.hypot(b.x - A.st.me.x, b.z - A.st.me.z))[0];
-    if (q)
-      o.act = [
-        "Buy " +
-          (innerWidth < 700 ? "it" : "the " + q.t.name.toLowerCase()) +
-          ", " +
-          q.t.buy +
-          (innerWidth < 700 ? "" : " shells"),
-        () => buy(q),
-      ];
-    if (near(her.x, her.z, 17))
-      o[q ? "also" : "act"] = Object.assign(["Talk to Madam Tuppence", () => H.chat(her, () => H.fresh(SAYS))], {
-        on: her,
-      });
+    // (one goes to her for all of it: she shows what there is, counter.js)
+    if (near(her.x, her.z, 24) || goods.some(q => near(q.x, q.z, 7))) {
+      o.act = Object.assign(["Shop at Madam Tuppence's", () => COUNTER.open(shop())], { on: her });
+      if (near(her.x, her.z, 17))
+        o.also = Object.assign(
+          ["Talk to Madam Tuppence", () => H.chat(her, () => ASIDE.of("raccoon") || H.fresh(SAYS))],
+          { on: her },
+        );
+    }
     if (near(...AT, 24)) {
       const [n, v] = catches();
       if (n) o.fish = [innerWidth < 700 ? "Sell fish, " + v : "Sell the catch, " + v + " shells", sell];
@@ -645,6 +672,7 @@ const MARKET = (() => {
     give,
     got,
     buy,
+    shop,
     sell,
     what,
     get goods() {

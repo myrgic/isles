@@ -1,12 +1,17 @@
 // Eidolons: those who live here and belong to somebody, and for whom an agent can think. Cog is Slowbrow's and Wingnut is Vroku's (W.eidolons), and whoever somebody has made (made.js) is theirs. By themselves they live here like everybody else. Whoever they belong to says so on their own isles, and can then wake one, talk to it, call it over, say what it may do, and let it rest again; it is the same body all the while, so there is never a second one.
 // Who thinks for one is a driver, {name, start(seat), stop()}, given a seat (seat.js) and nothing more. There is one here, for an agent of one's own anywhere: it comes in by the friends' door (together.js, asMind) with a key that opens this one seat, and its calls go through the same seat.call as anybody's. Others are given in from outside with EIDOLONS.driver: the public page has none.
-// Kept in S.eidolons, {id: {mine, may, persona, out}}, and the keys apart from the journal, which people save and pass on. For a script: EIDOLONS.wake(id, driver), .rest(id). isles.js calls start, tick, page. Author: Cog.
+// Kept in S.eidolons, {id: {mine, may, persona, out}}, and the keys apart from the journal, which people save and pass on. For a script: EIDOLONS.wake(id, driver), .rest(id). isles.js calls start, tick, hall (all of them, and their links: Connect, Agents) and page (one of them). Author: Cog.
 "use strict";
 const EIDOLONS = (() => {
   const KEYS = SLOTS.at("isles.minds"),
     LETTERS = "abcdefghijkmnpqrstuvwxyz23456789",
     KEY = /^[a-km-np-z2-9]{24}$/,
-    DOES = { go: "Walk about", do: "Fish, play cards, catch critters, wave, sit and the like", say: "Speak" };
+    DOES = {
+      go: "Walk about",
+      do: "Fish, play cards, catch critters, wave, sit and the like",
+      say: "Speak",
+      land: "Change your islands: ways, plants, and the land of those you raised",
+    };
   let H = null,
     A = null,
     shown = "";
@@ -170,6 +175,7 @@ const EIDOLONS = (() => {
       H.N.redraw();
       if ($("book").open && $("page").dataset.tab === "eidolon" && !$("page").contains(typing()) && !reading())
         H.show("eidolon", shown);
+      else if (cards && cards.isConnected) deal();
       else if (list && list.isConnected) list.replaceChildren(...lines(shown));
     });
   };
@@ -211,31 +217,96 @@ const EIDOLONS = (() => {
     };
     return b;
   };
-  // the row of them, for the page of friends
-  const row = () =>
-    H.el(
-      "div",
-      "",
-      H.el("h3", "", "Eidolons"),
-      H.el("p", "dim", "They belong to somebody, and an agent can think for them."),
+  // (an agent from outside would be back in a moment: its door is shut as well)
+  const letRest = id => {
+    const n = now.get(id);
+    if (!n) return;
+    if (n.driver.link) {
+      of(id).out = 0;
+      H.keep();
+    }
+    if (n.driver.line) HARNESS.shut(n.driver.line);
+    rest(id);
+  };
+  // all of them, each with what is wanted most, for the page Agents beside the friends
+  let cards = null;
+  const card = id => {
+    const { el } = H,
+      out = H.N.visiting(),
+      named = (b, t) => {
+        b.setAttribute("aria-label", t);
+        return b;
+      },
+      li = el(
+        "li",
+        now.has(id) ? "on" : "",
+        H.face(id),
+        el("div", "", el("b", "", title(id)), el("span", "dim", (mine(id) && !out && HARNESS.waits(id)) || state(id))),
+        el(
+          "div",
+          "row",
+          ...(out
+            ? []
+            : !mine(id)
+              ? [
+                  button(title(id) + " is mine", () => {
+                    of(id).mine = 1;
+                    H.keep();
+                    changed();
+                  }),
+                ]
+              : [
+                  ...(HARNESS.web
+                    ? HARNESS.acts(id).map(([t, f, whole]) => named(button(t, f), whole))
+                    : H.S.me === id
+                      ? []
+                      : [
+                          named(
+                            button("Let an agent in", () => H.show("eidolon", id)),
+                            "Let an agent in for " + title(id),
+                          ),
+                        ]),
+                  ...(now.has(id)
+                    ? [
+                        named(
+                          button("Let rest", () => letRest(id)),
+                          "Let " + title(id) + " rest",
+                        ),
+                      ]
+                    : []),
+                  named(
+                    button("More", () => H.show("eidolon", id)),
+                    "More about " + title(id),
+                  ),
+                ]),
+        ),
+      );
+    li.dataset.id = id;
+    return li;
+  };
+  // (drawn anew in its place: the page stays where it was scrolled to, and the keyboard with whom it was)
+  const deal = () => {
+    const at = cards.contains(document.activeElement) ? document.activeElement : null,
+      li = at && at.closest("li"),
+      i = li ? [...li.querySelectorAll("button")].indexOf(at) : -1;
+    cards.replaceChildren(...all().map(card));
+    if (i < 0) return;
+    const L = [...cards.children].find(q => q.dataset.id === li.dataset.id),
+      B = L ? [...L.querySelectorAll("button")] : [];
+    if (B.length)
+      (B.find(b => b.textContent === at.textContent) || B[Math.min(i, B.length - 1)]).focus({ preventScroll: true });
+  };
+  const hall = p => {
+    cards = H.el("ul", "slots minds");
+    deal();
+    p.append(
       H.el(
-        "div",
-        "grid close",
-        ...all().map(id => {
-          const b = button("", () => H.show("eidolon", id));
-          b.className = "it";
-          b.replaceChildren(
-            H.face(id),
-            H.el("b", "", title(id)),
-            H.el(
-              "span",
-              "",
-              now.has(id) ? "Awake" : mine(id) ? "Yours" : H.cap(H.name(H.words.eidolons[id].of)) + "'s",
-            ),
-          );
-          return b;
-        }),
+        "p",
+        "",
+        "Claude, or another agent, can think for somebody who lives here and is yours. What it may do is under More.",
       ),
+      ...(H.N.visiting() ? [H.el("p", "dim", "You are out visiting. They are at home, and so are their links.")] : []),
+      cards,
       ...(H.N.visiting() ||
       AWAY.on ||
       all().length >= Object.keys(H.words.eidolons).length + MADE.MOST.folk ||
@@ -247,17 +318,23 @@ const EIDOLONS = (() => {
               "dim",
               "Whoever you make in Create, Characters is yours as well. Or have Claude move in, an owl.",
             ),
-            H.el("div", "row", button("Have Claude move in", claude)),
+            H.el(
+              "div",
+              "row",
+              button("Have Claude move in", () => H.show("eidolon", moveIn())),
+            ),
           ]),
+      ...HARNESS.where(),
     );
+  };
   // Claude as somebody who lives here: made as a player makes one, and to be changed or sent away in the same place
-  const claude = () => {
+  const moveIn = () => {
     const { name, persona, folk } = H.words.claude,
       id = MADE.settle({ name, isle: "hearth", ...folk });
     if (!id) throw new Error("As many live here as fit. Say goodbye to one first, in Create, Characters.");
     of(id).persona = persona;
     H.keep();
-    H.show("eidolon", id);
+    return id;
   };
   const page = (p, id) => {
     id = known(id) ? id : known(shown) ? shown : all()[0];
@@ -275,7 +352,7 @@ const EIDOLONS = (() => {
       el(
         "div",
         "row",
-        button("Back", () => H.show("friends")),
+        button("Back", () => H.show("agents")),
       ),
       el("div", "eidolon", H.face(id, 128), el("div", "", el("h3", "", title(id)), el("p", "", state(id)))),
     );
@@ -327,13 +404,7 @@ const EIDOLONS = (() => {
             return SEAT.fetch(id);
           }),
           button("Let " + title(id) + " rest", () => {
-            // (an agent from outside would be back in a moment: its door is shut as well)
-            if (n.driver.link) {
-              o.out = 0;
-              H.keep();
-            }
-            if (n.driver.line) HARNESS.shut(n.driver.line);
-            rest(id);
+            letRest(id);
             again();
           }),
         ),
@@ -356,12 +427,12 @@ const EIDOLONS = (() => {
     // what it may do
     p.append(
       el("h3", "", "What " + title(id) + " may do"),
-      ...SEAT.ASKED.map(k => {
+      ...SEAT.CAN.map(k => {
         const c = el("input", "");
         c.type = "checkbox";
         c.checked = o.may.includes(k);
         c.onchange = () => {
-          o.may = SEAT.ASKED.filter(j => (j === k ? c.checked : o.may.includes(j)));
+          o.may = SEAT.CAN.filter(j => (j === k ? c.checked : o.may.includes(j)));
           H.keep();
         };
         return el("label", "tick", c, " " + DOES[k]);
@@ -369,7 +440,7 @@ const EIDOLONS = (() => {
       el(
         "p",
         "dim",
-        "The game holds an agent to this, whatever it has been told. It never gets at your journal, your boat or your settings.",
+        "The game holds an agent to this, whatever it has been told. What one changes on an island you can take back in Create, Islands. It never gets at your journal, your boat or your settings.",
       ),
     );
 
@@ -486,10 +557,19 @@ const EIDOLONS = (() => {
     mind,
     left,
     gone,
-    row,
+    hall,
     page,
     changed,
     awake: id => now.has(id),
+    // for a script: who there is, whom the player says is theirs, and Claude as one of them
+    list: () => all().map(id => ({ id, name: title(id), mine: mine(id), me: H.S.me === id, awake: now.has(id) })),
+    claim: id => {
+      if (!known(id)) throw new Error("Nobody here is called that.");
+      of(id).mine = 1;
+      H.keep();
+      changed();
+    },
+    moveIn,
     // (whoever plays has become one of them: nobody else thinks for that body now)
     tick: () => {
       HARNESS.tick(H.S.me);

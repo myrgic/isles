@@ -31,7 +31,7 @@ const TOUR = (() => {
   // (what each is about is let off the search: `own`. wide: how far along the way has to be free)
   const SHOTS = {
     isle: () => {
-      const i = one(H.isles.L.filter(i => i.name !== last));
+      const i = one(H.isles.L.filter(i => !i.old && i.name !== last));
       last = i.name;
       return Object.assign(
         round(() => [i.x, 0, i.z], i.r * rnd(2.1, 1.55), rnd(46, 20), 7, one([-1, 1]) * rnd(0.05, 0.03)),
@@ -91,7 +91,7 @@ const TOUR = (() => {
     },
     // low over the water, from one island toward another
     sea: () => {
-      const L = H.isles.L,
+      const L = H.isles.L.filter(i => !i.old),
         i = one(L),
         j = one(L.filter(j => j !== i)),
         d = Math.hypot(j.x - i.x, j.z - i.z),

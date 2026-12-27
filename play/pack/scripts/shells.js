@@ -55,6 +55,7 @@ const SHELLS = (() => {
     for (const s of left())
       if (Math.hypot(s.x - m.x, s.z - m.z) < 3.6 + m.size * 0.06) {
         H.S.beach.got.push(s.id);
+        GRIP.scoop([s.x, s.y + 0.4, s.z], "shell", s.k);
         earn(1, s.x, s.y + 6, s.z);
         SOUND.find(H.S.beach.got.length);
         if (!H.S.firsts.shell) {
@@ -89,7 +90,7 @@ const SHELLS = (() => {
     H.S.beach.chest = day();
     earn(10, c.x, c.y + 8, c.z);
     SOUND.prize();
-    A.strike(m, "cheer");
+    GRIP.rummage([c.x, c.y + 3, c.z], () => A.strike(m, "cheer"));
     H.log("Found ten shells in the chest on Palm Cay.");
     H.toast("Ten shells under the gold. The gold is glued down.", "In the chest");
     H.keep();

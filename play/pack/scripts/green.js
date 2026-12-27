@@ -127,7 +127,7 @@ const GREEN = (() => {
         "Violet, titled, and older than your furniture. One does not smoke it. One receives it.",
       ],
       lock: [
-        "Slowbrow Couchlock",
+        "Slow Couchlock",
         "round",
         9,
         9,
@@ -773,6 +773,7 @@ const GREEN = (() => {
         strain: k,
         name: nm(k) + " seeds",
         buy: STRAINS[k][7].buy,
+        about: STRAINS[k][8],
         got: () => ((G.know[k] = 1), (G.sow = k), H.toast(STRAINS[k][8], nm(k))),
       });
     const p = Object.keys(PIECES).filter(k => !G.own[k] && PIECES[k][5])[0];
@@ -781,6 +782,7 @@ const GREEN = (() => {
         id: p,
         name: PIECES[p][0],
         buy: PIECES[p][5],
+        about: PIECES[p][4],
         got: () => ((G.own[p] = 1), (G.use = p), H.toast(PIECES[p][4], PIECES[p][0])),
       });
     const g = Object.keys(GEAR).filter(k => !G.own[k])[0];
@@ -789,6 +791,7 @@ const GREEN = (() => {
         id: g,
         name: GEAR[g][0],
         buy: GEAR[g][1],
+        about: GEAR[g][2],
         got: () => (
           (G.own[g] = 1),
           g === "g_house" && BEDS.forEach((_, i) => glass(i) && (G.beds[i] = 0)),
@@ -818,13 +821,48 @@ const GREEN = (() => {
     return L;
   };
   const restock = () => {
-    goods = wares().map((w, i) => {
-      const [x, z] = spot(-23 + i * 9.2, 21 + (i % 2) * 5);
-      return Object.assign(w, { x, z });
-    });
+    const L = wares();
+    goods = L.map((w, i) =>
+      Object.assign(w, COUNTER.lay(L.length, spot(0, 46), SHOP[2] + Math.PI, { gap: 0.5, r: 32 })[i]),
+    );
     for (const p of plates) p.el.remove();
     plates = [];
   };
+  const size = q => {
+    const big = A.kindOf(q.id);
+    return Math.min(q.id === "i_jar" ? 1 : 0.95, 7.4 / Math.max(1, big.hi, big.wd * 1.6));
+  };
+  // (counter.js: how it is shown to somebody, and what is said about it)
+  const shop = () => ({
+    who: moss,
+    name: "Mossy",
+    hue: "#4c7a3c",
+    at: spot(0, 46),
+    face: SHOP[2] + Math.PI,
+    hello: H.fresh([
+      "Heyyy. Go along and have a look. Nothing here's in a hurry.",
+      "It's all good. Some of it's very good. I'll tell you which when we get there.",
+      "Oh, hey. I was just thinking about you. Or somebody. Have a look round.",
+    ]),
+    bye: () => H.fresh(["Go easy.", "See you when I see you.", "Mind the grass. It's having a nice day."]),
+    asks: () => {
+      const v = jars().reduce((a, k) => a + mine().jars[k].n * price(k), 0);
+      return [...(v ? [["Sell the jars, " + v, sell]] : []), ["How's it growing?", () => say(H.fresh(SAYS))]];
+    },
+    goods: () =>
+      goods.map(q => ({
+        x: q.x,
+        z: q.z,
+        high: A.kindOf(q.id).hi * size(q),
+        id: q.id,
+        name: q.name,
+        price: q.buy + " shells",
+        about: q.about,
+        short: "That's " + q.buy + ", friend. You've got " + H.shells() + ". It'll still be here. I'll still be here.",
+        can: () => H.shells() >= q.buy,
+        buy: () => (buy(q), "Nice. Good choice. You've got the eye. Anything else?"),
+      })),
+  });
   const buy = q => {
     if (H.shells() < q.buy)
       return say(
@@ -1592,13 +1630,8 @@ const GREEN = (() => {
       if (n && G.arms.length) o.fish = ["Jar what's dry", jar];
       if (o.act) return;
     }
-    const q = goods
-      .filter(q => near(q.x, q.z, 6))
-      .sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z))[0];
-    if (q) o.act = ["Buy " + (innerWidth < 700 ? "it" : q.name) + ", " + q.buy, () => buy(q)];
-    if (moss && near(moss.x, moss.z, 17)) {
-      o[q ? "also" : "act"] = Object.assign(["Talk to Mossy", () => H.chat(moss, () => H.fresh(SAYS))], { on: moss });
-    }
+    if (moss && (near(moss.x, moss.z, 26) || goods.some(q => near(q.x, q.z, 7))))
+      o.act = Object.assign(["Shop at Mossy's", () => COUNTER.open(shop())], { on: moss });
     if (near(...at(SHOP), 30) && jars().length) {
       const v = jars().reduce((a, k) => a + G.jars[k].n * price(k), 0);
       o.fish = [innerWidth < 700 ? "Sell jars, " + v : "Sell the jars, " + v + " shells", sell];
@@ -2155,14 +2188,14 @@ const GREEN = (() => {
     if (here())
       goods.forEach((q, i) => {
         const y = ground(q.x, q.z),
-          big = A.kindOf(q.id),
-          k = Math.min(q.id === "i_jar" ? 1 : 0.95, 7.4 / Math.max(1, big.hi, big.wd * 1.6)),
-          up = q.id[0] === "h" ? 1.2 : q.id === "h_shades" ? 3 : 0;
-        put(s, "crate" + i, "i_crate", [q.x, y - 0.1, q.z], SHOP[2], 0.9);
+          k = size(q),
+          up = q.id[0] === "h" ? 1.2 : q.id === "h_shades" ? 3 : 0,
+          [high, turn, more] = COUNTER.lift(q);
+        put(s, "crate" + i, "i_crate", [q.x, y - 0.1, q.z], q.yaw, 0.9);
         const t = H.thing(
           "ware" + i,
           q.id,
-          V.trs([q.x, y + 3.1 + up, q.z], SHOP[2] + (near(q.x, q.z, 8) ? T * 0.9 : 0), [k, k, k]),
+          V.trs([q.x, y + 3.1 + up + high, q.z], q.yaw + turn, [k * more, k * more, k * more]),
         );
         if (q.strain) ((t.pal = paint(q.id, q.strain)), (t.palKey = q.id + ":" + q.strain));
         s.mons.push(t);
@@ -2235,7 +2268,7 @@ const GREEN = (() => {
       });
     }
     for (const p of plates) {
-      const t = (near(p.q.x, p.q.z, 9) ? p.q.name + ", " : "") + p.q.buy;
+      const t = String(p.q.buy);
       if (p.t !== t) p.el.textContent = p.t = t;
       out.push(p);
     }

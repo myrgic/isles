@@ -1,5 +1,5 @@
-// The insides of the three houses. The furniture is always there, built into the land; whoever walks in at a door has the roof taken off for them and the walls on the near side cut down to the knee (S.cut, src/b3dgl.js), so nothing is swapped and nothing loads. To the friends who live here a house is one solid thing, but for whoever has seen that somebody is in and comes to sit with them (inn).
-// HOUSES is the one table of where they stand: land.js builds from it, isles.js puts the houses there. In a room everything is said in its own measure: a across, b toward the door, from the middle. isles.js calls start, tick, scene, offer; area.js asks hollow. Author: wingnut.
+// The insides of the houses. The furniture is always there; whoever walks in at a door has the roof taken off for them and the walls on the near side cut down to the knee (S.cut, src/b3dgl.js), so nothing is swapped and nothing loads. To the friends who live here a house is one solid thing, but for whoever has seen that somebody is in and comes to sit with them (inn).
+// HOUSES is the one table of where they stand: land.js builds from it, isles.js puts the houses there. What stands in a house that may be furnished is a map (decor.js), and each piece is made in furniture.js; Wingnut's workshop and Bobobson's van are as they are. In a room everything is said in its own measure: a across, b toward the door, from the middle. isles.js calls start, tick, scene, offer; area.js asks hollow. Author: wingnut.
 "use strict";
 const INDOORS = (() => {
   const TAU = Math.PI * 2;
@@ -149,7 +149,7 @@ const INDOORS = (() => {
     return Math.abs(a) < h.iw + by && Math.abs(b) < h.id + by;
   };
 
-  // ---- what stands in them, built once with the land
+  // ---- what stands in them, a mesh for each house
   const LOOK = {
     van: {
       wall: 0xf4efe6,
@@ -159,24 +159,6 @@ const INDOORS = (() => {
       rug2: 0xb8c0cc,
       bed: 0xb08a5c,
       quilt: 0x5a626e,
-    },
-    home: {
-      wall: 0xe9dcc0,
-      low: 0x4a5a78,
-      floor: 0xa8774a,
-      rug: 0x2f6fb4,
-      rug2: 0xcfe8ff,
-      bed: 0x2b2f3a,
-      quilt: 0x4fa8e8,
-    },
-    cottage: {
-      wall: 0xf0dfb8,
-      low: 0x7a9a6a,
-      floor: 0xb98a58,
-      rug: 0xc8503c,
-      rug2: 0xf6d9a0,
-      bed: 0x8a5a36,
-      quilt: 0xe08a3a,
     },
     shop: {
       wall: 0xd8cdb4,
@@ -188,21 +170,10 @@ const INDOORS = (() => {
       quilt: 0x4aa89a,
     },
   };
-  // and for one on an island somebody raised, one of these
-  const OWN = [
-    { wall: 0xefe4cc, low: 0x9a5a48, floor: 0xb08454, rug: 0xb84a40, rug2: 0xf4e0b8, bed: 0x6a4028, quilt: 0xd86a4a },
-    { wall: 0xe2e6da, low: 0x5a7a6a, floor: 0x9c7a50, rug: 0x4a8a6a, rug2: 0xe8f0d0, bed: 0x5a4a38, quilt: 0x6ab088 },
-    { wall: 0xe8dfee, low: 0x6a5a8a, floor: 0xa07a5a, rug: 0x7a5ab0, rug2: 0xf0e0ff, bed: 0x4a3a50, quilt: 0xa080d8 },
-    { wall: 0xf4ecd4, low: 0x3e7a98, floor: 0xb89060, rug: 0xe0a83a, rug2: 0xfff4d0, bed: 0x7a5a34, quilt: 0x4a98c0 },
-  ];
   const HUNG = 0.7;
+  // with the land: the ground is cleared, and what stands in the houses is said (furnish)
   const build = (M, I) => {
-    const H = b3.hex,
-      mix = b3.mix;
     for (const h of HOUSES(I)) {
-      const L = LOOK[h.key] || OWN[Math.floor(h.of.p * 1.7) % OWN.length],
-        { iw, id, y, E, da, dw } = h;
-      h.do.length = h.lamps.length = 0;
       // whatever had grown where the house stands goes (its corners are drawn together: the pieces keep their numbers)
       for (let k = 0; k < M.v.length; k += 33) {
         if (M.v[k + 9] > 2.5 && M.v[k + 9] < 4.5) continue;
@@ -213,7 +184,40 @@ const INDOORS = (() => {
           for (let j = 0; j < 3; j++) for (let a = 0; a < 3; a++) M.v[k + j * 11 + a] = a === 1 ? -40 : 0;
       }
       M.stands = M.stands.filter(q => !within(h, q[0], q[1], 1) && !parked(h, q[0], q[1], 1.4));
-      const kept = M.stands.length;
+      furnish(h);
+      M.stands.push(...h.solids);
+      if (h.key === "van") {
+        const e = (h.W / 2) * h.size;
+        M.stands.push([...h.at(e + 12, 2.4), 1.6]);
+      }
+    }
+  };
+  // how a house is furnished: as whoever plays has it, or the island it came with, or as it was built. null: nobody furnishes it (decor.js)
+  const wanted = h => {
+    const k = DECOR.key(h);
+    if (!k) return null;
+    return (
+      (typeof MADE !== "undefined" && MADE.roomOf(k)) ||
+      (h.of && h.of.made.room) ||
+      h.first ||
+      (h.first = DECOR.start(h))
+    );
+  };
+  // a house from within: floor, walls and furniture in a mesh of its own (h.M), what stands in the way (h.solids), what one can do there (h.do) and its lamps
+  const furnish = h => {
+    const H = b3.hex,
+      mix = b3.mix,
+      M = new B3Mesh(),
+      { iw, id, y, E, da, dw } = h,
+      room = (h.src = wanted(h)),
+      L =
+        LOOK[h.key] ||
+        Object.fromEntries(
+          Object.entries({ ...DECOR.start(h).look, ...room.look }).map(([k, v]) => [k, parseInt(v.slice(1), 16)]),
+        );
+    h.do.length = h.lamps.length = 0;
+    h.M = M;
+    {
       const box = (a, b, up, w, t, d, col, kind = 0, num = 0, turn = 0, cap) => {
           const [x, z] = h.at(a, b);
           M.box(x, y + up, z, w, t, d, col, kind, num, h.yaw + turn, cap);
@@ -271,9 +275,11 @@ const INDOORS = (() => {
       wall(da + dw, id, iw, id);
       // a mat at the door, a rug, windows with the light in them
       box(da, id - 2.1, 0, dw * 1.5, 0.16, 2.6, H(0x8a6a3c));
-      box(0, 0.6, 0, iw * 0.95, 0.12, id * 0.85, H(L.rug));
-      box(0, 0.6, 0.06, iw * 0.95 - 1.2, 0.12, id * 0.85 - 1.2, H(L.rug2));
-      box(0, 0.6, 0.12, iw * 0.95 - 2, 0.12, id * 0.85 - 2, H(L.rug));
+      if (!room) {
+        box(0, 0.6, 0, iw * 0.95, 0.12, id * 0.85, H(L.rug));
+        box(0, 0.6, 0.12, iw * 0.95 - 1.2, 0.12, id * 0.85 - 1.2, H(L.rug2));
+        box(0, 0.6, 0.24, iw * 0.95 - 2, 0.12, id * 0.85 - 2, H(L.rug));
+      }
       // what hangs on a wall (-1 the left, 1 the right, 0 the back, 2 the front) stays within HUNG of it, and what stands before it stays out of that: so all of it goes where the wall is cut down, and nothing else is cut
       const on = (s, q, deep, up, t, high, wide, col) =>
           s === 1 || s === -1
@@ -288,7 +294,8 @@ const INDOORS = (() => {
         const wd = h.size * 11;
         pane(s, 0, E * 0.42, E * 0.36, wd);
         // (curtains, drawn back)
-        for (const q of [-1, 1]) on(s, (q * wd) / 1.8, 0.35, E * 0.36, 0.5, E * 0.46, wd / 4.9, H(L.quilt));
+        for (const q of [-1, 1])
+          on(s, (q * wd) / 1.8, 0.35, E * 0.36, 0.5, E * 0.46, wd / 4.9, H(room ? L.cloth : L.quilt));
         // (at the back, where the house has them outside; in the shop a board for the tools hangs before one)
         const q = s * h.size * (h.W > 70 ? 16.7 : 13.9),
           wide = h.size * (h.W > 70 ? 15.8 : 14.8);
@@ -299,19 +306,19 @@ const INDOORS = (() => {
       if (h.key !== "van") pane(2, h.size * (h.W > 70 ? -16 : 8), E * 0.42, E * 0.36, h.size * 14);
       // (a bed that the tallest of them fits in; the one in the van is as long as the van is wide)
       const LONG = h.key === "van" ? 1 : 1.4;
-      const bed = (a, b, col, turn = 0) => {
+      const bed = (a, b, col, turn = 0, wood = H(L.bed)) => {
         const d = 11.5 * LONG,
           w = 6.4 * LONG,
           c = Math.cos(turn),
           s = Math.sin(turn),
           P = (u, v) => [a + c * u + s * v, b - s * u + c * v],
           put = (u, v, up, x, t, z, k) => box(...P(u, v), up, x, t, z, k, 0, 0, turn);
-        put(0, 0, 0, w, 1.5, d, H(L.bed));
+        put(0, 0, 0, w, 1.5, d, wood);
         put(0, 0, 1.5, w - 0.5, 0.75, d - 0.5, H(0xf4efe4));
         put(0, 2 * LONG, 2.2, w - 0.1, 0.35, d * 0.62, col);
         put(0, -1.4 * LONG, 2.3, w, 0.4, 1.5, mix(col, [1, 1, 1], 0.55));
         put(0, -d / 2 + 1.6, 2.2, w - 1.8, 0.8, 2.3, H(0xffffff));
-        put(0, -d / 2 - 0.2, 0, w + 0.5, 4.8, 0.7, mix(H(L.bed), [0, 0, 0], 0.15));
+        put(0, -d / 2 - 0.2, 0, w + 0.5, 4.8, 0.7, mix(wood, [0, 0, 0], 0.15));
         for (const v of [-3.6, 0, 3.6]) solid(...P(0, v * LONG), 2.5 * LONG);
         return P;
       };
@@ -319,11 +326,11 @@ const INDOORS = (() => {
         ball(a, b, 0.45, 1.9, 0.6, col, { seg: 10, rows: 5 });
         thing(a, b, 4.6, "Sit down", "sit", { seat: h.at(a, b) });
       };
-      const shelf = (a, b, turn, w = 7) => {
+      const shelf = (a, b, turn, w = 7, rows = h.key === "van" || E < 14 ? 3 : 5, wood = H(0x7a5030)) => {
         const c = Math.cos(turn),
           s = Math.sin(turn);
-        const rows = h.key === "van" || E < 14 ? 3 : 5; // (as high as somebody can reach)
-        box(a, b, 0, w, rows * 2.7 + 0.9, 1.8, H(0x7a5030), 0, 0, turn);
+        // (as high as somebody can reach)
+        box(a, b, 0, w, rows * 2.7 + 0.9, 1.8, wood, 0, 0, turn);
         const COL = [0xc8503c, 0x3c78b4, 0xe8c04a, 0x5a9a5a, 0x8a5aa8, 0xe8e0d0];
         for (let r = 0; r < rows; r++) {
           const up = 1 + r * 2.7;
@@ -418,9 +425,8 @@ const INDOORS = (() => {
         solid(a, b, 1);
       };
       // a table to sit up at, and stools round it
-      const dining = (a, b, turn, w = 13, d = 7.5) => {
-        const q = piece(a, b, turn),
-          wood = H(0xa8703c);
+      const dining = (a, b, turn, seat, wood, w = 13, d = 7.5) => {
+        const q = piece(a, b, turn);
         q.box(0, 0, 6.6, w, 0.7, d, wood);
         for (const e of [-1, 1])
           for (const f of [-1, 1]) q.box(e * (w / 2 - 0.8), f * (d / 2 - 0.8), 0, 0.8, 6.6, 0.8, mul(wood, 0.72));
@@ -447,7 +453,7 @@ const INDOORS = (() => {
               [1.9, 3.6],
               [1.9, 4.2],
             ],
-            H(L.rug),
+            seat,
             { seg: 12 },
           );
           thing(...q.P(u, v), 3.6, "Sit down", "sit", {
@@ -494,14 +500,14 @@ const INDOORS = (() => {
           );
         for (let u = -w / 2 + 2; u <= w / 2 - 1.8; u += 3) q.solid(u, 0, d / 2 - 1.2);
       };
-      const kitchen = (a, b, turn, w = 15) => {
+      const kitchen = (a, b, turn, doors, w = 15) => {
         const q = piece(a, b, turn);
         q.box(0, 0, 0, w, 8, 4.4, H(0xe8dcc4));
         q.box(0, 0.15, 8, w + 0.5, 0.7, 5, H(0x8a5a38));
         const n = Math.round(w / 3.8);
         for (let k = 0; k < n; k++) {
           const u = ((k + 0.5) / n - 0.5) * w;
-          q.box(u, 2.25, 0.9, w / n - 0.5, 6.4, 0.3, H(0x5a9a8a));
+          q.box(u, 2.25, 0.9, w / n - 0.5, 6.4, 0.3, doors);
           q.box(u, 2.5, 6.1, 1.3, 0.35, 0.3, H(0xe8c04a));
           q.solid(u, 0, 2.5);
         }
@@ -601,121 +607,32 @@ const INDOORS = (() => {
         thing(...q.P(0, -4.6), 6.5, "Put a record on", "record");
         thing(...q.P(0, 5), 5.5, "Put a record on", "record");
       };
-      const mat2 = (a, b, w, d, col, rim) => {
-        box(a, b, 0, w, 0.13, d, col);
-        box(a, b, 0.05, w - 1.2, 0.13, d - 1.2, rim);
-        box(a, b, 0.1, w - 2, 0.13, d - 2, col);
-      };
-      const stove = (a, b) => {
-        box(a, b, 0, 4.6, 4.6, 3.6, H(0x34343c));
-        box(a, b, 4.6, 5, 0.4, 4, H(0x4a4a54));
-        box(a, b + 1.75, 1.0, 2.9, 2.1, 0.3, H(0xffa040), 1);
-        for (const q of [-0.8, 0, 0.8]) box(a + q, b + 1.95, 0.9, 0.25, 2.3, 0.25, H(0x26262c));
-        const [x, z] = h.at(a, b - 0.9);
-        lathe(
-          x,
-          z,
+      const stove = (a, b, turn = 0, iron = H(0x34343c)) => {
+        const q = piece(a, b, turn);
+        q.box(0, 0, 0, 4.6, 4.6, 3.6, iron);
+        q.box(0, 0, 4.6, 5, 0.4, 4, mix(iron, [1, 1, 1], 0.14));
+        q.box(0, 1.75, 1.0, 2.9, 2.1, 0.3, H(0xffa040), 1);
+        for (const u of [-0.8, 0, 0.8]) q.box(u, 1.95, 0.9, 0.25, 2.3, 0.25, H(0x26262c));
+        q.round(
+          0,
+          -0.9,
           [
-            [0.75, y + 5],
-            [0.75, y + E + 1],
+            [0.75, 5],
+            [0.75, E + 1],
           ],
-          H(0x3a3a42),
+          mix(iron, [1, 1, 1], 0.05),
           { seg: 8 },
         );
-        ball(a + 1, b + 0.6, 5.7, 1, 0.8, H(0xc84a3a));
-        box(a + 1, b + 0.6, 6.4, 0.4, 0.4, 0.4, H(0x26262c));
-        solid(a, b, 2.5);
-        lamp(a, b + 4, 3.4, [1.35, 0.62, 0.22], 1.0, 26);
-        thing(a, b + 3, 5.4, "Put the kettle on", "kettle", { spout: [...h.at(a + 1, b + 0.6), y + 7] });
-      };
-      const table = (a, b, r = 3.4) => {
-        const [x, z] = h.at(a, b);
-        lathe(
-          x,
-          z,
-          [
-            [1.2, y],
-            [0.7, y + 0.5],
-            [0.7, y + 2],
-          ],
-          H(0x6a4528),
-          { seg: 8 },
-        );
-        lathe(
-          x,
-          z,
-          [
-            [r, y + 2],
-            [r, y + 2.5],
-          ],
-          H(0xb07a48),
-          { seg: 14, cap: true },
-        );
-        solid(a, b, r - 0.7);
-        // a mug, and something on a plate
-        lathe(
-          ...h.at(a + 1.3, b + 0.6),
-          [
-            [0.42, y + 2.5],
-            [0.46, y + 3.3],
-          ],
-          H(0xf0e8dc),
-          { seg: 8, cap: true },
-        );
-        lathe(
-          ...h.at(a - 1, b - 0.6),
-          [
-            [1, y + 2.5],
-            [1.1, y + 2.62],
-          ],
-          H(0xe8f0f4),
-          { seg: 10, cap: true },
-        );
-        ball(a - 1, b - 0.6, 2.85, 0.6, 0.35, H(0xc88a48), { seg: 7, rows: 4 });
-      };
-      const plant = (a, b, k = 1) => {
-        lathe(
-          ...h.at(a, b),
-          [
-            [0.9 * k, y],
-            [1.25 * k, y + 2 * k],
-          ],
-          H(0xb8603c),
-          { seg: 8, cap: true },
-        );
-        for (let q = 0; q < 7; q++)
-          ball(
-            a + Math.cos(q * 2.4) * (0.4 + q * 0.12),
-            b + Math.sin(q * 2.4) * (0.4 + q * 0.12),
-            2.7 * k + (q % 3) * 0.7,
-            0.85 * k,
-            0.85 * k,
-            mix(H(0x3f8a48), H(0x7cc060), (q % 4) / 4),
-            { seg: 6, rows: 4, flat: true },
-          );
-        solid(a, b, 1.1);
+        q.ball(1, 0.6, 5.7, 1, 0.8, H(0xc84a3a));
+        q.box(1, 0.6, 6.4, 0.4, 0.4, 0.4, H(0x26262c));
+        q.solid(0, 0, 2.5);
+        lamp(...q.P(0, 4), 3.4, [1.35, 0.62, 0.22], 1.0, 26);
+        thing(...q.P(0, 3), 5.4, "Put the kettle on", "kettle", { spout: [...h.at(...q.P(1, 0.6)), y + 7] });
       };
       const lantern = (a, b, up, c = [1.3, 0.92, 0.55], k = 1) => {
         ball(a, b, up, 0.8, 0.9, H(0xffe0a0), { seg: 8, rows: 6, kind: 1 });
         box(a, b, up + 0.8, 0.9, 0.35, 0.9, H(0x4a3020));
         lamp(a, b, up, c, k);
-      };
-      // a picture on the back wall
-      const picture = (a, w, t, up, cols) => {
-        box(a, -id + 0.35, up, w, t, 0.4, H(0x4a3020));
-        const q = cols.length,
-          r = cols[0].length;
-        for (let j = 0; j < q; j++)
-          for (let k = 0; k < r; k++)
-            box(
-              a - w / 2 + 0.4 + ((w - 0.8) * (k + 0.5)) / r,
-              -id + 0.58,
-              up + 0.4 + ((t - 0.8) * (q - 1 - j)) / q,
-              (w - 0.8) / r,
-              (t - 0.8) / q,
-              0.1,
-              H(cols[j][k]),
-            );
       };
       // in midwinter: little lights along the back, sagging from nail to nail, and a wreath by the window
       if (typeof WINTER !== "undefined" && WINTER.on()) {
@@ -733,7 +650,16 @@ const INDOORS = (() => {
             { seg: 6, rows: 4, kind: 1 },
           );
         }
-        for (let k = 0; k < 14; k++) {
+        // (the wreath, unless something else hangs there)
+        const taken =
+          room &&
+          DECOR.fit(DECOR.room(h), room.things).some(t => {
+            const f = DECOR.foot(t);
+            return (
+              DECOR.KINDS[t[0]].on === "wall" && DECOR.way(t) === 1 && f[1] < id * 0.62 + 2.3 && f[3] > id * 0.62 - 2.3
+            );
+          });
+        for (let k = 0; k < (taken ? 0 : 14); k++) {
           const a = (k / 14) * TAU;
           ball(
             -iw + 0.05,
@@ -840,110 +766,50 @@ const INDOORS = (() => {
         lantern(iw - 1.6, id - 2, 6.4, [1.3, 0.92, 0.55], 0.8);
         box(iw - 1.6, id - 2, 0, 2.4, 5.4, 2.4, H(0xb08a5c));
         solid(iw - 1.6, id - 2, 1.3);
-      } else if (h.key === "home") {
-        bed(-iw + 4.2 * LONG, -id + 7.1 * LONG, H(L.quilt));
-        thing(-iw + 7.5 * LONG, -id + 6 * LONG, 6.5, "Lie down", "bed", {
-          seat: h.at(-iw + 4.2 * LONG, -id + 7.4 * LONG),
-          turn: h.yaw + Math.PI,
-        });
-        // the swirl, in a frame
-        picture(-1.5, 6.6, 5.4, E * 0.44, [
-          [N, B, B, B, N, N],
-          [B, N, N, N, B, N],
-          [B, N, W, N, B, N],
-          [B, N, B, B, B, N],
-          [N, B, N, N, N, B],
-        ]);
-        stove(6, -id + 2.8);
-        shelf(iw - 1.7, -id + 5.2, -Math.PI / 2, 7);
-        table(1.5, 1);
-        cushion(-3.4, 1.4, H(0x2f6fb4));
-        cushion(6.4, 1.8, H(0xe8e8f0));
-        sofa(iw - 4.2, 5.4, -Math.PI / 2, H(0x3a5a8c), 13);
-        tallLamp(iw - 3, -3.6);
-        decks(-iw + 4.4, 6.4, Math.PI / 2);
-        plant(iw - 2, id - 2.4, 1.6);
-        plant(-3, -id + 2.6, 1.3);
-        // hooks by the door, with a hoodie on one
-        box(-iw + 0.3, id - 3.4, E * 0.6, 0.4, 0.4, 4.5, H(0x4a3020));
-        box(-iw + 0.2, id - 3.6, E * 0.25, 0.9, E * 0.36, 2.6, H(0xe8e8ee));
-        box(-iw + 0.29, id - 3.6, E * 0.25 + 1, 0.8, E * 0.36 - 1.6, 0.5, H(0x15171c));
-        lantern(-iw + 8.8 * LONG, -id + 1.9, 6.2);
-        box(-iw + 8.8 * LONG, -id + 1.9, 0, 2.2, 5, 2.2, H(0x7a5030));
-        solid(-iw + 8.8 * LONG, -id + 1.9, 1.3);
-      } else if (h.key === "cottage") {
-        bed(-iw + 4.2 * LONG, -id + 7.1 * LONG, H(0xe08a3a));
-        bed(-iw + 11.8 * LONG, -id + 7.1 * LONG, H(0x7a4ac0));
-        thing(-iw + 7.8 * LONG, -id + 12 * LONG, 7, "Lie down", "bed", {
-          seat: h.at(-iw + 4.2 * LONG, -id + 7.4 * LONG),
-          turn: h.yaw + Math.PI,
-        });
-        stove(iw - 4, -id + 2.8);
-        // a dresser, with plates
-        box(iw - 10.5, -id + 2.1, 0, 6.4, 4.4, 2.6, H(0x9a6a40), 0, 0, 0, H(0xc89a64));
-        for (let k = 0; k < 4; k++) {
-          const [x, z] = h.at(iw - 12.9 + k * 1.6, -id + 1.9);
-          lathe(
-            x,
-            z,
-            [
-              [0.45, y + 4.4],
-              [0.5, y + 5.2 + (k % 2) * 0.4],
-            ],
-            H([0xf0e8dc, 0x5a9ac8, 0xe8b04a, 0xc8503c][k]),
-            { seg: 8, cap: true },
+      } else if (room) {
+        const R = DECOR.room(h),
+          // what stands in the last row of tiles is moved up to the wall there; what hangs is on it
+          up = (v, r, most, gap) => (v + r > most - 0.1 ? v + gap - HUNG : v - r < 0.1 - most ? v - gap + HUNG : v),
+          kit = {
+            H,
+            E,
+            L,
+            lamp,
+            thing,
+            piece,
+            bed,
+            cushion,
+            shelf,
+            sofa,
+            wardrobe,
+            tallLamp,
+            dining,
+            kitchen,
+            decks,
+            stove,
+            lantern,
+            yaw: h.yaw,
+            at: h.at,
+            y,
+          };
+        for (const t of DECOR.fit(R, room.things)) {
+          const K = DECOR.KINDS[t[0]],
+            w = DECOR.way(t),
+            [ha, hb] = DECOR.half(t),
+            hung = K.on === "wall",
+            a = hung ? (w === 1 ? -iw : w === 3 ? iw : t[1]) : K.on ? t[1] : up(t[1], ha, R.x, R.gx),
+            b = hung ? (w === 0 ? -id : w === 2 ? id : t[2]) : K.on ? t[2] : up(t[2], hb, R.z, R.gz),
+            n = solids.length,
+            m = h.do.length;
+          FURNITURE[t[0]](
+            Object.assign(piece(a, b, w * DECOR.Q), { a, b, turn: w * DECOR.Q, n: t[3] }),
+            kit,
+            ...K.ink.map(([, c], i) => H(parseInt((t[5 + i] || c).slice(1), 16))),
           );
+          // (whoever writes a piece needn't think of it: nothing that hangs or lies is in the way)
+          if (K.on) solids.length = n;
+          for (const q of h.do.slice(m)) q.of = t[0];
         }
-        solid(iw - 12, -id + 1.6, 1.8);
-        solid(iw - 9, -id + 1.6, 1.8);
-        kitchen(2.5, -id + 3, 0, 15);
-        dining(iw - 10.5, 3.4, 0);
-        mat2(-iw + 12, 7.4, 17, 12, H(0x5a8a5a), H(0xe8f0d0));
-        sofa(-iw + 12, id - 4.6, Math.PI, H(0xa85a48), 13);
-        table(-iw + 12, 6.6, 3);
-        tallLamp(-iw + 3, id - 3.4);
-        wardrobe(-iw + 3, 2.2, Math.PI / 2, H(0xb8885c));
-        plant(iw - 2.2, id - 2.6, 1.6);
-        shelf(iw - 1.7, -3.4, -Math.PI / 2, 7);
-        picture(-iw + 15.8, 3.8, 4.4, E * 0.46, [
-          [0x8fd0f0, 0x8fd0f0, 0xffe08a],
-          [0x8fd0f0, 0xf0f0f0, 0x8fd0f0],
-          [0x2f8ac0, 0x7a4a2a, 0x2f8ac0],
-          [0x2f8ac0, 0x2f8ac0, 0x2f8ac0],
-        ]);
-        lantern(iw - 10.5, -id + 2, 7.2);
-        box(iw - 10.5, -id + 2, 4.8, 0.5, 1.9, 0.5, H(0x4a3020));
-      } else if (h.key === "own") {
-        bed(-iw + 4.2 * LONG, -id + 7.1 * LONG, H(L.quilt));
-        thing(-iw + 7.4 * LONG, -id + 6 * LONG, 6.5, "Lie down", "bed", {
-          seat: h.at(-iw + 4.2 * LONG, -id + 7.4 * LONG),
-          turn: h.yaw + Math.PI,
-        });
-        lantern(-iw + 8.8 * LONG, -id + 1.9, 6.2);
-        box(-iw + 8.8 * LONG, -id + 1.9, 0, 2.2, 5, 2.2, H(0x7a5030));
-        solid(-iw + 8.8 * LONG, -id + 1.9, 1.3);
-        stove(iw - 6.6, -id + 2.8);
-        shelf(iw - 1.7, 0.4, -Math.PI / 2, 6);
-        table(1.6, 2.2, 3);
-        cushion(-3, 2.8, H(L.rug));
-        cushion(4.6, 6, H(L.rug2));
-        plant(-iw + 2, id - 2.2, 1);
-        if (iw > 16) {
-          sofa(-iw + 4.2, id - 9.5, Math.PI / 2, H(L.quilt), 10);
-          tallLamp(iw - 3, -id + 7.5);
-        }
-        // the island itself, as somebody painted it
-        const S0 = h.of.sand,
-          G0 = h.of.land,
-          W0 = 0x3a9ac8,
-          Y0 = 0xbfe4f4;
-        picture(-0.4, 5, 4.4, E * 0.46, [
-          [Y0, Y0, Y0, 0xffe08a, Y0],
-          [Y0, Y0, G0, Y0, Y0],
-          [W0, G0, G0, G0, W0],
-          [W0, S0, S0, S0, W0],
-          [W0, W0, W0, W0, W0],
-        ]);
       } else {
         // the bench along the back, and what is on it
         box(2.5, -id + 2.7, 0, 14, 4.6, 3.8, H(0x7a5a34), 0, 0, 0, H(0xb88a54));
@@ -1063,12 +929,7 @@ const INDOORS = (() => {
         solid(iw - 2.6, 5.6, 1.6);
         h.coil = [cx, y + 5.8, cz];
       }
-      M.stands.length = kept;
-      M.stands.push(...solids);
-      if (h.key === "van") {
-        const e = (h.W / 2) * h.size;
-        M.stands.push([...h.at(e + 12, 2.4), 1.6]);
-      }
+      h.solids = solids;
     }
   };
 
@@ -1106,6 +967,12 @@ const INDOORS = (() => {
       },
       n = stop(x, z);
     return n > 0 && n >= stop(b.x, b.z);
+  };
+  // is (x, z) in this house, or in a wall of it?
+  const housed = (p, x, z) => {
+    const h = LIST && LIST.find(h => h.x === p.x && h.z === p.z && h.name === p.name),
+      [a, c] = h ? h.to(x, z) : [];
+    return !!h && Math.abs(a) < h.iw + 1 && Math.abs(c) < h.id + 1;
   };
   // ---- company. A friend from the same island sees that I am in, comes round to the door, finds a cushion and stays a while
   const inn = () => A.st.herd.filter(b => b.inn);
@@ -1159,13 +1026,82 @@ const INDOORS = (() => {
     return true;
   };
   let bell = 7;
+  // the pictures of the rooms: made when somebody comes near, and thrown away with the house, or when it is furnished anew
+  const drawn = new Map(); // house -> [its mesh as numbers, as a picture]
+  const shown = h => {
+    let q = drawn.get(h);
+    if (!q || q[0] !== h.M) {
+      if (q) A.R.drop(q[1]);
+      const v = h.M.v;
+      drawn.set(h, (q = [h.M, A.R.mesh(Float32Array.from(v), new Float32Array((v.length / 11) * 3))]));
+    }
+    return q[1];
+  };
+  // a house that is to be furnished otherwise than it is, is: a page was open on it, a friend is host now, a save was read
+  const again = () => {
+    let news = false;
+    for (const h of LIST) {
+      if (h.src === wanted(h)) continue;
+      news = true;
+      furnish(h);
+    }
+    for (const [h, q] of drawn)
+      if (!LIST.includes(h)) {
+        A.R.drop(q[1]);
+        drawn.delete(h);
+      }
+    if (!news) return;
+    const S = A.st.land;
+    // (another list, or the engine goes on by the old one)
+    S.stands = [...S.stands.filter(q => !LIST.some(h => within(h, q[0], q[1], 1))), ...LIST.flatMap(h => h.solids)];
+    rest = null;
+    for (const b of [A.st.me, ...inn()]) clear(b);
+  };
+  // whoever has furniture set down on them, or round them so that there's no way to the door any more, goes to the nearest tile from which there is one. The way in is always clear
+  const clear = b => {
+    const h = LIST.find(h => within(h, b.x, b.z));
+    if (!h) return;
+    // (they sat on something that may be gone)
+    if (b.act === "sit" || b.act === "bench" || b.act === "sleep") b.act = "";
+    // (as blocked in area.js and hollow have it, or they'd be left behind a gap that is too narrow, between two things or along a wall)
+    const hit = (x, z) => {
+      const [u, v] = h.to(x, z),
+        r = b.r * 0.8;
+      if ((Math.abs(u) > h.iw - r || Math.abs(v) > h.id - r) && !(v > 0 && Math.abs(u - h.da) < h.dw - 0.5))
+        return true;
+      return h.solids.some(q => q[2] >= 0.9 && Math.hypot(q[0] - x, q[1] - z) < q[2] + b.r);
+    };
+    const R = DECOR.room(h),
+      seen = new Set(),
+      free = [],
+      next = [];
+    for (let u = Math.ceil(R.door[0]); u <= R.door[1]; u++) next.push([u, R.z - 1]);
+    while (next.length) {
+      const [u, v] = next.pop(),
+        id = u + "," + v,
+        [x, z] = h.at(u, v);
+      if (Math.abs(u) > R.x || Math.abs(v) > R.z || seen.has(id) || hit(x, z)) continue;
+      seen.add(id);
+      free.push([x, z]);
+      next.push([u + 1, v], [u - 1, v], [u, v + 1], [u, v - 1]);
+    }
+    let best = 1e9,
+      to = null;
+    for (const [x, z] of free) {
+      const d = Math.hypot(x - b.x, z - b.z);
+      if (d < best) [best, to] = [d, [x, z]];
+    }
+    if (!hit(b.x, b.z) && best < 1.5) return;
+    if (to) [b.x, b.z] = to;
+  };
   const tick = dt => {
     T += dt;
+    again();
     // (nobody comes to see somebody who sleeps, nor while others are over: there a guest may be sitting)
     if (!inside || rest) bell = Math.max(bell, 5);
     else if ((bell -= dt) < 0) bell = !H.alone() || inn().length > 1 || !ask() ? 9 : 16 + Math.random() * 20;
     const m = A.st.me,
-      off = H.g.aboard || WYRM.up || SWIM.on || m.up > 6;
+      off = H.g.aboard || WYRM.up || SWIM.on || m.up > (was ? 15 : 6); // (a jump indoors is no leaving)
     let near = null;
     inside = false;
     if (!off)
@@ -1195,7 +1131,6 @@ const INDOORS = (() => {
           cottage: "Had a look round the cottage.",
           van: "Went into Bobobson's van. Wiped both feet. He watched.",
           shop: "Saw Wingnut's workshop. Touched nothing. Touched one thing.",
-          own: "Went into a house on an island that wasn't there before.",
           own: "Went into a house on an island of our own.",
         }[at.key],
       );
@@ -1293,6 +1228,11 @@ const INDOORS = (() => {
       spout = q.spout;
       SOUND.plop(q.x, q.z, 0.6);
     },
+    notes: () => {
+      SOUND.chimes();
+      A.strike(A.st.me, "wave");
+    },
+    look: q => H.toast(H.pick(q.words)),
     wind: q => {
       wound = 5;
       cod = q.cod;
@@ -1316,6 +1256,9 @@ const INDOORS = (() => {
   };
   // the cut, the lamps, the steam. The rest of what flies about (rain, fireflies) stays outside
   const scene = (s, out) => {
+    // (the door stands open: the room is there for whoever looks in)
+    const m = A.st.me;
+    for (const h of LIST) if (Math.hypot(h.cx - m.x, h.cz - m.z) < 260) s.world.push({ m: shown(h) });
     if (!at || k < 0.01) return;
     const h = at,
       p = [];
@@ -1336,7 +1279,11 @@ const INDOORS = (() => {
       d: h.dw,
     };
     if (k > 0.3) {
-      const mine = h.lamps.map(([c, r, col, f]) => ({ c, r, col, f }));
+      // (there is light for eight at once: in a room with more, for those nearest to whoever is in it)
+      const mine = h.lamps
+        .map(([c, r, col, f]) => ({ c, r, col, f }))
+        .sort((a, b) => Math.hypot(a.c[0] - m.x, a.c[2] - m.z) - Math.hypot(b.c[0] - m.x, b.c[2] - m.z))
+        .slice(0, 8);
       const had = out.lamps.splice(0);
       for (const q of mine) out.lamp(q.c, q.r, q.col, q.f * k * (0.94 + 0.06 * Math.sin(T * 7 + q.c[0])));
       out.lamps.push(...had);
@@ -1388,11 +1335,15 @@ const INDOORS = (() => {
     out,
     HOUSES,
     build,
+    furnish,
     start,
     hollow,
+    within: housed,
     tick,
     scene,
     offer,
+    // the house by the name it has in the save (decor.js)
+    called: k => LIST && LIST.find(h => DECOR.key(h) === k),
     // is somebody in the house I am in?
     holds: b => {
       if (!at) return false;

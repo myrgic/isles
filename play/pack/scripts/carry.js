@@ -47,6 +47,7 @@ const CARRY = (() => {
         ? [from.x, A.high(from.x, from.z), from.z]
         : [m.x + Math.sin(m.yaw) * 4, m.y + 2, m.z + Math.cos(m.yaw) * 4],
       u: 0,
+      off: !!from,
       yaw: from ? from.yaw : m.yaw + Math.PI,
       at: null,
       sway: [0, 0],
@@ -76,7 +77,11 @@ const CARRY = (() => {
       return;
     }
     down.push({ ...now, u: 0, from: now.at.slice(), to: [s.x, A.high(s.x, s.z), s.z], yaw2: now.yaw });
-    A.strike(A.st.me, "");
+    // (down with it, and up again)
+    const m = A.st.me;
+    m.look = Math.atan2(s.x - m.x, s.z - m.z);
+    A.strike(m, "lift");
+    setTimeout(() => m.act === "lift" && (m.stop = true), 420);
     now = null;
     hold(0);
   };
@@ -102,10 +107,33 @@ const CARRY = (() => {
       const m = A.st.me;
       if (now) {
         if (H.busy()) return away();
-        now.u = Math.min(1, now.u + d * 2.6);
-        hold(ease(now.u));
+        // (off the ground: he goes down for it first, both hands to it, and lifts from the knees)
+        now.u = Math.min(1, now.u + d * (now.off ? 1.5 : 2.6));
+        const u = now.off ? clamp((now.u - 0.45) / 0.55) : now.u;
+        hold(ease(now.off ? clamp((now.u - 0.6) / 0.4) : u));
+        if (now.off) {
+          if (now.u < 0.6 && m.act !== "lift" && !moved) A.strike(m, "lift");
+          else if (now.u >= 0.6 && m.act === "lift") m.stop = true;
+          if (now.u < 0.62) m.look = Math.atan2(now.from[0] - m.x, now.from[2] - m.z);
+          const p = now.at || now.from,
+            w = Math.min(now.r * 0.8, m.size * 0.24),
+            near = Math.min(1, (m.size * 0.55) / Math.max(1, Math.hypot(p[0] - m.x, p[2] - m.z)));
+          for (const s of [1, -1])
+            GRIP.hold(
+              m,
+              s,
+              [
+                m.x + (p[0] - m.x) * near + Math.cos(m.yaw) * w * s,
+                p[1] + 1.2,
+                m.z + (p[2] - m.z) * near - Math.sin(m.yaw) * w * s,
+              ],
+              0.2,
+              now.u < 0.72 ? clamp(now.u / 0.3) : 1 - clamp((now.u - 0.72) / 0.2),
+              true,
+            );
+        }
         const a = above(),
-          e = ease(now.u),
+          e = ease(u),
           p = [0, 1, 2].map(i => now.from[i] + (a[i] - now.from[i]) * e);
         p[1] += Math.sin(e * Math.PI) * 3;
         // (heavy: it swings after him)

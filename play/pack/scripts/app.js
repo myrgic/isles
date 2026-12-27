@@ -189,7 +189,7 @@ const APP = (() => {
     }, 6000);
   };
 
-  // ---- a link to a friend's isles opens in the app if it is there, and in the window that is open already (launch_handler, area/pack.js). together.js hears of it as of any other. What the page itself was opened with comes here as well, and is seen to by then
+  // ---- a link to a friend's isles, and what share.js answers to, opens in the app if it is there, and in the window that is open already (launch_handler, area/pack.js). together.js hears of it as of any other. What the page itself was opened with comes here as well, and is seen to by then
   const launched = () => {
     if (!site() || !self.launchQueue) return;
     let first = true;
@@ -197,8 +197,10 @@ const APP = (() => {
       const own = first && performance.getEntriesByType("navigation")[0];
       first = false;
       if (!l.targetURL || (own && own.name === l.targetURL)) return;
-      const { hash } = new URL(l.targetURL);
-      if (!/^#visit=/.test(hash)) return;
+      const u = new URL(l.targetURL),
+        // (shared with the app, and not taken to #shared by sw.js)
+        hash = /\/shared$/.test(u.pathname) ? "#shared" : u.hash;
+      if (!SHARE.HASH.test(hash)) return;
       // (set by hand, for a change of location.hash would look like the back button to a phone)
       history.replaceState(history.state, "", hash);
       dispatchEvent(new HashChangeEvent("hashchange"));

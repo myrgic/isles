@@ -127,16 +127,24 @@ const BAG = (() => {
   };
 
   // ---- the parts of a page
+  // whom it is strong on, what it has about it, and the whole ring behind a touch
   const rings = k => {
-    if (K.natures[K.bugs[k].t].loose)
-      return el("p", "versus", el("span", "", "Good against everybody, and wary of everybody"));
-    const L = Object.keys(K.natures).filter(t => !K.natures[t].loose),
-      i = L.indexOf(K.bugs[k].t);
+    const t = K.bugs[k].t,
+      q = WHEEL.against(t),
+      kn = WHEEL.knack(k),
+      more = el("details", "wheel", el("summary", "", "Who gets the better of whom"), WHEEL.ring(t));
     return el(
-      "p",
-      "versus",
-      el("span", "", "Good against ", K.nature(L[(i + 1) % L.length])),
-      el("span", "", "Wary of ", K.nature(L[(i + L.length - 1) % L.length])),
+      "div",
+      "nature",
+      kn ? el("p", "knk", el("b", "", kn.name), " " + kn.say + ".") : null,
+      el(
+        "p",
+        "versus",
+        ...(q
+          ? [el("span", "", "Strong on ", K.nature(q.beats)), el("span", "", "Wary of ", K.nature(q.fears))]
+          : [el("span", "", "Strong on everybody, and wary of everybody")]),
+      ),
+      more,
     );
   };
   // its numbers, beside the most that any kind has at that level

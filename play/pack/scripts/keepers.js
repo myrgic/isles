@@ -132,7 +132,7 @@ const KEEPERS = (() => {
       // (from now on it is this one's: nobody else meets it as well)
       BUGS.taken(q);
       S.seen[m.k] = 1;
-      begin({ team: S.team, wild: m }, { wild: m });
+      begin({ team: S.team, wild: m, on: q.like || "" }, { wild: m });
       out = ["You meet " + called(m) + "."];
     } else if (a === "play") {
       const f = BUGDATA.table.find(f => f.who === w),

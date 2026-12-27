@@ -1,4 +1,4 @@
-// A friend who is over, chosen: by a click or a tap on them, with the button that comes when they stand near, or from the list under Visit. Then a page in the book says who they are and what the two of you can do. Each thing to do is a line in WAYS; what it does is elsewhere (bugs.js). isles.js calls start, tick, near, about, page. Author: Cog.
+// A friend who is over, chosen: by a click or a tap on them, with the button that comes when they stand near, or from the list under Connect. Then a page in the book says who they are and what the two of you can do. Each thing to do is a line in WAYS; what it does is elsewhere (bugs.js). isles.js calls start, tick, near, about, page. Author: Cog.
 "use strict";
 const FRIENDS = (() => {
   // as far off as somebody can still be pressed in the picture, and as near as a button for them comes up

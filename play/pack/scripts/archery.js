@@ -383,6 +383,7 @@ const ARCHERY = (() => {
       M = V.trs(H.hands(body, 0), Math.atan2(d[0], d[2]), [k, k, k], -e, 0.12),
       mid = V.at(M, [0, 0, -1.4 - 6.4 * pull]);
     s.mons.push(H.thing("bow" + m.id, "a_bow", M));
+    GRIP.hold(m, -1, mid, 0.2, clamp(0.35 + pull * 2), true); // (the other hand on the string)
     for (const q of [7.4, -7.4]) o.line(V.at(M, [0, q, -1.4]), mid, 0.07, [0.8, 0.76, 0.68], 0.55);
     if (nocked) shaft(s, "nock" + m.id, add(mid, mul(d, 8.6)), d);
   };

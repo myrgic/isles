@@ -221,6 +221,8 @@ const CRITTERS = (() => {
       if (!text(q.title, 48)) no(at, "title: 1 to 48 letters");
       if (!text(q.say, 160)) no(at, "say: 1 to 160 letters");
       if (!nature(q.t)) no(at, "t: a nature: " + Object.keys(NATURES).join(", "));
+      if (q.knack !== undefined && !has(BUGDATA.knacks, q.knack))
+        no(at, "knack: one of " + Object.keys(BUGDATA.knacks).join(", "));
       if (!(Array.isArray(q.is) && q.is.length === 4 && q.is.every(v => whole(v, 1, 255))))
         no(at, "is: [health, hit, guard, quick], each 1 to 255");
       if (
@@ -286,6 +288,7 @@ const CRITTERS = (() => {
   const FIELDS = [
       "name",
       "t",
+      "knack",
       "title",
       "is",
       "learns",

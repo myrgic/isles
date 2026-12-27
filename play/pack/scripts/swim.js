@@ -7,6 +7,8 @@ const SWIM = (() => {
     TILE = 48,
     CELL = 4,
     FAR = 3, // how many tiles there are to each side
+    GONE = 170, // how far the bottom falls away out at sea
+    LOWEST = 54, // how deep anybody gets, where there is no bottom to stop him
     DEEP = 27, // how much deeper it gets beyond where the islands' own ground ends
     REACH = 13; // how near one has to be to a chest
   let H = null,
@@ -27,8 +29,7 @@ const SWIM = (() => {
   const tiles = new Map(),
     loot = new Map(),
     ajar = new Map(),
-    bits = [],
-    shoals = [];
+    bits = [];
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
     sm = (a, b, v) => b3.smooth(a, b, v),
     ease = (dt, r) => 1 - Math.exp(-dt * r),
@@ -40,15 +41,20 @@ const SWIM = (() => {
   const off = (x, z) => {
     let d = 1e9;
     for (const i of I.L)
-      if (Math.hypot(x - i.x, z - i.z) - i.r * 1.4 < Math.min(d, 90)) d = Math.min(d, (I.out(i, x, z) - 1.34) * i.r);
+      if (Math.hypot(x - i.x, z - i.z) - i.r * 1.4 < Math.min(d, 330)) d = Math.min(d, (I.out(i, x, z) - 1.34) * i.r);
     return d;
   };
   const bed = (x, z) => {
     const h = I.h(x, z);
     if (h > -10.9) return h;
-    const k = sm(26, 96, off(x, z)); // (from where the island's own ground has ended: begun before it, that hung over the slope as a shelf)
+    const o = off(x, z),
+      k = sm(26, 96, o); // (from where the island's own ground has ended: begun before it, that hung over the slope as a shelf)
     return (
-      h - DEEP * k + k * (2.6 * Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.052) + 1.1 * Math.sin(x * 0.13 + z * 0.09))
+      // (and past the shelf it falls away: out at sea there is no bottom that anybody has seen)
+      h -
+      DEEP * k -
+      GONE * sm(150, 250, o) +
+      k * (2.6 * Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.052) + 1.1 * Math.sin(x * 0.13 + z * 0.09))
     );
   };
   // ---- a piece of the sea floor, with what grows there
@@ -68,7 +74,11 @@ const SWIM = (() => {
       N = (i, j) => b3.norm([y(i - 1, j) - y(i + 1, j), 2 * CELL, y(i, j - 1) - y(i, j + 1)]),
       C = (i, j) => {
         const k = 0.5 + 0.5 * Math.sin((x0 + i * CELL) * 0.031 + 2) * Math.cos((z0 + j * CELL) * 0.037);
-        return mix(mix(hx(0xe8dcb0), hx(0x9cb8a4), k), hx(0x7894a8), sm(-14, -38, y(i, j)) * 0.7);
+        return mix(
+          mix(hx(0xe8dcb0), hx(0x9cb8a4), k),
+          hx(0x7894a8),
+          sm(-14, -38, y(i, j)) * 0.7 + sm(-48, -110, y(i, j)) * 0.28,
+        );
       };
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) {
@@ -78,7 +88,7 @@ const SWIM = (() => {
           [i + 1, j],
           [i, j],
         ];
-        if (q.every(k => y(...k) > I.SEA)) continue;
+        if (q.every(k => y(...k) > I.SEA) || q.every(k => y(...k) < -150)) continue;
         M.quad(
           ...q.map(k => P(...k)),
           q.map(k => C(...k)),
@@ -183,7 +193,7 @@ const SWIM = (() => {
         const x = x0 + r() * TILE,
           z = z0 + r() * TILE,
           g = bed(x, z);
-        if (g < I.SEA - 4.5 && !sites.some(s => Math.hypot(s.x - x, s.z - z) < 9)) f(x, z, g);
+        if (g < I.SEA - 4.5 && g > -64 && !sites.some(s => Math.hypot(s.x - x, s.z - z) < 9)) f(x, z, g);
       }
     };
     // (thick in some places and bare in others)
@@ -220,6 +230,7 @@ const SWIM = (() => {
   };
   const mesh = M => (M.v.length ? A.R.mesh(Float32Array.from(M.v), new Float32Array((M.v.length / 11) * 3)) : null);
   // those about me, one more in each picture, the nearest first
+  let round = null;
   const near = [];
   for (let a = -FAR; a <= FAR; a++) for (let b = -FAR; b <= FAR; b++) near.push([a, b]);
   near.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
@@ -407,6 +418,7 @@ const SWIM = (() => {
   const splash = (x, z, big = 1) => {
     SOUND.plop(x, z, big);
     H.ripple([x, 0, z]);
+    RIPPLES.poke(x, z, 2.4 + big, 0.9 * big);
     for (let k = 0; k < 16 * big; k++) {
       const a = Math.random() * TAU,
         v = (4 + Math.random() * 7) * big;
@@ -486,6 +498,18 @@ const SWIM = (() => {
     }
     seat(0);
   };
+  // from the air, with all the speed he has. head: he dives, else it is feet first
+  const leap = (b, vx, vz, head) => {
+    const uv = b.uv || 0;
+    go(b.x, b.z, b.y + b.up + b.size * 0.5, true, [b.x - Math.sin(b.yaw) * 4, b.z - Math.cos(b.yaw) * 4]);
+    on.v = Math.hypot(vx, vz);
+    if (on.v > 4) on.yaw = Math.atan2(vx, vz);
+    on.vy = uv;
+    on.head = head;
+    on.air = true;
+    b.actK = 0.05;
+    seat(0);
+  };
   const out = () => {
     const m = A.st.me;
     on = null;
@@ -537,7 +561,11 @@ const SWIM = (() => {
     m.ways = Object.assign({}, m.ways, { clock: on.beat });
   };
   // how high the middle of the body lies when it floats: flat it lies in the water, upright the head looks out
-  const float = m => I.SEA - m.size * (0.05 + 0.2 * (1 - on.lay)) + Math.sin(T * 1.7) * 0.25;
+  const float = m =>
+    I.SEA -
+    m.size * (0.05 + 0.2 * (1 - on.lay)) +
+    Math.sin(T * 1.7) * 0.25 +
+    (on.top ? SWELL.at(on.x, on.z) + RIPPLES.at(on.x, on.z) * 0.4 : 0);
   // what is in the way of somebody at that depth
   const shut = (x, z, y) => {
     if (Math.hypot(x, z) > I.edge - 10) return true;
@@ -552,23 +580,19 @@ const SWIM = (() => {
       uz = push ? dz / Math.hypot(dx, dz) : 0;
     if (!on) {
       if (!push || m.deck || H.busy()) return false;
-      // off the edge of something, with a leap
-      if (m.up > 0.8 && H.stage(m.x, m.z)) {
-        const x = m.x + ux * 7,
-          z = m.z + uz * 7;
-        if (I.h(x, z) < I.SEA - 3 && !H.stage(x, z) && !H.hulls(x, z, I.SEA)) {
-          m.yaw = Math.atan2(ux, uz);
-          go(m.x, m.z, m.y + m.up + m.size * 0.5, true, [m.x, m.z]);
-          return true;
-        }
-        return false;
-      }
+      // (off the edge of something he falls first, like anywhere: leap, below)
+      if (m.up > 0.02) return false;
       if (H.stage(m.x, m.z)) return false;
       // or on, from where one can still stand
       const h = I.h(m.x + ux * 2, m.z + uz * 2);
       if (h > I.SEA - 1.3 || h >= I.h(m.x, m.z) || I.h(m.x, m.z) > I.SEA) return false;
       m.yaw = Math.atan2(ux, uz);
-      go(m.x, m.z, I.SEA - m.size * 0.1, false, [m.x, m.z]);
+      // (as he stood, and as fast as he walked: the water takes his weight, and then he lies down on it)
+      const v = m.mv ? Math.hypot(m.mv.vx, m.mv.vz) : 8;
+      go(m.x, m.z, m.y + m.size * 0.5, false, [m.x, m.z]);
+      on.v = Math.max(8, v * 0.7);
+      on.vy = -4;
+      m.actK = 0.1;
       return true;
     }
     // (on somebody's back he is taken along: deep.js)
@@ -582,27 +606,29 @@ const SWIM = (() => {
       d = A.turn(want - on.yaw);
     on.yaw += d * ease(dt, on.fall ? 1 : 4.5);
     on.v +=
-      ((push ? (run ? 33 : 21) * l * (0.4 + 0.6 * Math.max(0, Math.cos(d))) : 0) - on.v) * ease(dt, push ? 2.6 : 1.5);
+      ((push ? (run ? 33 : 21) * l * (0.4 + 0.6 * Math.max(0, Math.cos(d))) : 0) - on.v) *
+      ease(dt, on.fall ? 0.25 : push ? 2.6 : 1.5);
     on.roll += (clamp(-d * 0.35, -0.4, 0.4) * (push ? 1 : 0) - on.roll) * ease(dt, 4);
-    const s = on.v * dt,
-      vx = Math.sin(on.yaw),
-      vz = Math.cos(on.yaw);
+    // (each stroke pulls, and between them he runs out)
+    const s = on.v * dt * (1 + (push && !on.fall ? 0.3 * Math.sin(on.beat * TAU * 2) * clamp(on.v / 14) : 0));
     // on land again, where there is somewhere to stand
-    if (push && on.top) {
-      const x = on.x + vx * 2.5,
-        z = on.z + vz * 2.5,
-        h = I.h(x, z);
-      if (
-        h > I.SEA - 1.1 &&
-        h < I.SEA + 4.5 &&
-        h > I.h(on.x, on.z) - 0.2 &&
-        !H.stage(x, z) &&
-        !A.blocked(Object.assign({}, m, { x: 1e6, z: 1e6, y: undefined }), x, z)
-      ) {
-        ashore(x, z);
-        return true;
+    // (straight ahead; and before rock too steep to climb wherever beside it there is a place, or he would push against it for good)
+    if (push && on.top)
+      for (const k of (on.jam || 0) > 0.4 ? [0, 0.5, -0.5, 1, -1, 1.5, -1.5] : [0]) {
+        const x = on.x + Math.sin(on.yaw + k) * 2.5,
+          z = on.z + Math.cos(on.yaw + k) * 2.5,
+          h = I.h(x, z);
+        if (
+          h > I.SEA - 1.1 &&
+          h < I.SEA + 4.5 &&
+          h > I.h(on.x, on.z) - 0.2 &&
+          !H.stage(x, z) &&
+          !A.blocked(Object.assign({}, m, { x: 1e6, z: 1e6, y: undefined }), x, z)
+        ) {
+          ashore(x, z);
+          return true;
+        }
       }
-    }
     // round what is in the way, by the least turn that is free
     let moved = false;
     const deepAt = (x, z) => I.h(x, z) < I.SEA - 0.9 || I.h(x, z) < I.h(on.x, on.z);
@@ -616,6 +642,7 @@ const SWIM = (() => {
       break;
     }
     if (!moved) on.v *= Math.exp(-dt * 8);
+    on.jam = moved || !push ? 0 : (on.jam || 0) + dt;
     // (nobody swims into a chest)
     for (const q of sites) {
       const x = on.x - q.x,
@@ -628,16 +655,24 @@ const SWIM = (() => {
       }
     }
     // up and down
-    const g = bed(on.x, on.z) + m.size * (0.12 + 0.3 * (1 - on.lay)),
+    const g = Math.max(bed(on.x, on.z), I.SEA - LOWEST) + m.size * (0.12 + 0.3 * (1 - on.lay)),
       f = float(m);
     if (on.fall) {
-      on.vy -= 62 * dt;
+      on.vy = Math.max(-88, on.vy - (on.air ? 100 : 62) * dt);
       on.y += on.vy * dt;
+      if (on.air && !on.wet && on.y < I.SEA + m.size * 0.42) {
+        on.wet = true;
+        const hit = Math.min(2.6, 0.7 + Math.abs(on.vy) / 32);
+        splash(on.x, on.z, hit);
+        WAKE.dab(on.x, on.z, 3 + hit * 3, 0.95);
+      }
       if (on.y < f) {
         on.fall = false;
         on.bob = true;
-        on.vy *= 0.45;
-        splash(on.x, on.z, 1.5);
+        const hit = Math.min(2.2, 0.7 + Math.abs(on.vy) / 34);
+        on.vy *= on.air ? 0.62 : 0.5;
+        on.v *= 0.6;
+        if (!on.wet) splash(on.x, on.z, hit);
         air([on.x, on.y - 3, on.z], 14, 1.4);
       }
     } else if (on.top) {
@@ -646,8 +681,10 @@ const SWIM = (() => {
         on.vy = -9;
         splash(on.x, on.z, 0.8);
       } else {
-        on.vy = 0;
-        on.y += (Math.max(f, g) - on.y) * ease(dt, 6);
+        // (held up by as much water as he takes the place of: he bobs)
+        on.vy += ((Math.max(f, g) - on.y) * 46 - on.vy * 5.2) * Math.min(dt, 0.05);
+        on.y += on.vy * dt;
+        if (on.y < g) ((on.y = g), (on.vy = 0));
       }
     } else {
       // (after a leap the water carries him up again, unless he would rather go on down)
@@ -667,10 +704,26 @@ const SWIM = (() => {
     }
     // flat when there is somewhere to go, upright when not; down there one hangs half over
     const pace = clamp(on.v / 14),
-      flat = on.fall ? 1 : on.top ? pace : Math.max(0.55, pace, clamp(Math.abs(on.vy) / 10)),
+      // (where he could stand soon he gets his feet under him)
+      stands = on.fall ? 1 : clamp((I.SEA - bed(on.x, on.z) - m.size * 0.42) / 5),
+      flat = on.fall
+        ? on.air && !on.head
+          ? 0
+          : 1
+        : on.top
+          ? pace * stands
+          : Math.max(
+              on.bob && !on.head ? 0.2 : 0.55,
+              pace * 0.9,
+              clamp(Math.abs(on.vy) / 10) * (on.bob && !on.head ? 0.3 : 1),
+            ),
       climb = on.top ? 0 : Math.atan2(on.vy, Math.max(7, on.v));
-    on.lay += (flat - on.lay) * ease(dt, 3.6);
-    on.tip += ((on.fall ? 1.9 : 0.18 + 1.25 * on.lay - climb * 0.95) - on.tip) * ease(dt, on.fall ? 3 : 4.5);
+    on.lay += (flat - on.lay) * ease(dt, stands < 0.9 ? 7 : 3.6);
+    // (a dive: head first, along the way he falls)
+    const nose = !on.air ? 1.9 : on.head ? Math.min(2.75, 1.57 + Math.atan2(-on.vy, Math.max(8, on.v))) : 0.12;
+    on.tip +=
+      ((on.fall ? nose : 0.18 * stands + 1.25 * on.lay - climb * (on.bob && !on.head ? 0.2 : 0.95)) - on.tip) *
+      ease(dt, on.fall ? (on.air ? 4.5 : 3) : 4.5);
     // the camera comes round behind
     if (on.v > 7 && T - A.touch() > 1.6) A.st.yaw += A.turn(on.yaw + Math.PI - A.st.yaw) * ease(dt, 0.8);
     seat(dt);
@@ -703,7 +756,8 @@ const SWIM = (() => {
       else if (on && on.v < 6) on.yaw += A.turn(Math.atan2(open.s.x - on.x, open.s.z - on.z) - on.yaw) * ease(dt, 4);
     }
     const deep = !!on && !on.top && !on.fall;
-    dip = clamp(dip + (deep && on.y < I.SEA - 4 ? dt : -dt) * 2.4);
+    // (a short ducking after a jump is seen from above: or the picture would go under and come straight up again)
+    dip = clamp(dip + (deep && on.y < I.SEA - (on.bob ? 13 : 4) ? dt : -dt) * 2.4);
     if (!on) return;
     if ((airT -= dt) < 0) {
       airT = deep ? 1.1 + Math.random() * 1.4 : 0.6;
@@ -724,62 +778,7 @@ const SWIM = (() => {
       foamT = 0.55 - on.v * 0.008;
       H.ring(on.x - Math.sin(on.yaw) * 5, on.z - Math.cos(on.yaw) * 5);
     }
-    school(dt);
-  };
-  // ---- fish, in shoals, who make room
-  const school = dt => {
-    const L = H.words.fish.filter(f => !/boot|bottle|moon/.test(f.id) && f.w > 7),
-      many = H.touch ? 2 : 4;
-    for (let k = shoals.length - 1; k >= 0; k--)
-      if (Math.hypot(shoals[k].x - on.x, shoals[k].z - on.z) > 135) shoals.splice(k, 1);
-    if (shoals.length < many && (under || !shoals.length)) {
-      const a = Math.random() * TAU,
-        d = 45 + Math.random() * 60,
-        x = on.x + Math.sin(a) * d,
-        z = on.z + Math.cos(a) * d,
-        i = I.at(x, z, 1.9),
-        F = L.filter(f => !f.at || f.at.includes(i ? i.like || i.id : "sea"));
-      if (bed(x, z) < I.SEA - 7 && F.length) {
-        const f = F[(Math.random() * F.length) | 0],
-          n = f.w > 20 ? 7 : f.w > 12 ? 5 : 3,
-          b = bed(x, z);
-        shoals.push({
-          n: f.id,
-          x,
-          z,
-          y: b + 3 + Math.random() * (I.SEA - 3 - b - 3),
-          yaw: Math.random() * TAU,
-          want: Math.random() * TAU,
-          t: 2,
-          v: 6,
-          L: Array.from({ length: n }, (_, k) => ({
-            o: [(Math.random() - 0.5) * 9, (Math.random() - 0.5) * 4, -k * 1.8],
-            k: 0.8 + Math.random() * 0.5,
-            p: Math.random() * TAU,
-          })),
-        });
-      }
-    }
-    for (const s of shoals) {
-      const dx = s.x - on.x,
-        dz = s.z - on.z,
-        l = Math.hypot(dx, dz, s.y - on.y),
-        shy = l < 17;
-      if ((s.t -= dt) < 0) {
-        s.t = 2 + Math.random() * 4;
-        s.want += (Math.random() - 0.5) * 1.8;
-      }
-      if (shy) s.want = Math.atan2(dx, dz);
-      const x = s.x + Math.sin(s.yaw) * 16,
-        z = s.z + Math.cos(s.yaw) * 16,
-        b = bed(x, z);
-      if (b > I.SEA - 7) s.want = s.yaw + 2;
-      s.yaw += A.turn(s.want - s.yaw) * ease(dt, shy ? 4 : 1.2);
-      s.v += ((shy ? 24 : 6) - s.v) * ease(dt, shy ? 5 : 1);
-      s.x += Math.sin(s.yaw) * s.v * dt;
-      s.z += Math.cos(s.yaw) * s.v * dt;
-      s.y += (clamp(s.y, bed(s.x, s.z) + 3.5, I.SEA - 3) - s.y) * ease(dt, 2);
-    }
+    SHOALS.tick(dt, on, under);
   };
   // ---- the picture. Under water the camera is this one, above it the usual one, and it is never half in and half out
   const eye = () => {
@@ -814,7 +813,7 @@ const SWIM = (() => {
     if (under !== was) SOUND.under(under);
     return { eye: w, to: b3.mix(a.to, c, k), fov: a.fov + (0.8 - a.fov) * k };
   };
-  const HOURS = {
+  const DEEPS = {
     day: [[0.09, 0.44, 0.58], 1],
     eve: [[0.1, 0.36, 0.5], 0.9],
     dusk: [[0.07, 0.22, 0.38], 0.72],
@@ -822,10 +821,12 @@ const SWIM = (() => {
   };
   const dress = s => {
     const E = s.env,
-      [c, k] = HOURS[H.g.tod] || HOURS.day,
+      [c, k] = HOURS.blend(DEEPS),
       // (darker the deeper one is)
       d = 1 - 0.3 * clamp((I.SEA - on.y) / 40),
-      fogC = c.map(v => v * d);
+      // (and past the shelf the green goes out of it: there is only blue, and it goes on)
+      far = sm(120, 260, off(on.x, on.z)),
+      fogC = c.map((v, i) => v * d * (1 - far * [0.72, 0.52, 0.2][i]));
     s.env = Object.assign({}, E, {
       fogC,
       fog: [14, 172, 1, 0],
@@ -836,6 +837,11 @@ const SWIM = (() => {
       wat2: [0.55, 0.93, 0.98].map(v => v * k),
     });
     s.flashW = [...fogC, 1];
+    // (how the light comes down: as much from the side as water lets it)
+    const u = b3.norm(E.sun),
+      w = [u[0] / 1.33, 0, u[2] / 1.33];
+    w[1] = Math.sqrt(Math.max(0.2, 1 - w[0] * w[0] - w[2] * w[2]));
+    s.sea = { y: I.SEA, light: HOURS.blend({ day: 1, eve: 0.85, dusk: 0.5, night: 0.34 }), way: b3.norm(w), open: far };
     s.snow = null;
   };
   const scene = (s, o) => {
@@ -845,6 +851,13 @@ const SWIM = (() => {
     if (under) {
       dress(s);
       s.world = s.world.concat(floor(tiles.size ? 2 : 9));
+      // (all round, past everything: the water itself, bright above and dark below)
+      if (!round) {
+        const M = new B3Mesh();
+        M.ball(0, 0, 0, 1, 1, 1, [0, 0, 0], { seg: 20, rows: 12, kind: 7 });
+        round = mesh(M);
+      }
+      if (s.cam) s.world.push({ m: round, M: b3.trs(s.cam.eye, 0, 620) });
       // (weed and coral thin out before whoever swims behind them)
       s.hole = { p: at(), r: m.size * 0.8 + 3, y: on.y - m.size * 0.5, far: 260 };
     }
@@ -941,67 +954,27 @@ const SWIM = (() => {
         }
       return;
     }
-    for (const q of shoals)
-      if (Math.hypot(q.x - m.x, q.z - m.z) < 150)
-        q.L.forEach((f, k) => {
-          const c = Math.cos(q.yaw),
-            n = Math.sin(q.yaw),
-            K = A.kindOf(q.n),
-            z = (f.k * 2.6) / K.hi,
-            w = Math.sin(T * 1.3 + f.p),
-            p = [
-              q.x + c * (f.o[0] + w) + n * f.o[2],
-              q.y + f.o[1] + Math.sin(T * 0.9 + f.p) * 0.6,
-              q.z - n * (f.o[0] + w) + c * f.o[2],
-            ];
-          p[1] = clamp(p[1], bed(p[0], p[2]) + 1, I.SEA - 2.5);
-          s.mons.push(
-            H.thing("shoal" + shoals.indexOf(q) + "_" + k, q.n, b3.trs(p, q.yaw + w * 0.12, z), null, null, [
-              (T * (5 + q.v * 0.5) + f.p) % TAU,
-              1,
-            ]),
-          );
-        });
-    // light from above: beams, and the nets of it on the sand
-    const lit = { day: 1, eve: 0.8, dusk: 0.45, night: 0.3 }[H.g.tod] || 1;
-    for (let k = 0; k < 8; k++) {
-      const u = Math.floor(on.x / 34) + (k % 3) - 1,
-        v = Math.floor(on.z / 34) + Math.floor(k / 3) - 1,
-        x = (u + hash(u, v, 5)) * 34,
-        z = (v + hash(u, v, 6)) * 34,
-        g = Math.max(bed(x, z), I.SEA - 34);
-      if (g > I.SEA - 6) continue;
-      o.line(
-        [x, I.SEA - 0.4, z],
-        [x + 7, g + 1, z + 5],
-        3 + 2 * hash(u, v, 7),
-        [0.7, 1, 0.96],
-        0.11 * lit * (0.6 + 0.4 * Math.sin(T * 0.7 + k * 2)),
-        1,
-      );
-    }
-    for (let k = 0; k < 40; k++) {
-      const u = Math.floor(on.x / 11) + (k % 7) - 3,
-        v = Math.floor(on.z / 11) + Math.floor(k / 7) - 3,
-        x = (u + 0.5 + 0.4 * Math.sin(T * 0.6 + hash(u, v, 8) * 9)) * 11,
-        z = (v + 0.5 + 0.4 * Math.cos(T * 0.5 + hash(u, v, 9) * 9)) * 11,
-        g = bed(x, z);
-      if (g < I.SEA - 4)
-        o.dot([x, g + 0.35, z], 3.4 + 1.4 * Math.sin(T * 1.1 + k), [0.75, 1, 0.92], 0.34 * lit * clamp(1.15 + g / 48), {
-          s: 6,
-          lie: 1,
-          add: 1,
-          k: 0.6 + 0.4 * hash(u, v, 4),
-          r: k,
-        });
-    }
-    // what drifts about
-    for (let k = 0; k < 46; k++) {
-      const w = v => (((hash(k, v) * 90 + T * (0.5 + hash(k, v + 7))) % 90) + 90) % 90,
+    SHOALS.scene(s, m);
+    // what drifts about, and shows where a beam is: it glints as it turns
+    const lit = HOURS.blend({ day: 1, eve: 0.8, dusk: 0.45, night: 0.3 });
+    // (beams, where the picture has none of its own: src/b3dgl.js, B3_FS_AIR)
+    const own = LIGHT.look(A.st.tod, "sea");
+    if (!own || !own.rays)
+      for (let k = 0; k < 9; k++) {
+        const u = Math.floor(on.x / 30) + (k % 3) - 1,
+          v = Math.floor(on.z / 30) + Math.floor(k / 3) - 1,
+          x = (u + hash(u, v, 5)) * 30,
+          z = (v + hash(u, v, 6)) * 30,
+          w = s.sea.way,
+          l = 26 / w[1];
+        o.line([x, I.SEA - 0.5, z], [x - w[0] * l, I.SEA - 26, z - w[2] * l], 2 + 3 * hash(u, v, 7), [0.5, 1, 0.94], 0.1 * lit * (0.55 + 0.45 * Math.sin(T * 0.6 + k * 2)), 1); // prettier-ignore
+      }
+    for (let k = 0; k < 90; k++) {
+      const w = v => (((hash(k, v) * 90 + T * (0.35 + 0.7 * hash(k, v + 7))) % 90) + 90) % 90,
         x = Math.floor((on.x - w(1)) / 90 + 1) * 90 + w(1) - 45,
         z = Math.floor((on.z - w(2)) / 90 + 1) * 90 + w(2) - 45,
-        y = I.SEA - 2 - hash(k, 3) * 36;
-      if (y > bed(x, z) + 0.5) o.dot([x, y, z], 0.28, [0.8, 1, 0.95], 0.5, { s: 1 });
+        y = Math.min(I.SEA - 1.5, on.y + 24 - ((((hash(k, 3) * 60 + T * 0.35) % 60) + 60) % 60));
+      if (y > bed(x, z) + 0.5) o.dot([x, y + 0.6 * Math.sin(T * 0.7 + k), z], 0.13 + 0.16 * hash(k, 5) ** 2, [0.72, 1, 0.94], (0.28 + 0.45 * Math.max(0, Math.sin(T * (0.8 + hash(k, 6)) + k)) ** 3) * (0.5 + 0.5 * lit), { s: 1 }); // prettier-ignore
     }
   };
   // ---- for friends who are over: how deep I swim and how I lie in the water; and theirs, from what they send
@@ -1013,11 +986,15 @@ const SWIM = (() => {
       [0, 1e6],
     ];
   return {
+    // (something large went through the top of the water there)
+    burst: (x, z, big) => splash(x, z, big),
     start: h => {
       H = h;
       A = h.api;
       I = h.isles;
       tide = -1;
+      SHOALS.start(h);
+      round = null;
     },
     drive,
     tick,
@@ -1026,6 +1003,7 @@ const SWIM = (() => {
     bed,
     icon,
     left,
+    leap,
     go,
     offer: () => {
       const s = reach();
@@ -1039,7 +1017,7 @@ const SWIM = (() => {
     again: () => {
       tide = -1;
       open = null;
-      shoals.length = 0;
+      SHOALS.clear();
       clear();
     },
     get on() {

@@ -3,11 +3,11 @@
 //   SPEED.set(1.5)    sets it, from SPEED.least to SPEED.most, and gives back what it is now; anything but a number changes nothing
 // It is for trying things out: it isn't kept, and it stands beside A.st.haste, which hats, the hoverboard and High Tide use. Friends only see where somebody is, so they need to know nothing of it. Author: Cog.
 const SPEED = {
-  walk: 18,
+  walk: 20,
   // how high all of them jump, and how tall the camera takes them to be (so that it is as far off for each)
   hop: 4.1,
   high: 17,
-  run: 44,
+  run: 47,
   by: 1,
   least: 0.25,
   most: 3,

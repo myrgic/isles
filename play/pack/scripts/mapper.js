@@ -1,7 +1,18 @@
 // The page where the land of an island is shaped (Create, Islands, Shape the land): a map of it from above to paint on, with what the Oracles' map maker has for that: ground, levels, things, a brush, a box and filling, undo and redo, an island made up from a few wishes, and a walk over all of it that says where one can't get to. What it makes is a map (map.js) in the island that is being made (made.js). Author: Cog.
 const MAPPER = (() => {
-  const { N, C, ALL, WAYS, TOP, STORE, GROUND, THINGS, clean, spent, shape, join, make, middle, cellAt, beside, put } =
-    MAPS;
+  const { WAYS, TOP, THINGS, spent, put } = MAPS;
+  // (what goes by how wide the map is, for the island that is being shaped)
+  let K, C, GROUND, N, ALL, STORE, clean, cells, shape, join, make, middle, cellAt, beside;
+  const wide = q => {
+    // (one of ours brings its own: changes.js)
+    const k = q.kit || MAPS.of(q);
+    if (K === k) return;
+    K = k;
+    ({ C, GROUND, N, ALL, STORE, clean, cells, shape, join, make, middle, cellAt, beside } = K);
+    spot = K.ours ? cellAt(1, 1) : (ALL - 1) / 2;
+    // (no house is built on ours, and grass is painted there only)
+    if ((K.ours && tool === "home") || (!K.ours && tool === "g")) tool = ".";
+  };
   const HINT = {
       ".": "The island's own ground.",
       w: "Rivers and lakes. Paint out to the edge and they run into the sea.",
@@ -11,6 +22,12 @@ const MAPPER = (() => {
       "-": "Lowers it a level.",
       x: "Takes away what stands there.",
       home: "Where the house stands. Its garden is level, and it looks to the landing stage.",
+    },
+    // (and what is otherwise on one of ours)
+    OURS = {
+      ".": "Puts back what the island had there: its ground, how high it lay, and what grew on it.",
+      w: "Ponds and rivers, where the ground lies low. Paint out over the beach and they run into the sea.",
+      g: "Grass, over a path or sand.",
     },
     HUE = {
       trees: "#3f9440",
@@ -26,7 +43,7 @@ const MAPPER = (() => {
       rocks: "#94908c",
       lamps: "#ffe07c",
     },
-    FILL = { s: "#f2deaa", p: "#cda874", v: "#b8b0aa", w: "#3fb4d4", b: "#a87c50", r: "#d8d0c4" };
+    FILL = { d: "#d8c088", s: "#f2deaa", p: "#cda874", v: "#b8b0aa", w: "#3fb4d4", b: "#a87c50", r: "#d8d0c4" };
   // (kept while the page is open: which tool, how wide, how one wishes the island to be)
   let tool = ".",
     how = "1",
@@ -34,18 +51,27 @@ const MAPPER = (() => {
     done = [], // what it was before each change, the last at the end
     undone = [],
     whose = null,
-    spot = (ALL - 1) / 2; // (where the keys are)
+    left = "", // (how its land was when the page was last on it)
+    fresh = null,
+    spot = 0, // (where the keys are)
+    near = false, // (a wide island is painted from closer by, a part at a time)
+    mid = [0, 0]; // (and that is the middle of the part)
+  wide({ r: 46 });
 
   // an island as it is, as a map to begin from
   const HILLS = { flat: 0, low: 0.25, high: 0.6, peak: 0.95 },
     begin = (q, out) => {
+      wide(q);
       wish = { seed: 1 + ((Math.random() * 1e6) | 0), hills: HILLS[q.hill] || 0, water: 0, woods: 0.5 };
       return make(q, out, wish);
     };
 
   // one stroke of a tool over some cells. S: the map as it was worked out; o.lift: which were raised in this stroke already. Gives back a map
   const stroke = (q, out, S, cells, t, lifted) => {
-    let { g, u, t: T } = q.map,
+    wide(q);
+    if (K.stroke) return K.stroke(q, S, cells, t, lifted);
+    const was = K.cells(q.map);
+    let { g, u, t: T } = was,
       why = "";
     const V = S.see,
       keep = k => V.landing(k) || V.yard[k];
@@ -81,8 +107,9 @@ const MAPPER = (() => {
           // at the foot of a cliff, or cut into the edge of one
           let ok = false;
           for (const l of [V.lev[k], V.lev[k] - 1]) {
-            if (l < 0 || ok) continue;
-            const m = { ...q.map, g: put(g, k, "r"), u: put(u, k, String(l)), t: put(T, k, ".") };
+            // (no use working it all out where nothing beside it is a level higher)
+            if (l < 0 || ok || !WAYS.some((_, w) => V.lev[beside(k, w)] === l + 1)) continue;
+            const m = { ...was, g: put(g, k, "r"), u: put(u, k, String(l)), t: put(T, k, ".") };
             if (shape({ ...q, map: m }, out).see.up[k] >= 0) {
               ({ g, u, t: T } = m);
               ok = true;
@@ -118,7 +145,7 @@ const MAPPER = (() => {
         T = put(T, k, t);
       }
     }
-    return { map: { ...q.map, g, u, t: T }, why };
+    return { map: { ...was, g, u, t: T }, why };
   };
   // all that hangs together with a cell and is like it
   const alike = (V, k) => {
@@ -135,39 +162,61 @@ const MAPPER = (() => {
     return L;
   };
 
+  const mark = m => {
+    const { g, u, t } = cells(m || {});
+    return [g, u, t].join();
+  };
+
   // H: maker in isles.js; q: the island; ends: buttons for the foot of the page; names: GROWS in made.js
   const page = (p, { H, q, out, ends, names, raise }) => {
     const { el } = H;
-    if (whose !== q.id || !q.map) {
+    wide(q);
+    // (one of ours is begun anew each time: what was undone before may lie on it otherwise now)
+    // (and so is one whose land has been changed elsewhere since, or undoing would take that away too)
+    if (whose !== q.id || !q.map || (K.ours && fresh !== q) || left !== mark(q.map)) {
+      fresh = q;
       whose = q.id;
+      near = false;
+      mid = [0, 0];
       done = [];
       undone = [];
       if (!q.map) q.map = begin(q, out);
       else wish = { seed: 1, hills: 0.5, water: 0.5, woods: 0.5 };
     }
+    left = mark(q.map);
     let S = shape(q, out),
       from = null, // where a box began
       to = null;
     const cv = el("canvas", "plan"),
       say = el("p", "dim"),
       walk = el("p", "walk"),
-      span = q.r * 1.24,
+      whole = q.r * 1.24,
+      large = q.r > 60,
       px = 560;
+    // (so near that a cell is as wide as on a middling island)
+    let span, k0;
+    const look = () => {
+      span = near && large ? 57 : whole;
+      const m = whole - span;
+      mid = mid.map(v => Math.max(-m, Math.min(m, v)));
+      k0 = px / 2 / span;
+    };
+    look();
     cv.width = cv.height = px;
     cv.tabIndex = 0;
     cv.setAttribute("role", "application");
     cv.setAttribute("aria-label", "The island from above. Arrow keys move, space paints.");
     walk.setAttribute("role", "status");
     const g = cv.getContext("2d"),
-      k0 = px / 2 / span,
-      at = v => px / 2 + v * k0;
+      ax = v => px / 2 + (v - mid[0]) * k0,
+      az = v => px / 2 + (v - mid[1]) * k0;
     const draw = () => {
       const V = S.see,
         w = C * k0,
         box = (k, c, by = 0) => {
           const [x, z] = middle(k);
           g.fillStyle = c;
-          g.fillRect(at(x) - w / 2 - by, at(z) - w / 2 - by, w + by * 2, w + by * 2);
+          g.fillRect(ax(x) - w / 2 - by, az(z) - w / 2 - by, w + by * 2, w + by * 2);
         },
         rim = f => {
           g.beginPath();
@@ -175,7 +224,7 @@ const MAPPER = (() => {
             const c = Math.cos((a / 72) * 6.2832),
               s = Math.sin((a / 72) * 6.2832),
               r = f / out({ x: 0, z: 0, r: q.r, p: q.p }, c, s);
-            g.lineTo(at(c * r), at(s * r));
+            g.lineTo(ax(c * r), az(s * r));
           }
           g.closePath();
         };
@@ -185,24 +234,29 @@ const MAPPER = (() => {
       g.strokeStyle = "#8a6242";
       g.lineWidth = 8 * k0;
       g.beginPath();
-      g.moveTo(at(i.dx * q.r * 0.84), at(i.dz * q.r * 0.84));
-      g.lineTo(at(i.dx * i.end), at(i.dz * i.end));
+      g.moveTo(ax(i.dx * q.r * 0.84), az(i.dz * q.r * 0.84));
+      g.lineTo(ax(i.dx * i.end), az(i.dz * i.end));
       g.stroke();
-      rim(1);
-      g.fillStyle = q.sand;
-      g.fill();
-      rim(0.77);
-      g.fillStyle = q.land;
-      g.fill();
+      // (what one of ours is made of is on its map, all of it)
+      if (!K.ours) {
+        rim(1);
+        g.fillStyle = q.sand;
+        g.fill();
+        rim(0.77);
+        g.fillStyle = q.land;
+        g.fill();
+      }
       for (let k = 0; k < ALL; k++) {
         if (V.d[k] > 1.05) continue;
         const [x, z] = middle(k),
-          X = at(x),
-          Z = at(z),
+          X = ax(x),
+          Z = az(z),
           c = V.g[k];
         if (V.lev[k] > 0) box(k, q.land, 0.5);
         if (V.lev[k] > 0) box(k, V.lev[k] > 1 ? "#ffffff70" : "#ffffff38");
-        if (c !== "." && !(c === "w" && V.d[k] > 1)) box(k, FILL[c], 0.5);
+        if (c !== "." && !(c === "w" && V.d[k] > 1)) box(k, FILL[c] || q.land, 0.5);
+        // (on ours every tile has a colour, and how high it lies goes over that)
+        if (K.ours && V.lev[k] > 0) box(k, V.lev[k] > 1 ? "#ffffff70" : "#ffffff38");
         if (V.landing(k) && V.d[k] < 0.84 && c === ".") box(k, "#cda87480");
         g.lineWidth = 1.5;
         if (c === "b" || c === "r") {
@@ -230,10 +284,22 @@ const MAPPER = (() => {
           g.stroke();
         }
       }
+      // (where what has been chosen can't go)
+      if (K.shut && (Object.hasOwn(THINGS, tool) || "wr+-".includes(tool)))
+        for (let k = 0; k < ALL; k++) if (K.shut(k, tool)) box(k, "#14283c38");
+      // (houses, signs and the like, which stay)
+      for (const [x, z, r, yaw] of S.marks || []) {
+        g.save();
+        g.translate(ax(x), az(z));
+        g.rotate(-yaw);
+        g.fillStyle = r > 8 ? "#b4543c" : "#7a4c34";
+        g.fillRect(-r * k0, -r * 0.8 * k0, r * 2 * k0, r * 1.6 * k0);
+        g.restore();
+      }
       if (S.yard) {
         const { x, z, w: a, h: b } = S.yard;
         g.save();
-        g.translate(at(x), at(z));
+        g.translate(ax(x), az(z));
         g.rotate(-q.dock);
         g.fillStyle = "#b4543c";
         g.fillRect(-a * k0, -b * k0, a * 2 * k0, b * 2 * k0);
@@ -247,14 +313,15 @@ const MAPPER = (() => {
         const c = V.t[k];
         if (c === ".") continue;
         const [x, z] = middle(k),
-          X = at(x),
-          Z = at(z),
+          X = ax(x),
+          Z = az(z),
           [name, , hard] = THINGS[c],
           tree = "TAC".includes(c),
           r = tree ? 0.62 : hard ? 0.4 : 0.17;
         g.fillStyle = HUE[name];
         g.strokeStyle = "#0005";
-        g.lineWidth = 1.5;
+        // (from far off an outline would be all there is of it)
+        g.lineWidth = Math.min(1.5, w * 0.12);
         for (const [a, b] of hard || c === "B"
           ? [[0, 0]]
           : [
@@ -279,8 +346,8 @@ const MAPPER = (() => {
         if (V.d[k] > 0.97) continue;
         const [x, z] = middle(k);
         g.beginPath();
-        g.moveTo(at(x) - w * 0.3, at(z) + w * 0.3);
-        g.lineTo(at(x) + w * 0.3, at(z) - w * 0.3);
+        g.moveTo(ax(x) - w * 0.3, az(z) + w * 0.3);
+        g.lineTo(ax(x) + w * 0.3, az(z) - w * 0.3);
         g.stroke();
       }
       g.strokeStyle = "#fff";
@@ -290,15 +357,15 @@ const MAPPER = (() => {
           x = L.map(v => v[0]),
           z = L.map(v => v[1]);
         g.strokeRect(
-          at(Math.min(...x)) - w / 2,
-          at(Math.min(...z)) - w / 2,
+          ax(Math.min(...x)) - w / 2,
+          az(Math.min(...z)) - w / 2,
           Math.max(...x) * k0 - Math.min(...x) * k0 + w,
           Math.max(...z) * k0 - Math.min(...z) * k0 + w,
         );
       }
       if (document.activeElement === cv && keys) {
         const [x, z] = middle(spot);
-        g.strokeRect(at(x) - w / 2, at(z) - w / 2, w, w);
+        g.strokeRect(ax(x) - w / 2, az(z) - w / 2, w, w);
       }
     };
     let keys = false;
@@ -311,26 +378,68 @@ const MAPPER = (() => {
     };
     const back = el("button", "", "Undo"),
       forth = el("button", "", "Redo"),
-      mend = el("button", "", "Make a way");
+      mend = el("button", "", "Make a way"),
+      zoom = el("button", ""),
+      by = [
+        ["↑", "North", 0, -1],
+        ["←", "West", -1, 0],
+        ["→", "East", 1, 0],
+        ["↓", "South", 0, 1],
+      ].map(([t, name, x, z]) => {
+        const b = el("button", "", t);
+        b.setAttribute("aria-label", "Look further " + name.toLowerCase());
+        b.onclick = () => shift(mid[0] + x * 40, mid[1] + z * 40);
+        return b;
+      });
+    // the part that is looked at, and how near
+    const shift = (x, z) => {
+      mid = [x, z];
+      look();
+      zoom.textContent = near ? "See it all" : "Closer";
+      zoom.className = near ? "less" : "more";
+      zoom.parentNode.hidden = zoom.hidden = !large;
+      by.forEach(b => (b.hidden = !near || !large));
+      draw();
+    };
+    zoom.onclick = () => {
+      near = !near;
+      // (first to where the landing stage is)
+      shift(...(near ? [Math.sin(q.dock) * q.r * 0.6, Math.cos(q.dock) * q.r * 0.6] : [0, 0]));
+    };
     const tell = t => {
       back.disabled = !done.length;
       forth.disabled = !undone.length;
       const L = S.lost.filter(k => S.see.d[k] < 0.97);
-      mend.hidden = !L.length;
-      walk.textContent = L.length
-        ? "Struck red: " +
-          L.length +
-          (L.length > 1 ? " places" : " place") +
-          " nobody can walk to from the landing stage."
-        : "Everything here can be walked to.";
-      if (t !== undefined) say.textContent = t || HINT[tool] || "";
+      mend.hidden = !L.length || !K.join;
+      if (K.ours) {
+        const n = K.many(q.map);
+        walk.textContent =
+          (n ? n + (n > 1 ? " squares are" : " square is") + " other than before." : "Nothing has been changed yet.") +
+          (L.length
+            ? " Struck red: " +
+              L.length +
+              (L.length > 1 ? " places" : " place") +
+              " nobody can walk to any more. They want steps or a bridge."
+            : "");
+      } else
+        walk.textContent = L.length
+          ? "Struck red: " +
+            L.length +
+            (L.length > 1 ? " places" : " place") +
+            " nobody can walk to from the landing stage."
+          : "Everything here can be walked to.";
+      if (t !== undefined) say.textContent = t || (K.ours && OURS[tool]) || HINT[tool] || "";
       draw();
     };
     // (what is undone: the map, and whether there is a house)
     const now = () => ({ map: q.map, cabin: q.grow.cabin });
-    const same = (a, b) => a.g === b.g && a.u === b.u && a.t === b.t && a.home === b.home;
+    const same = (...maps) => {
+      const [a, b] = maps.map(m => cells(m));
+      return a.g === b.g && a.u === b.u && a.t === b.t && a.home === b.home;
+    };
     const lay = (map, t) => {
       q.map = map;
+      left = mark(map);
       S = shape(q, out);
       tell(t);
     };
@@ -370,14 +479,14 @@ const MAPPER = (() => {
     let was = null,
       lifted = null,
       last = -1;
-    const paint = cells => {
+    const paint = L => {
       if (tool === "home") {
         if (!q.grow.cabin) q.grow.cabin = 1;
-        lay({ ...q.map, home: cells[0] }, "");
-        if (S.home !== cells[0]) tell("It doesn't fit just there, so it stands as near as it can.");
+        lay({ ...cells(q.map), home: L[0] }, "");
+        if (S.home !== L[0]) tell("It doesn't fit just there, so it stands as near as it can.");
         return;
       }
-      const r = stroke(q, out, S, cells, tool, lifted);
+      const r = stroke(q, out, S, L, tool, lifted);
       if (same(r.map, q.map)) tell(r.why);
       else lay(r.map, r.why);
     };
@@ -438,8 +547,8 @@ const MAPPER = (() => {
       };
     const cell = e => {
       const b = cv.getBoundingClientRect(),
-        x = ((e.clientX - b.left) / b.width - 0.5) * 2 * span,
-        z = ((e.clientY - b.top) / b.height - 0.5) * 2 * span;
+        x = ((e.clientX - b.left) / b.width - 0.5) * 2 * span + mid[0],
+        z = ((e.clientY - b.top) / b.height - 0.5) * 2 * span + mid[1];
       return cellAt(x, z);
     };
     cv.onpointerdown = e => {
@@ -465,6 +574,11 @@ const MAPPER = (() => {
         keys = true;
         const b = beside(spot, w);
         if (b >= 0) spot = b;
+        // (the picture comes along)
+        if (near && large) {
+          const p = middle(spot);
+          shift(...mid.map((v, i) => Math.max(p[i] - span * 0.8, Math.min(p[i] + span * 0.8, v))));
+        }
         if (was) over(spot);
         draw();
       } else if (e.key === " " || e.key === "Enter") {
@@ -526,7 +640,14 @@ const MAPPER = (() => {
       el(
         "div",
         "maker mapper",
-        el("div", "look", cv, say, walk, el("div", "row", back, forth, mend)),
+        el(
+          "div",
+          "look",
+          el("div", "at", cv, el("div", "row", zoom, ...by)),
+          say,
+          walk,
+          el("div", "row", back, forth, mend),
+        ),
         el(
           "div",
           "",
@@ -552,7 +673,7 @@ const MAPPER = (() => {
             "Things",
             [
               ...Object.entries(THINGS).map(([k, [n]]) => [k, names[n], HUE[n]]),
-              ["home", "The house", "#b4543c"],
+              ...(K.ours ? [] : [["home", "The house", "#b4543c"]]),
               ["x", "Clear away"],
             ],
             tool,
@@ -570,19 +691,33 @@ const MAPPER = (() => {
             how,
             k => (how = k),
           ),
-          el(
-            "details",
-            "",
-            el("summary", "ask", "Make one up"),
-            el("p", "dim", "A new island from a few wishes, to go on from."),
-            el("div", "set", ...slide("Hills", "hills"), ...slide("Water", "water"), ...slide("Woods", "woods")),
-            el("div", "row", roll),
-          ),
+          K.ours
+            ? null
+            : el(
+                "details",
+                "",
+                el("summary", "ask", "Make one up"),
+                el("p", "dim", "A new island from a few wishes, to go on from."),
+                el("div", "set", ...slide("Hills", "hills"), ...slide("Water", "water"), ...slide("Woods", "woods")),
+                el("div", "row", roll),
+              ),
         ),
       ),
       el("div", "row last", ...ends),
     );
     tell("");
+    shift(...mid);
   };
-  return { page, begin, stroke };
+  // for somebody who draws without the page (groundwork.js): f is given the parts for that island, and the page, should it be open on another, is as it was
+  const apart = (q, f) => {
+    const was = [K, tool, spot];
+    try {
+      wide(q);
+      return f(K);
+    } finally {
+      wide({ kit: was[0] });
+      [, tool, spot] = was;
+    }
+  };
+  return { page, begin, stroke, apart };
 })();

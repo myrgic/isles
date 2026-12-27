@@ -1,11 +1,13 @@
 // Letting an agent in to think for somebody of one's own (eidolons.js): Claude, or any other that speaks MCP. What it may do is settled in the seat (seat.js), as far as the player allows. The other end is agent.js, which lies beside the game. Two ways:
 // A link, one for each eidolon and the same for good. The link is itself the address of an MCP server that has this one body, so there is nothing else to say or to look up. It runs at WEB, and where WEB is empty there are no links. The game keeps a key for each, waits there with it whenever it is open, and is told the link; the key itself is never shown. Turned off, the link opens nothing until it is turned on again; a new one makes the old one worthless.
 // A code, for a program the agent has started on this computer (HERE): made up each time, and worth nothing once the player shuts it, goes away or loads the page anew.
-// No line is opened before somebody asks for one. The body wakes at the agent's first call and rests again when nothing has been asked for a while. The keys lie beside the save, which people pass on, and go into no log. For a script: HARNESS.link(id), .off(id), .fresh(id), .open(id), .shut(). eidolons.js calls start, part, gone, tick. Author: Cog.
+// No line is opened before somebody asks for one. The body wakes at the agent's first call and rests again when nothing has been asked for a while. The keys lie beside the save, which people pass on, and go into no log. For a script: HARNESS.link(id), .off(id), .fresh(id), .open(id), .shut(). eidolons.js calls start, part, waits, acts, where, gone, tick. Author: Cog.
 "use strict";
 const HARNESS = (() => {
   const WEB = /^https:\/\/(isles\.)?myrgic\.com$/.test(location.origin) ? "wss://isles-relay.myrgic.com/game" : "", // (it takes games from our own pages alone)
     HERE = [47611, 47612, 47613, 47614, 47615].map(p => "ws://127.0.0.1:" + p + "/game"),
+    // is every player told the address of the connector that is the same for everybody? Not before the relay has a computer that is always on: then make this true, and nothing else has to be changed. A dev version tells it anyway. The address works either way, and so do the links
+    TOLD = false,
     LETTERS = "abcdefghijkmnpqrstuvwxyz23456789",
     LINKS = "isles.links",
     KEY = /^[a-km-np-z2-9]{32}$/,
@@ -67,7 +69,7 @@ const HARNESS = (() => {
     const r = await seat.call(name === "join" ? "look" : name, args);
     if (name === "join" && !r.isError)
       r.text = seat.about() + "\n\nYou may: " + seat.tools.map(t => t.name).join(", ") + ".\n\n" + r.text;
-    if (document.hidden)
+    if (document.hidden && !BOT.seldom)
       r.text +=
         "\n\n(The player has something else in front of the game just now, and the isles stand still until they look again.)";
     return r;
@@ -263,7 +265,8 @@ const HARNESS = (() => {
     if (!H.mine(id)) throw new Error("Nobody of yours is called that.");
     if (Object.keys(L).filter(i => i !== id && L[i].on && H.mine(i)).length >= MOST)
       throw new Error("Only " + MOST + " can have a link that is on. Turn another one off first.");
-    L[id] = !r || fresh ? { k: chance(32), l: "", on: 1 } : { ...r, on: 1 };
+    // (turned on by the player it is the player's own again; bot.js marks it anew where an agent asks)
+    L[id] = !r || fresh ? { k: chance(32), l: "", on: 1 } : { ...r, on: 1, lent: 0 };
     keep(L);
     hang(id);
     dial(id);
@@ -292,6 +295,77 @@ const HARNESS = (() => {
       const r = has(id);
       return WEB && r && r.on && r.l ? WEB.replace(/^ws/, "http").replace(/game$/, slug(id) + "/" + r.l) : "";
     };
+
+  const copy = async (t, say) => {
+    await navigator.clipboard.writeText(t);
+    H.toast(say, "Copied");
+  };
+  const SECRET = "Give it to your agent, and to nobody else.";
+
+  // ---- its part of the page of all of them
+  // how somebody's link is doing: "" without one that is on
+  const waits = id => {
+    const r = has(id),
+      x = up.get(id);
+    if (!WEB || !r || !r.on || (x && x.seat)) return "";
+    if (H.me() === id) return "That's you just now. The link is on, and opens nothing until you are somebody else.";
+    return x && x.live.size
+      ? "The link is on. An agent can come in."
+      : x && x.other && !x.w
+        ? "Your isles are open in another tab, and the link leads there."
+        : x && x.tried
+          ? "The way in doesn't answer just now. It is tried again by itself."
+          : "One moment…";
+  };
+  // what can be done with it: what a button says, what it does, and all of it for whoever has it read aloud
+  const acts = id => {
+    const r = has(id),
+      at = href(id),
+      of = " for " + title(id);
+    // (nobody else can be whom the player is: a link that is on can be turned off, and that is all)
+    if (H.me() === id) return r && r.on ? [["Turn it off", () => off(id), "Turn the link off" + of]] : [];
+    if (!r || !r.on)
+      return [
+        r
+          ? ["Turn the link on", () => link(id), "Turn the link on" + of]
+          : ["Make a link", () => link(id), "Make a link" + of],
+      ];
+    return [
+      ...(at ? [["Copy the link", () => copy(at, SECRET), "Copy the link" + of]] : []),
+      ...(at
+        ? [["Share", () => SHARE.open({ kind: "eidolon", name: title(id), url: at, back: show => show("agents") }), "Share the link" + of]] // prettier-ignore
+        : []),
+      ["Turn it off", () => off(id), "Turn the link off" + of],
+    ];
+  };
+  const HOW =
+    "In Claude on the web, under Connectors: Add custom connector. The link is the address, and there is nothing to sign in to. Then say: Join me on Myrgic Isles. Once it is there, it works on a phone as well.";
+  const where = () => {
+    if (!WEB) return [];
+    const { el, button } = H,
+      at = WEB.replace(/^ws/, "http").replace(/game$/, "mcp");
+    return [
+      el("h3", "", "Where to put a link"),
+      el("p", "", HOW),
+      ...(TOLD || !(ENGINE.pack.build || {}).release
+        ? [
+            el(
+              "p",
+              "",
+              "Or add the connector that is the same for everybody. Call it Myrgic Isles, give it this address, and tell your agent the link:",
+            ),
+            el("p", "words", at),
+            el(
+              "div",
+              "row",
+              button("Copy the address", () =>
+                copy(at, "It opens nothing by itself: your agent needs a link as well."),
+              ),
+            ),
+          ]
+        : []),
+    ];
+  };
 
   // ---- its part of somebody's page
   // (the page is drawn anew now and then: what was unfolded stays so)
@@ -335,10 +409,10 @@ const HARNESS = (() => {
             el(
               "div",
               "row",
-              button("Copy it", async () => {
-                await navigator.clipboard.writeText(at);
-                H.toast("Give it to your agent, and to nobody else.", "Copied");
-              }),
+              button("Copy it", () => copy(at, SECRET)),
+              button("Share", () =>
+                SHARE.open({ kind: "eidolon", name: who, url: at, back: show => show("eidolon", id) }),
+              ),
               button("Turn it off", () => off(id)),
               button("Make a new one", () => {
                 link(id, true);
@@ -374,11 +448,7 @@ const HARNESS = (() => {
       folded(
         "link",
         "Where to put it",
-        el(
-          "p",
-          "",
-          "In Claude on the web, under Connectors: Add custom connector. The link is the address, and there is nothing to sign in to. Then say: Join me on Myrgic Isles. Once it is there, it works on a phone as well.",
-        ),
+        el("p", "", HOW),
         ...(at
           ? [
               el("p", "", "In Claude Code, once, in a terminal:"),
@@ -398,10 +468,7 @@ const HARNESS = (() => {
         el(
           "div",
           "row",
-          button("Copy it", async () => {
-            await navigator.clipboard.writeText(words);
-            H.toast("Give it to your agent, and to nobody else.", "Copied");
-          }),
+          button("Copy it", () => copy(words, SECRET)),
           button("Shut it again", () => shut()),
         ),
         el(
@@ -435,10 +502,18 @@ const HARNESS = (() => {
     if (on) return [...linkPart(id), el("h3", "", "An agent on this computer"), ...codePart(id)];
     return [...linkPart(id), folded("code", "Or without a link, on this computer alone", ...codePart(id))];
   };
+  const recall = () => {
+    const L = kept(),
+      gone = Object.keys(L).filter(id => L[id] && L[id].lent && L[id].on);
+    for (const id of gone) off(id);
+    return gone;
+  };
   return {
     start: h => {
       H = h;
       if (!WEB) return;
+      // (the player said no while other isles were open: what an agent had been given here goes now)
+      if (!BOT.allowed) recall();
       addEventListener("storage", elsewhere);
       addEventListener("online", all);
       addEventListener("focus", all);
@@ -446,6 +521,15 @@ const HARNESS = (() => {
       setInterval(feel, 45000);
       all();
     },
+    web: !!WEB, // (are there links at all?)
+    // an agent on this page was given that one's link (bot.js): it is marked, and stays so with whoever it belongs to. recall: all of those are turned off, and it says whose they were
+    lent: id => {
+      const L = kept();
+      if (!L[id] || L[id].lent) return;
+      L[id].lent = 1;
+      keep(L);
+    },
+    recall,
     link,
     off,
     fresh: id => link(id, true),
@@ -454,6 +538,9 @@ const HARNESS = (() => {
     open,
     shut,
     part,
+    waits,
+    acts,
+    where,
     get code() {
       return X && X.live.size ? X.code : "";
     },

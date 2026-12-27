@@ -164,14 +164,23 @@ const LOCALS = (() => {
       // (he jokes about what people did all day in old online worlds. The words are ours: no names, places or lines out of any game. His model is in tools/blender/animals.py)
       knight: {
         name: "Sir Trimley",
-        isle: "loose",
-        at: FOLK_AT.loose[1],
+        // (he goes where his raft lies: greenhorn.js.)
+        get isle() {
+          return GREENHORN.ports()[0].id;
+        },
+        get at() {
+          const i = GREENHORN.ports()[0],
+            [x, z] = GREENHORN.berth(i).man;
+          return [x - i.x, z - i.z];
+        },
+        ferry: () => GREENHORN,
         size: 20,
         likes: ["fish", "d_pie", "d_cake"],
         do: "trim",
         first:
-          "Halt! Free armour trimming! Black, with gold round the edges, did it myself. Just hand yours over and look the other way. …Why does everybody walk off?",
+          "Halt! Free armour trimming! Black, with gold round the edges, did it myself. Just hand yours over and look the other way. …Why does everybody walk off? Fine. That's my raft, then. It goes to Greenhorn Isle, where one learns things.",
         says: [
+          "The raft's mine. It goes to Greenhorn Isle and back. I've asked it to go elsewhere. It's a raft of habit.",
           "I've been chopping the same tree for nine years. I'm level 92. That's halfway to 99. I've done the sums. I cried.",
           "A stranger asked me to follow him north and bring everything I own. Lovely chap. I own a bucket now.",
           "I walk one square at a time. You just sort of… slide about, don't you? Disgusting.",
@@ -232,6 +241,107 @@ const LOCALS = (() => {
           "Tomorrow you will ask me what I said today.",
         ],
       },
+      hern: {
+        name: "Hern",
+        isle: "marsh",
+        at: FOLK_AT.marsh[1],
+        size: 20.5,
+        likes: ["fish", "i_lotus", "d_tea"],
+        do: "tide",
+        first:
+          "Shh. …There. It turned. I'm Hern. I keep the tide tables. I've read them all, and I shan't spoil the ending.",
+        says: [
+          "It comes in. It goes out. People will tell you there's more to it. There isn't, and it's wonderful.",
+          "I stood on one leg from Tuesday to Thursday. One does lose track of the other.",
+          "The coat was my uncle's. So was the disapproval.",
+          "I need the spectacles for reading. I need the bill for everything else.",
+          "Low water at four. High water at ten. Tea at any time.",
+        ],
+      },
+      tico: {
+        name: "Tico",
+        isle: "palm",
+        at: FOLK_AT.palm[1],
+        size: 14,
+        likes: ["i_coconut", "i_berry", "d_ice"],
+        do: "shake",
+        first:
+          "Heyyy, you made it! I don't know you, but you made it! I'm Tico. It's five o'clock somewhere, and I've stopped checking where.",
+        says: [
+          "This bill? Mostly air. So am I. We get along.",
+          "I've got nine shirts and they're all this shirt.",
+          "Coco owes me forty shells. Coco says it's under the left one.",
+          "If you can hear the music, you're at the party. If you can't, hum.",
+          "People ask what's in the drink. Fruit. And a tiny umbrella. The umbrella's the good part.",
+        ],
+      },
+      mort: {
+        name: "Mort",
+        isle: "loose",
+        at: FOLK_AT.loose[2],
+        size: 19,
+        likes: ["i_shroom", "d_soup", "d_cake"],
+        do: "stone",
+        first:
+          "My deepest sympathies. Whatever it was. I am Mort. I do funerals, mostly for umbrellas. It's windy here.",
+        says: [
+          "Somebody sat on the hat. It was a very moving service otherwise.",
+          "I'm told I hunch. I'm told by people looking down at me, so there we are.",
+          "Wisp and I are old friends. Well. Wisp is old. I'm patient.",
+          "Everything ends. Except the washing up.",
+          "I buried a sandwich last week. It was a lovely sandwich. I dug it up again.",
+        ],
+      },
+      sol: {
+        name: "Sol",
+        isle: "pine",
+        at: FOLK_AT.pine[2],
+        size: 18,
+        likes: ["i_pepper", "i_apple", "d_pie"],
+        do: "pose",
+        first:
+          "Halt! …Good. You halted beautifully. I am Sol. I wake the sun. We've an arrangement: I shout, it comes.",
+        says: [
+          "It has never once been late. I've never once been thanked.",
+          "These breeches are the height of fashion. I've seen the fashion. I've stood on it.",
+          "The snooze button is a coward's invention.",
+          "Estoc stands on one leg. I respect it. I couldn't, in these boots.",
+          "Chin up. Higher. There. Now you've got a neck.",
+        ],
+      },
+      pip: {
+        name: "Pip",
+        isle: "high",
+        at: FOLK_AT.high[0],
+        size: 9.5,
+        likes: ["fish", "i_honey", "d_jelly"],
+        do: "post",
+        first: "Post! Post post post! Are you the lighthouse? No? You're very tall for not a lighthouse. I'm Pip!",
+        says: [
+          "Neither rain nor sleet nor, I forget the rest, I was already gone.",
+          "I only dropped ONE letter in the sea and it was a bill. Get it? A bill!",
+          "Captain Bill's boat is quite fast. For a boat.",
+          "Goggles are for flying. They're up because I'm not. They're down when I am. It's a system!",
+          "This one's addressed to 'the moon'. Not enough stamps.",
+        ],
+      },
+      tyto: {
+        name: "Tyto",
+        isle: "lantern",
+        at: FOLK_AT.lantern[2],
+        size: 15,
+        likes: ["d_tea", "i_shroom", "d_cake"],
+        do: "tale",
+        first:
+          "Oh, do come in. It's all outside, but do. I'm Tyto. This is the night library. The books are asleep, so I'll have to tell you them.",
+        says: [
+          "You may borrow a story for as long as you like. They come back by themselves.",
+          "I can hear a page turn from the other side of the island. I know who folds the corners.",
+          "My face is this shape for listening. People think it's for being looked at. It's all right. It does both.",
+          "Rook borrowed the one about the tower four times. I haven't said anything.",
+          "The dark is only the day with its cover closed.",
+        ],
+      },
     },
     OLD = { mossy: "Mossy", nettle: "Nettle", raccoon: "Madam Tuppence", bill: "Captain Bill" };
   let H = null,
@@ -244,7 +354,7 @@ const LOCALS = (() => {
     clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
     one = L => L[Math.floor(Math.random() * L.length)],
     ground = (x, z) => H.isles.h(x, z),
-    isleOf = k => H.isles.L.find(i => i.id === L[k].isle);
+    isleOf = (k, id = L[k].isle) => H.isles.L.find(i => i.id === id);
   const of = k => {
     const all =
         H.S.locals && typeof H.S.locals === "object" && !Array.isArray(H.S.locals) ? H.S.locals : (H.S.locals = {}),
@@ -333,6 +443,54 @@ const LOCALS = (() => {
         );
         SOUND.clink();
         for (let n = 0; n < 18; n++) spark(A.st.me.x + rnd(-4, 4), A.st.me.y + rnd(2, 14), A.st.me.z + rnd(-4, 4), [1, 0.8, 0.3], rnd(3, 8)); // prettier-ignore
+        daily(k, b);
+      },
+    },
+    // the birds: a word a day, a dance, a pose
+    tide: {
+      word: "Ask about the tide",
+      go: (k, b) => {
+        const F = H.words.fish.filter(f => f.at && f.at.includes("marsh")),
+          f = F.length ? one(F) : null;
+        say(b, H.fresh(["It is on its way out. It said to say goodbye.", "Turning. You can tell by the frogs. They all look left.", "High at the full moon, and a little smug about it.", ...(f ? ["The water's right for a " + f.name.toLowerCase() + ". " + when(f.tod || f.when) + " You didn't hear it from me."] : [])])); // prettier-ignore
+        daily(k, b);
+      },
+    },
+    shake: {
+      word: "Dance",
+      go: (k, b) => {
+        A.strike(b, "dance");
+        A.strike(A.st.me, "dance");
+        H.say(b, H.fresh(["That's it! From the hips! Do you have hips? Use what you've got!", "Left wing! Other left wing!", "You're terrible! It's great! Keep going!"])); // prettier-ignore
+        daily(k, b);
+      },
+    },
+    stone: {
+      word: "Hear your epitaph",
+      go: (k, b) => {
+        say(b, H.fresh(["\u201cWent to see what the noise was.\u201d It's a classic.", "\u201cStill owes Tico for the umbrella.\u201d Short. People like short.", "\u201cSaid it was only a small dragon.\u201d I do three of those a year.", "\u201cHere lies nobody. They're at the pond.\u201d I'd be glad to use that one for a good while yet.", "\u201cPressed the button.\u201d No further questions."])); // prettier-ignore
+        daily(k, b);
+      },
+    },
+    pose: {
+      word: "Strike a pose",
+      go: (k, b) => {
+        A.strike(b, "flex");
+        A.strike(A.st.me, "flex");
+        H.say(b, H.fresh(["YES. Hold it. Hold it! The sun's looking!", "Magnificent! A little less elbow. No! More! MORE elbow!", "Behold! …Nobody's beholding. No matter. WE behold."])); // prettier-ignore
+        daily(k, b);
+      },
+    },
+    post: {
+      word: "Help with the post",
+      go: (k, b) => {
+        course(k, b, spots({ x: b.x, z: b.z }, 7, 20, 92), 46, { c: [0.55, 0.85, 1], go: "Seven letters, seven doorsteps, no doors. Run!", yes: "ALL of them?! With LEGS?! You're hired! There's no money in it!", no: "It's fine! It's fine. They're only birthday cards. For yesterday." }); // prettier-ignore
+      },
+    },
+    tale: {
+      word: "Borrow a story",
+      go: (k, b) => {
+        say(b, H.fresh(["There was a lighthouse that was afraid of the dark. So it kept a light on. So nobody else had to be.", "A moth fell in love with the moon, and went the long way round, and that is why there is a tide.", "Two islands had not spoken for years. Then somebody rowed across for a cup of sugar. The end. It's my favourite.", "Once there was a tower that wanted to see the sea. It took one step a year. Go and ask Rook how it ends.", "A child planted a shell and watered it. Everybody laughed. Listen, though. Put your ear to the ground."])); // prettier-ignore
         daily(k, b);
       },
     },
@@ -497,7 +655,7 @@ const LOCALS = (() => {
       t = L[k].first;
       H.log("Met " + L[k].name + ", on " + isleOf(k).name + ".");
     }
-    H.chat(b, () => t || H.fresh(L[k].says));
+    H.chat(b, () => t || ASIDE.of(k) || H.fresh(L[k].says));
     if (q.day !== day) {
       q.day = day;
       closer(k, b, 3);
@@ -521,6 +679,11 @@ const LOCALS = (() => {
       g = q.gave !== MORE.today() && q.met && gift(k);
     o.act = Object.assign(["Talk to " + L[k].name, () => talk(k, b)], { on: b });
     if (q.met) o.fish = [DO[L[k].do].word, () => DO[L[k].do].go(k, b)];
+    // (who has a boat offers to take one over first of all, and what else there is to do with them comes after it)
+    if (L[k].ferry) {
+      if (o.fish) o.also = Object.assign(o.fish, { on: b });
+      o.fish = [L[k].ferry().WAY, () => H.through(L[k].ferry())];
+    }
     if (g)
       o.deck = [
         "Give " + L[k].name + " " + g[0],
@@ -590,6 +753,8 @@ const LOCALS = (() => {
         continue;
       }
       let b = B.get(k);
+      // (one who has moved to another island since: his raft is there now)
+      if (b && b.lives !== i.id) b = null;
       if (!b) {
         // (as near to their place as there is room)
         let at = [i.x + L[k].at[0], i.z + L[k].at[1]];
@@ -608,6 +773,7 @@ const LOCALS = (() => {
         b.yaw = b.want = b.home;
         b.work = [Math.sin(b.home) * 8, Math.cos(b.home) * 8];
         b.live = {};
+        b.lives = i.id;
         B.set(k, b);
       }
       const l = Math.hypot(m.x - b.x, m.z - b.z);

@@ -13,13 +13,12 @@ const FIRESIDE = (() => {
     PHRASES = 4,
     // what each of them plays on, how that is held (right arm, elbow, left arm, elbow) and how it sounds
     PLAYS = {
-      slowbrow: "chimes",
       bobobson: "drum",
       rince: "uke",
       vroku: "uke",
       duke: "flute",
       wingnut: "chimes",
-      cog: "chimes",
+      ...RESIDENTS.each("plays"),
       storm: "drum",
     },
     HELD = {
