@@ -5,7 +5,7 @@
 "use strict";
 const FLEET = (() => {
   // kept: how many friends' islands the chart has room for; out: how many of them can lie in the sea at once, on a phone and elsewhere; put: things on one
-  const PHONE = matchMedia("(pointer:coarse)").matches,
+  const PHONE = HANDS.phone,
     MOST = { kept: 24, out: PHONE ? 5 : 8, laid: 8, put: 24 };
   let H = null,
     unkept = false,

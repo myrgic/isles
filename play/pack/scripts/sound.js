@@ -10,7 +10,11 @@ const SOUND = (() => {
     N = null, // what is in it
     T = 0,
     level = 1,
-    tune = 1;
+    tune = 1,
+    // how loud each kind of sound is: the sea and the weather, steps and things, voices, buttons. even: loud and quiet closer together; back: goes on when another window is in front
+    mix = { air: 1, fx: 1, say: 1, ui: 1, even: 0, back: 1 },
+    on = "near", // (which of them what is played now belongs to)
+    behind = false;
   // ---- the pieces
   const noise = (c, secs, soft) => {
     const n = Math.floor(c.sampleRate * secs),
@@ -47,16 +51,24 @@ const SOUND = (() => {
   };
   let calm = false, // (a film with a sound of its own is on: reel.js)
     deep = false; // (his head is under water)
+  const loud = () => (calm || (behind && !mix.back) ? 0 : 0.95 * level),
+    evened = n => {
+      n.press.threshold.value = mix.even ? -34 : -14;
+      n.press.ratio.value = mix.even ? 9 : 5;
+    };
   const build = c => {
     const n = { rough: noise(c, 4, 1), soft: noise(c, 6.4, 0.08) };
     const press = c.createDynamicsCompressor();
-    press.threshold.value = -14;
-    press.ratio.value = 5;
+    n.press = press;
     press.connect(c.destination);
     // (all of it goes through this: with one's head under water only what is low gets by)
     n.wet = filter(c, "lowpass", deep ? 620 : 20000, 0.5, press);
-    n.all = gain(c, calm ? 0 : 0.95 * level, n.wet);
-    n.near = gain(c, 1, n.all);
+    n.all = gain(c, loud(), n.wet);
+    n.near = gain(c, mix.fx, n.all);
+    n.air = gain(c, mix.air, n.all);
+    n.say = gain(c, mix.say, n.all);
+    n.ui = gain(c, mix.ui, n.all);
+    evened(n);
     // a little room for the notes to ring in
     n.music = gain(c, 0.5 * tune, n.all);
     const d = c.createDelay(1),
@@ -69,7 +81,7 @@ const SOUND = (() => {
     SCORE.build(c, n.music);
     const run = (buf, type, hz, q) => {
       const s = c.createBufferSource(),
-        g = gain(c, 0, n.near),
+        g = gain(c, 0, n.air),
         f = filter(c, type, hz, q, g);
       s.buffer = buf;
       s.loop = true;
@@ -94,7 +106,7 @@ const SOUND = (() => {
     if (!C || vol < 0.002) return;
     const t = C.currentTime + at,
       s = C.createBufferSource(),
-      g = gain(C, 0, to || N.near),
+      g = gain(C, 0, to || N[on]),
       f = filter(C, type, hz, q, g);
     s.buffer = N.rough;
     s.connect(f);
@@ -108,7 +120,7 @@ const SOUND = (() => {
     if (!C || vol < 0.002) return;
     const t = C.currentTime + at,
       o = C.createOscillator(),
-      g = gain(C, 0, to || N.near);
+      g = gain(C, 0, to || N[on]);
     o.type = type;
     o.frequency.setValueAtTime(hz, t);
     if (bend) o.frequency.exponentialRampToValueAtTime(Math.max(30, hz * bend), t + secs);
@@ -326,7 +338,7 @@ const SOUND = (() => {
         type: b.size > 22 ? "triangle" : "square",
         at: i * 0.082,
         bend: 1.08,
-        to: N.voice || (N.voice = filter(C, "lowpass", 1500, 0.6, N.near)),
+        to: N.voice || (N.voice = filter(C, "lowpass", 1500, 0.6, N.say)),
       });
     }
   };
@@ -444,7 +456,7 @@ const SOUND = (() => {
       note(root * (n % 8 === 6 ? 1.5 : 1), hot === 2 ? 0.15 : 0.24, (hot === 2 ? 0.085 : 0.075) * v, {
         type: "sawtooth",
         bend: hot === 2 && n % 4 === 2 ? 0.5 : 1.01,
-        to: N.dub || (N.dub = filter(C, "lowpass", 420, 7, N.near)),
+        to: N.dub || (N.dub = filter(C, "lowpass", 420, 7, N.air)),
       });
     if (N.dub)
       N.dub.frequency.setTargetAtTime(
@@ -461,7 +473,7 @@ const SOUND = (() => {
         note(root * 4 * 2 ** (k / 12), 2.6, 0.012 * v, {
           type: "sawtooth",
           soft: 0.5,
-          to: N.pad2 || (N.pad2 = filter(C, "lowpass", 1100, 1, N.near)),
+          to: N.pad2 || (N.pad2 = filter(C, "lowpass", 1100, 1, N.air)),
         });
   };
   const hit = (k = 1) => {
@@ -633,7 +645,7 @@ const SOUND = (() => {
           bend: 0.72,
           type: "sawtooth",
           soft: 0.05,
-          to: N.cry || (N.cry = filter(C, "bandpass", 1500, 1.6, N.near)),
+          to: N.cry || (N.cry = filter(C, "bandpass", 1500, 1.6, N.air)),
         });
     }
     // timbers, and wings
@@ -644,7 +656,7 @@ const SOUND = (() => {
         type: "sawtooth",
         bend: rnd(1.35, 0.8),
         soft: 0.12,
-        to: N.wood || (N.wood = filter(C, "bandpass", 420, 3, N.near)),
+        to: N.beam || (N.beam = filter(C, "bandpass", 420, 3, N.air)),
       });
     }
     if (WYRM.up && (flap -= dt) < 0) {
@@ -679,25 +691,41 @@ const SOUND = (() => {
     document.addEventListener("visibilitychange", () => {
       if (C) document.hidden ? C.suspend() : level > 0 && C.resume();
     });
+    for (const [k, v] of [["blur", true], ["focus", false]]) addEventListener(k, e => { if (e.target !== window) return; behind = v; if (N) N.all.gain.setTargetAtTime(loud(), C.currentTime, 0.2); }); // prettier-ignore
   };
-  const set = (l, t) => {
-    level = l;
-    tune = t;
-    SCORE.set(l > 0 ? t : 0);
+  const set = (l, t, m) => {
+    const v = (q, d = 1) => (typeof q === "number" && isFinite(q) ? clamp(q) : d);
+    level = v(l);
+    tune = v(t);
+    if (m) mix = { air: v(m.air), fx: v(m.fx), say: v(m.say), ui: v(m.ui), even: v(m.even, 0), back: v(m.back) };
+    SCORE.set(level > 0 ? tune : 0);
     if (!C) return;
-    N.all.gain.setTargetAtTime(calm ? 0 : 0.95 * level, C.currentTime, 0.1);
-    N.music.gain.setTargetAtTime(0.5 * tune, C.currentTime, 0.1);
+    const to = (g, q) => g.gain.setTargetAtTime(q, C.currentTime, 0.05);
+    to(N.all, loud());
+    to(N.music, 0.5 * tune);
+    to(N.near, mix.fx);
+    to(N.air, mix.air);
+    to(N.say, mix.say);
+    to(N.ui, mix.ui);
+    evened(N);
     if (level > 0) C.resume();
   };
   // nothing of the game is heard as long as this holds
   const hush = v => {
     calm = v;
-    if (N) N.all.gain.setTargetAtTime(v ? 0 : 0.95 * level, C.currentTime, v ? 0.05 : 0.3);
+    if (N) N.all.gain.setTargetAtTime(loud(), C.currentTime, v ? 0.05 : 0.3);
   };
   const safe =
-    f =>
+    (f, bus = "near") =>
     (...a) => {
-      if (C && N && level > 0) f(...a);
+      if (!(C && N && level > 0)) return;
+      const was = on;
+      on = bus;
+      try {
+        f(...a);
+      } finally {
+        on = was;
+      }
     };
   // (also with the sound off: it may be on again before he comes up)
   const under = v => {
@@ -706,17 +734,25 @@ const SOUND = (() => {
   };
   return {
     start,
-    tick,
+    // (what the sea, the wind and the beasts do of themselves)
+    tick: dt => {
+      on = "air";
+      try {
+        tick(dt);
+      } finally {
+        on = "near";
+      }
+    },
     set,
-    talk: safe(talk),
-    pop: safe(pop),
-    toll: safe(toll),
-    chimes: safe(chimes),
-    voice: safe(voice),
+    talk: safe(talk, "say"),
+    pop: safe(pop, "ui"),
+    toll: safe(toll, "air"),
+    chimes: safe(chimes, "air"),
+    voice: safe(voice, "say"),
     hit: safe(hit),
     drop: safe(dropped),
     static: safe(hiss),
-    ui: safe(ui),
+    ui: safe(ui, "ui"),
     plop: safe(plop),
     shutter: safe(shutter),
     prize: safe(prize),
@@ -738,7 +774,7 @@ const SOUND = (() => {
     buzz: safe(buzz),
     door: safe(door),
     boom: safe(boom),
-    thunder: safe(thunder),
+    thunder: safe(thunder, "air"),
     fathom: safe(fathom),
     maw: safe(maw),
     surge: safe(surge),

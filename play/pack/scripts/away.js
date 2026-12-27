@@ -34,7 +34,7 @@ const AWAY = (() => {
       [m.x, m.z] = [p.spot[0] + [0, 6, -6, 11][H.berth()], p.spot[1]];
       m.act = "";
       m.actK = 0;
-      A.enter(p.id, p.id);
+      A.enter(p.id, p.id, true); // (the isles stay as they are till one is back)
       A.replant();
       m.y = A.high(m.x, m.z, 6);
       m.yaw = m.want = p.face;
@@ -83,6 +83,7 @@ const AWAY = (() => {
     [st.yaw, st.pitch, st.zoom] = [kept.yaw, kept.pitch, kept.zoom];
     kept = null;
     folk = [];
+    if (p.home) p.home();
     H.moved();
     if (why) H.toast(why);
   };

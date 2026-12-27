@@ -226,7 +226,8 @@ const COUNTER = (() => {
       fov = tall ? 0.82 : 0.62,
       lower = r => Math.tan(fov / 2) * r * clamp(card + 0.03, 0.2, 0.55);
     let want, look;
-    if (q) {
+    if (q && q.view) [want, look] = q.view(tall, card);
+    else if (q) {
       const g = A.high(q.x, q.z),
         d = Math.atan2(at[0] - q.x, at[1] - q.z),
         r = Math.max(tall ? 21 : 19, (q.high * 0.62 + 3) / Math.tan(fov / 2) / (1 - card)),

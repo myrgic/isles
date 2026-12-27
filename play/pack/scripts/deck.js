@@ -22,8 +22,8 @@ const DECK = (() => {
       );
     };
     const wa = wide(-aft) - 0.9,
-      my = masts === 1 ? [y0 + long * 0.4] : [y0 + long * 0.29, y0 + long * 0.61],
-      tall = masts === 1 ? 74 : 80,
+      my = { 1: [0.4], 2: [0.29, 0.61], 3: [0.24, 0.47, 0.69] }[masts].map(t => y0 + long * t),
+      tall = [74, 80, 78][masts - 1],
       // what stands about: [across, along, how near one gets]
       things = [
         ...my.map(y => [0, -y, 2.4]),
@@ -35,7 +35,7 @@ const DECK = (() => {
         // (the crack behind the crates and the shrouds: in is easy, out isn't)
         ...(masts === 1 ? [1, -1].map(q => [q * 8.6, -(y0 + long * 0.483), 2.6]) : []),
 
-        ...(masts === 1 ? [0.44] : [0.36, 0.54]).flatMap(f =>
+        ...{ 1: [0.44], 2: [0.36, 0.54], 3: [0.33, 0.42, 0.54, 0.62] }[masts].flatMap(f =>
           [1, -1].map(q => [q * (wide(-(y0 + long * f)) - 4), -(y0 + long * f), 2.7]),
         ),
       ];
@@ -79,6 +79,8 @@ const DECK = (() => {
     };
     const top = my[my.length - 1];
     return {
+      // (before the door of the cabin)
+      door: [0, -(aft - 4)],
       free,
       round,
       wheel: [0, -(aft + long * 0.085) - 4.6],
@@ -86,7 +88,7 @@ const DECK = (() => {
       nest: { x: 0, z: -top + 2.1, y: tall - 8.4 },
     };
   };
-  const PLAN = { sloop: plan(68, 11.5, 1), brigantine: plan(92, 13, 2) };
+  const PLAN = { sloop: plan(68, 11.5, 1), brigantine: plan(92, 13, 2), galleon: plan(122, 16, 3) };
   const mine = () => H.g.riding === null,
     here = () => PLAN[H.ship().kind];
   const start = h => {
@@ -317,6 +319,8 @@ const DECK = (() => {
     if (at.climb) return null;
     if (at.nest) return [(near = "Climb down"), climb];
     if (at.y < HIGH - 1 && Math.hypot(at.x - P.mast[0], at.z - P.mast[1]) < 6.5) return [(near = "Climb up"), climb];
+    if (at.y < HIGH - 1 && Math.hypot(at.x - P.door[0], at.z - P.door[1]) < 6)
+      return [(near = "Go below"), () => CABIN.enter()];
     if (!mine()) return [(near = "Sit down again"), back];
     if (Math.hypot(at.x - P.wheel[0], at.z - P.wheel[1]) < 7.5) return [(near = "Take the wheel"), back];
     return null;
@@ -339,7 +343,7 @@ const DECK = (() => {
     place: () => (at ? [at.x, at.z, at.y, A.turn(at.yaw - H.ship().yaw)].map(v => Math.round(v * 100) / 100) : 0),
     seen: e => {
       if (!Array.isArray(e)) return null;
-      const L = [num(e[0], -16, 16), num(e[1], -50, 56), num(e[2], 0, 82), num(e[3], -7, 7)];
+      const L = [num(e[0], -20, 20), num(e[1], -62, 72), num(e[2], 0, 90), num(e[3], -7, 7)];
       return L.includes(null) ? null : L;
     },
   };

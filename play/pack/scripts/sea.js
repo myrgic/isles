@@ -12,7 +12,8 @@ const SWELL = (() => {
     REACH = 420,
     CELL = 10,
     // from how far off an island's middle the water is free to rise
-    CALM = i => i.r * (i.old ? 1.1 : i.cut ? 1.15 : 1.2) + 66,
+    // (as far as its arms reach: the swell lies over whatever it isn't told of)
+    CALM = i => (i.arms ? i.r * 1.5 + 60 : i.r * (i.old || i.cut ? 1.15 : 1.2) + 66),
     sm = (a, b, v) => {
       const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
       return t * t * (3 - 2 * t);

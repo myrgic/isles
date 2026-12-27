@@ -2,7 +2,7 @@
 "use strict";
 const APP = (() => {
   const $ = id => document.getElementById(id),
-    touch = matchMedia("(pointer:coarse)").matches,
+    touch = HANDS.phone,
     alone = matchMedia("(display-mode:standalone),(display-mode:fullscreen)").matches || navigator.standalone === true,
     framed = (() => {
       try {

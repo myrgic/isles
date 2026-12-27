@@ -931,7 +931,7 @@ const ABOVE = (() => {
   };
 
   // ---- the column of light, up from Pinewood
-  const BEAM = [-38, 34],
+  const BEAM = PLAN.pine.BEAM,
     beamAt = () => {
       const i = H.isles.L.find(i => i.id === "pine"),
         [x, z] = H.isles.from(i, BEAM);

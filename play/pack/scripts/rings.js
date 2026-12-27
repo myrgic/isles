@@ -125,13 +125,11 @@ const RINGS = (() => {
   };
   // how far over her feet her middle is: that is what goes through a ring
   const mid = b => b.size * 0.45;
-  // Some rings hang higher than she flies otherwise. While one is next, her roof is lifted to it; and afterwards it sinks, and she with it, as gently as she climbs
-  const roof = (b, y, d) => {
+  // Some rings hang higher than she flies otherwise. While one is next, her roof is lifted to it; afterwards she has the one everybody has again, and sinks to it by herself (flight in area/area.js)
+  const roof = (b, y) => {
     if (b) high = b;
     if (!high) return;
-    const to = Math.max(A.ROOF, y);
-    high.roof = Math.max(to, (high.roof || A.ROOF) - CLIMB * d);
-    if (high.roof > A.ROOF) return;
+    if (y > A.ROOF) return (high.roof = y);
     delete high.roof;
     high = null;
   };
@@ -180,7 +178,7 @@ const RINGS = (() => {
       }
       bits = bits.filter(b => b.t < b.l);
       const b = X && H.dragon();
-      roof(b, b && !X.done ? X.L[X.i].p[1] - mid(b) : 0, d);
+      roof(b, b && !X.done ? X.L[X.i].p[1] - mid(b) : 0);
       if (!X) return;
       if (!b) return stop();
       if (X.done) {
@@ -204,7 +202,7 @@ const RINGS = (() => {
         burst(r.p, HUE(X.i - 1), 34, 24);
         if (navigator.vibrate) navigator.vibrate(20);
         if (X.i === X.L.length) {
-          const S = H.S.sky || (H.S.sky = { best: 0, n: 0 }),
+          const S = H.S.sky || (H.S.sky = { best: 0, n: 0, wide: 1 }),
             t = Math.round(X.t * 10) / 10,
             // (each way round has its own best; the first one's stands where it always did)
             B = S.ways && typeof S.ways === "object" ? S.ways : (S.ways = {}),

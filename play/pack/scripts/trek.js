@@ -30,7 +30,7 @@ const TREK = (() => {
     return true;
   };
   function* search(b, t) {
-    const key = (i, j) => (i + 4096) * 8192 + j + 4096,
+    const key = (i, j) => (i + 16384) * 32768 + j + 16384,
       I0 = Math.round(b.x / CELL),
       J0 = Math.round(b.z / CELL),
       far = (i, j) => Math.hypot(i * CELL - t.x, j * CELL - t.z),

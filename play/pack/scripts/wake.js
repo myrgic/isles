@@ -2,7 +2,7 @@
 // WAKE.hull(o, half its length, half its width, how hard it turns): o is anything with x, z and yaw, and keeps o.wk. WAKE.dab(x, z, wide, how much): a splash. Author: wingnut.
 "use strict";
 const WAKE = (() => {
-  const SMALL = matchMedia("(pointer:coarse)").matches,
+  const SMALL = HANDS.phone,
     N = SMALL ? 192 : 288,
     CELL = 1.75,
     // so often the foam ages and what runs out from the bows goes on

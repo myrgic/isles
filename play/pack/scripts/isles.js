@@ -49,7 +49,8 @@ const ISLES = (() => {
       last: 0,
       letter: null,
       firsts: {},
-      wide: 4,
+      yard: { boats: ["rowboat"], own: {}, look: {} },
+      wide: 8,
     });
   // a save from before the isles were as wide as they are: what I had put out goes along with its island, beside whatever it stood by, and the boats are at their moorings. Once from when they were half as wide (no `wide`), and once from after that (1)
   const widen = q => {
@@ -95,7 +96,7 @@ const ISLES = (() => {
           .slice(3)
           .map(q => [Math.hypot(u - q[0][0], v - q[0][1]), q])
           .sort((a, b) => a[0] - b[0])[0],
-        k = (i.core || (i === I.L[0] ? i.r / PLAN.SPREAD : i.r)) / r;
+        k = (i === I.L[0] ? 160 : i.core0 || i.r) / r;
       [p[1], p[2]] =
         by && by[0] < 24
           ? [i.was[0] + by[1][1][0] + u - by[1][0][0], i.was[1] + by[1][1][1] + v - by[1][0][1]]
@@ -109,22 +110,28 @@ const ISLES = (() => {
     return q;
   };
   // (the rooms of one's own that are drawn on the ground there: rooms.js. f: from where a place was to where it is)
-  const redrawn = (q, f) => {
+  const redrawn = (q, f, gone = new Set()) => {
     const fit = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
     for (const t of Array.isArray(q.rooms) ? q.rooms : []) {
+      if (gone.has(t)) continue;
       const L = t && (Array.isArray(t.pts) ? t.pts : [t.at]);
       if (!L || !L.length || !L.every(fit)) continue;
       const to = f(L[0][0], L[0][1]);
       if (to) for (const p of L) [p[0], p[1]] = to(p[0], p[1]);
     }
   };
+  // where things stood on Hearth until it was built anew about a bay, for what people had put beside them
+  const WAS = {
+    GARDEN: [-39, -123], PATCH: [-141, 12], CART: [-85.5, -19.5], HOME: [-124.5, -75], COTTAGE: [79.5, -97.5], VAN: [142.5, 54], TABLE: [27, -132], BOARD: [36, 147], STALL: [-87, 96], TREE: [-45, -87],
+    THINGS: [[-51, 22.5], [3, 81], [57, -159], [108, 135], [78, 156], [-45, 156], [-135, 69], [-36, -168], [-18, -174], [180, -21], [13.5, 183]],
+  }; // prettier-ignore
   // a save from before Hearth Isle was laid out half as wide again and Storm's island lay further out: what stood by the house stands by the house, what stood by the van by the van, and the rest goes along with the ground
   const spread = q => {
     if (q.wide > 2) return q;
     q.wide = 3;
-    const P = PLAN.hearth,
+    const P = WAS,
       k = PLAN.SPREAD,
-      marks = [[0, 0], [9, 9], [0, 146], ...["GARDEN", "PATCH", "CART", "HOME", "COTTAGE", "VAN", "TABLE", "BOARD", "STALL", "TREE"].map(n => P[n].map(v => v / k)), ...I.L[0].grid.map.things.filter(t => /^w_/.test(t[0])).map(t => [t[1] * 4, t[2] * 4])]; // prettier-ignore
+      marks = [[0, 0], [9, 9], [0, 146], ...["GARDEN", "PATCH", "CART", "HOME", "COTTAGE", "VAN", "TABLE", "BOARD", "STALL", "TREE"].map(n => P[n].map(v => v / k)), ...P.THINGS.map(v => v.map(n => n / k))]; // prettier-ignore
     for (const p of Array.isArray(q.put) ? q.put : []) {
       if (!Array.isArray(p) || !Number.isFinite(p[1]) || !Number.isFinite(p[2])) continue;
       const [x, z] = [p[1], p[2]];
@@ -147,7 +154,8 @@ const ISLES = (() => {
     return q;
   };
   // a save from before there was this much water between them: what I had put out goes along with the island it stands on, and so do the islands I raised (those on the chart to where their number is now)
-  const apart = q => {
+  // (each of these steps takes it to where things lay after that step, and the next one goes on from there: `then` in land.js is where ours lay after this one)
+  const part = q => {
     if (q.wide > 3) return q;
     q.wide = 4;
     const mine = (q.made && Array.isArray(q.made.isles) && q.made.isles) || [],
@@ -161,11 +169,11 @@ const ISLES = (() => {
         .map(e => (e && e.out && e.isle) || {})
         .filter(i => CHART.good(i.n) && Number.isFinite(i.r)),
       L = [
-        ...I.L.filter(i => i.was).map(i => ({ x: i.was[0], z: i.was[1], r: i.r, to: [i.x, i.z] })),
+        ...I.L.filter(i => i.was).map(i => ({ x: i.was[0], z: i.was[1], r: i.then[2], to: i.then.slice(0, 2) })),
         // (one with a number lies where that is, whatever it says of itself)
         ...mine
           .map(i => {
-            const c = CHART.good(i.n) && CHART.at(i.n);
+            const c = CHART.good(i.n) && lain(i.n);
             return c
               ? { x: c.x / I.APART2, z: c.z / I.APART2, r: i.r || 90, ...aside(i.id), to: [c.x, c.z], i }
               : { x: i.x, z: i.z, r: i.r || 90, ...aside(i.id), to: [i.x * I.APART2, i.z * I.APART2], i };
@@ -173,14 +181,14 @@ const ISLES = (() => {
           .filter(i => Number.isFinite(i.x) && Number.isFinite(i.z)),
         // (friends' islands on my chart lay by their numbers too, and those out of packs lie where the pack says, now as then)
         ...friends.map(({ id, n, r }) => {
-          const c = CHART.at(n);
+          const c = lain(n);
           return { id, x: c.x / I.APART2, z: c.z / I.APART2, r, ...aside(id), to: [c.x, c.z] };
         }),
         // (but Slow's and Cog's went further out with ours. In a save from before there were any, one of mine may lie where they were, and then what is there is mine)
         ...PACKS.places(q.packs)
           .map(({ id, x, z, r, ours }) => {
-            const k = ours ? I.APART2 : 1;
-            return { id, x: x / k, z: z / k, r, ours, ...aside(id), to: [x, z] };
+            const [k, w] = ours ? [I.APART2, I.WIDE] : [1, 1];
+            return { id, x: x / w / k, z: z / w / k, r, ours, ...aside(id), to: [x / w, z / w] };
           })
           .filter(i => !i.ours || aside(i.id) || !mine.some(m => Math.hypot(m.x - i.x, m.z - i.z) < (m.r || 90) + i.r)),
       ];
@@ -201,11 +209,205 @@ const ISLES = (() => {
     q.at = q.boat = q.fleet = null;
     return q;
   };
+  // where a number lay before the sea was as wide as it is
+  const lain = n => CHART.at(n, 630);
+  // from here on whatever has gone with an island is in `gone`, and no later step moves it again: where one island lies now another may have lain.
+  // First of all the islands players raised, those of friends and those out of packs, for the wider sea. (If they lie elsewhere than their number says, because a wide one has made them move aside, that is `lie`'s in made.js)
+  const others = (q, gone) => {
+    if (q.wide > 7) return q;
+    const mine = ((q.made && Array.isArray(q.made.isles) && q.made.isles) || []).filter(
+        i => i && Number.isFinite(i.x) && Number.isFinite(i.z),
+      ),
+      lay = (q.lay && typeof q.lay === "object" && q.lay) || {},
+      lies = (id, x, z, r) => {
+        const p = Object.hasOwn(lay, id) && lay[id];
+        return Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) ? { x: p[0], z: p[1], r: p[2] } : { x, z, r };
+      },
+      charted = ({ id, n, r }, i) => ({ id, i, ...lies(id, lain(n).x, lain(n).z, r || 90), to: [CHART.at(n).x, CHART.at(n).z] }),
+      L = [
+        ...mine.map(i =>
+          CHART.good(i.n) ? charted(i, i) : { id: i.id, i, ...lies(i.id, i.x, i.z, i.r || 90), to: [i.x * I.WIDE, i.z * I.WIDE] },
+        ),
+        ...((q.chart && Array.isArray(q.chart.L) && q.chart.L) || [])
+          .map(e => (e && e.out && e.isle) || {})
+          .filter(i => CHART.good(i.n) && Number.isFinite(i.r))
+          .map(i => charted(i)),
+        // (Slow's and Cog's: in a save from before there were any, one of mine may lie where they came to be, and then what is there is mine)
+        ...PACKS.places(q.packs)
+          .map(({ id, x, z, r, ours }) => {
+            const w = ours ? I.WIDE : 1;
+            return { id, ours, ...lies(id, x / w, z / w, r), to: [x, z] };
+          })
+          .filter(o => !o.ours || Object.hasOwn(lay, o.id) || !mine.some(m => Math.hypot(m.x - o.x, m.z - o.z) < (m.r || 90) + o.r)),
+      ]; // prettier-ignore
+    const on = (x, z) =>
+      L.map(o => [Math.hypot(x - o.x, z - o.z) - o.r, o])
+        .filter(o => o[0] < 30)
+        .sort((a, b) => a[0] - b[0])
+        .map(o => o[1])[0];
+    for (const p of Array.isArray(q.put) ? q.put : []) {
+      if (!Array.isArray(p) || !Number.isFinite(p[1]) || !Number.isFinite(p[2])) continue;
+      const o = on(p[1], p[2]);
+      if (!o) continue;
+      p[1] += o.to[0] - o.x;
+      p[2] += o.to[1] - o.z;
+      gone.add(p);
+    }
+    for (const t of Array.isArray(q.rooms) ? q.rooms : []) {
+      const p = t && (Array.isArray(t.pts) ? t.pts[0] : t.at),
+        o = Array.isArray(p) && on(...p);
+      if (!o) continue;
+      redrawn({ rooms: [t] }, () => (x, z) => [x + o.to[0] - o.x, z + o.to[1] - o.z]);
+      gone.add(t);
+    }
+    for (const { i, to } of L) if (i) [i.x, i.z] = to;
+    q.lay = Object.fromEntries(L.map(o => [o.id, [...o.to, o.r]]));
+    // (the lost isles lie where they lie, for `lie`: what stands on them is taken along by the steps below)
+    for (const i of I.L) if (i.old) q.lay[i.id] = [i.x, i.home, i.r];
+    q.at = q.boat = q.fleet = null;
+    return q;
+  };
+  // and one from before the lost isles grew: where they lay, and how large they were
+  const grown = (q, gone) => {
+    if (q.wide > 4) return q;
+    q.wide = 5;
+    const L = [["crown", 81, -3145, 238], ["ears", -864, -2875, 205], ["stair", 945, -2781, 215]].map(([id, x, z, r]) => ({ x, z, r, i: I.L.find(i => i.id === id) })); // prettier-ignore
+    const on = (x, z, w) => L.find(o => o.i && Math.hypot(x - o.x, z - o.z) < o.r * 1.1 + w);
+    for (const p of Array.isArray(q.put) ? q.put : []) {
+      const o = Array.isArray(p) && !gone.has(p) && on(p[1], p[2], 0);
+      if (!o) continue;
+      p[1] = o.i.x + ((p[1] - o.x) * o.i.r) / o.r;
+      p[2] = o.i.home + ((p[2] - o.z) * o.i.r) / o.r;
+      gone.add(p);
+    }
+    const near = v => Array.isArray(v) && v.length > 1 && v.slice(0, 3).some((_, k) => Number.isFinite(v[k]) && Number.isFinite(v[k + 1]) && on(v[k], v[k + 1], 700)); // prettier-ignore
+    if (near(q.at) || near(q.boat)) q.at = q.boat = q.fleet = null;
+    return q;
+  };
+  // and one from before Hearth was built anew: what was by the house is by the house, what was by the van by the van. What was nowhere in particular stays where it was, if there is still land, or goes to the nearest there is
+  const anew = (q, gone) => {
+    if (q.wide > 5) return q;
+    q.wide = 6;
+    // (what somebody had shaped on our islands was drawn on maps of land that isn't there any more. It is kept, and laid out nowhere)
+    if (q.made && q.made.ours && Object.keys(q.made.ours).length) [q.shaped, q.made.ours] = [q.made.ours, {}];
+    const P = PLAN.hearth,
+      marks = [[[0, 0], [0, 0]], ...["GARDEN", "PATCH", "CART", "HOME", "COTTAGE", "VAN", "TABLE", "BOARD", "STALL", "TREE"].map(n => [WAS[n], P[n]])], // prettier-ignore
+      dry = (x, z) =>
+        I.h(x, z) > SEA + 1 && !P.clear.some(c => c[2] > 40 && Math.hypot(c[0] - x, c[1] - z) < c[2] * 0.8),
+      by = (x, z) => marks.map(m => [Math.hypot(x - m[0][0], z - m[0][1]), m]).sort((a, b) => a[0] - b[0])[0];
+    for (const p of Array.isArray(q.put) ? q.put : []) {
+      if (!Array.isArray(p) || !Number.isFinite(p[1]) || !Number.isFinite(p[2]) || Math.hypot(p[1], p[2]) > 262)
+        continue;
+      if (gone.has(p)) continue;
+      gone.add(p);
+      const [x, z] = [p[1], p[2]],
+        [d, [from, to]] = by(x, z);
+      if (d < 44) [p[1], p[2]] = [to[0] + x - from[0], to[1] + z - from[1]];
+      if (d < 44 && d > 30 ? !(I.h(p[1], p[2]) > SEA + 0.6) : d >= 44 && !dry(p[1], p[2])) {
+        for (let k = 0; k < 400; k++) {
+          const a = k * 2.4,
+            u = x + Math.sin(a) * k * 0.5,
+            v = z + Math.cos(a) * k * 0.5;
+          if (dry(u, v)) {
+            [p[1], p[2]] = [u, v];
+            break;
+          }
+        }
+      }
+    }
+    redrawn(
+      q,
+      (x, z) => {
+        const [d, [from, to]] = by(x, z);
+        return Math.hypot(x, z) > 262 || d > 60 ? null : (x, z) => [to[0] + x - from[0], to[1] + z - from[1]];
+      },
+      gone,
+    );
+    q.at = q.boat = q.fleet = null;
+    return q;
+  };
+  // and one from before the nine others had shores of their own, and lay further apart: what stood by something goes with that, the rest with the ground
+  const apart = (q, gone) => {
+    if (q.wide > 6) return q;
+    q.wide = 7;
+    const LAY = { palm: [-714, -316], pine: [564, -744], ember: [878, 281], frost: [-1101, 225], marsh: [-153, -880], high: [1127, -285], gold: [-810, -1155], loose: [372, 888], lantern: [-531, 714] }, // prettier-ignore
+      K = PLAN.K,
+      L = Object.entries(LAY).map(([id, [x, z]]) => ({
+        x,
+        z,
+        i: I.L.find(i => i.id === id),
+        k: id === "marsh" || id === "frost" ? 1 : K,
+      }));
+    for (const p of Array.isArray(q.put) ? q.put : []) {
+      if (!Array.isArray(p) || !Number.isFinite(p[1]) || !Number.isFinite(p[2])) continue;
+      const o = !gone.has(p) && L.find(o => o.i && Math.hypot(p[1] - o.x, p[2] - o.z) < 240);
+      if (!o) continue;
+      gone.add(p);
+      const [P, W] = [PLAN[o.i.id], PLAN.WAS[o.i.id]],
+        own = ["marsh", "frost", "high", "gold"].includes(o.i.id),
+        flat = v => (own ? [v[0], v[1]] : [o.i.dx * v[0] + o.i.dz * v[1], o.i.dz * v[0] - o.i.dx * v[1]]),
+        [a, b] = [p[1] - o.x, p[2] - o.z],
+        marks = Object.keys(W).filter(n => Array.isArray(W[n]) && typeof W[n][0] === "number" && P[n]).map(n => [flat(W[n]), flat(P[n])]), // prettier-ignore
+        m = marks.map(m => [Math.hypot(a - m[0][0], b - m[0][1]), m]).sort((s, t) => s[0] - t[0])[0];
+      let [x, z] = m && m[0] < 30 ? [m[1][1][0] + a - m[1][0][0], m[1][1][1] + b - m[1][0][1]] : [a * o.k, b * o.k];
+      // (where there was land and is water now: to the nearest that is dry)
+      const [x0, z0] = [x, z];
+      for (let k = 0; k < 500 && !(I.h(o.i.x + x, o.i.z + z) > SEA + 2.4); k++) [x, z] = [x0 + Math.sin(k * 2.4) * k * 0.5, z0 + Math.cos(k * 2.4) * k * 0.5]; // prettier-ignore
+      [p[1], p[2]] = [o.i.x + x, o.i.z + z];
+    }
+    redrawn(
+      q,
+      (x, z) => {
+        const o = L.find(o => o.i && Math.hypot(x - o.x, z - o.z) < 240);
+        return o && ((x, z) => [o.i.x + (x - o.x) * o.k, o.i.z + (z - o.z) * o.k]);
+      },
+      gone,
+    );
+    q.at = q.boat = q.fleet = null;
+    return q;
+  };
+  // and one from before the sea was as wide as it is: every island has gone further out, and what stands on it with it. Those people raised keep their numbers, and those are further apart now
+  const farther = (q, gone) => {
+    if (q.wide > 7) return q;
+    q.wide = 8;
+    const LAY = { palm: [-830, -410], pine: [750, -730], ember: [830, 460], frost: [-1080, 270], marsh: [-10, -950], high: [1360, -70], gold: [-730, -1150], loose: [320, 1060], lantern: [-500, 870], crown: [100, -3460], ears: [-1300, -3080], stair: [1310, -2980] }, // prettier-ignore
+      L = I.L.filter(i => LAY[i.id]).map(i => ({ x: LAY[i.id][0], z: LAY[i.id][1], r: i.r * 1.6, to: [i.x, i.home || i.z] })),
+      on = (x, z) => L.map(o => [Math.hypot(x - o.x, z - o.z) / o.r, o]).sort((a, b) => a[0] - b[0]).filter(o => o[0] < 1).map(o => o[1])[0]; // prettier-ignore
+    for (const p of Array.isArray(q.put) ? q.put : []) {
+      if (!Array.isArray(p) || gone.has(p) || !Number.isFinite(p[1]) || !Number.isFinite(p[2])) continue;
+      const o = on(p[1], p[2]);
+      if (o) ((p[1] += o.to[0] - o.x), (p[2] += o.to[1] - o.z));
+    }
+    redrawn(
+      q,
+      (x, z) => {
+        const o = on(x, z);
+        return o && ((x, z) => [x + o.to[0] - o.x, z + o.to[1] - o.z]);
+      },
+      gone,
+    );
+    q.at = q.boat = q.fleet = null;
+    return q;
+  };
+  const mended = q => {
+    const gone = new Set();
+    part(spread(widen(q)));
+    for (const f of [others, grown, anew, apart, farther]) f(q, gone);
+    // (the rings lie as far apart as the islands do: a time from the narrower sea could never be beaten)
+    if (q.sky && typeof q.sky === "object" && !q.sky.wide) {
+      q.sky.wide = 1;
+      if (q.sky.best > 0) q.sky.best = Math.round(q.sky.best * 17.5) / 10;
+      for (const k in q.sky.ways || {}) if (q.sky.ways[k] > 0) q.sky.ways[k] = Math.round(q.sky.ways[k] * 17.5) / 10;
+    }
+    // (and one from before Chips had his yard: whoever had the two ships keeps them)
+    q.yard = BOATS.clean(q.yard || { boats: ["sloop", "brigantine"] });
+    return q;
+  };
   let S = fresh();
   const load = () => {
     try {
       const t = localStorage.getItem(KEY);
-      if (t) S = Object.assign(fresh(), apart(spread(widen(JSON.parse(t)))));
+      if (t) S = Object.assign(fresh(), mended(JSON.parse(t)));
     } catch (e) {
       kept = false;
     }
@@ -346,11 +548,31 @@ const ISLES = (() => {
       zoom: 1.6,
       cast: 15,
       aft: 10,
-      lamps: [[0, 7.5, 14.6]],
+      lamps: [[2.4, 7.6, -13.2]],
       helm: [0, 2.4, Math.PI, "bench", 1.75],
       seats: [
         [0, -7.4, 0, "bench", 1.75],
         [0, 7.2, 0, "", 2.3],
+      ],
+    },
+    // (one sail, and whoever has the tiller sits in the stern)
+    skiff: {
+      name: "the skiff",
+      long: 18,
+      wide: 6.4,
+      room: 0,
+      draught: 2.1,
+      go: [38, 58],
+      turn: 1.25,
+      zoom: 1.95,
+      cast: 17,
+      aft: 15,
+      lamps: [[2, 11, -19]],
+      helm: [0, -10.6, 0, "bench", 2.1],
+      seats: [
+        [0, 1.4, 0, "bench", 1.8],
+        [2.6, 7.5, 0.2, "", 2.6],
+        [-2.8, -4.4, -0.2, "", 2.4],
       ],
     },
     sloop: {
@@ -401,9 +623,35 @@ const ISLES = (() => {
         [-7, -29, -0.4, "", 17.5],
       ],
     },
+    galleon: {
+      name: "the galleon",
+      long: 61,
+      wide: 16,
+      room: 29,
+      draught: 5.2,
+      go: [46, 72],
+      turn: 0.46,
+      zoom: 3.9,
+      cast: 30,
+      aft: 57,
+      lamps: [
+        [11, 26, -59.5],
+        [-11, 26, -59.5],
+        [0, 15, -22.5],
+      ],
+      helm: [0, -38, 0, "helm", 17.5],
+      seats: [
+        [-4.4, 14, 0.3, "", 7.5],
+        [5, -9, -0.5, "", 7.5],
+        [0, -16.2, 0, "", 69.6],
+        [0, 50, 0, "", 7.5],
+        [-9, -37, -0.4, "", 17.5],
+        [6, 26, 0.6, "", 7.5],
+      ],
+    },
   };
   // How large each is on the isles, where somebody is 17 high. What is aboard (helm, seats, lamps, deck.js) stays in the ship's own measure and goes with her; how long and wide she is, how deep and how much water she wants are in the isles'
-  for (const [n, k] of Object.entries({ rowboat: 1.25, sloop: 1.5, brigantine: 1.75 })) {
+  for (const [n, k] of Object.entries({ rowboat: 1.25, skiff: 1.4, sloop: 1.5, brigantine: 1.75, galleon: 1.9 })) {
     const q = SHIPS[n];
     q.size = k;
     for (const v of ["long", "wide", "room", "draught", "aft"]) q[v] *= k;
@@ -412,6 +660,7 @@ const ISLES = (() => {
     q.go = q.go.map(v => v * k ** 0.4);
     q.turn *= k ** -0.3;
   }
+  const R0 = k => !SHIPS[k].room; // (an open boat, that no one walks about in)
   const afloat = (kind, x, z, yaw) => ({ kind, x, z, yaw, v: 0, tr: 0, live: {} });
   // boat: the one I took last. fleet: my others, where I left them
   const fleet = [],
@@ -422,10 +671,11 @@ const ISLES = (() => {
       if (!R) return true;
       for (let j = 0; j < 10; j++)
         if (I.h(x + Math.sin(j * 0.628) * R, z + Math.cos(j * 0.628) * R) > -4.2) return false;
+      if (BOATS.inTheWay(x, z, SHIPS[k].wide + 1)) return false;
       return !I.L.some(i => {
         const u = (x - i.x) * i.dx + (z - i.z) * i.dz,
           v = (x - i.x) * i.dz - (z - i.z) * i.dx;
-        return u > i.r * 0.84 && u < i.end + 6 + R * 0.45 && Math.abs(v) < 5 + R * 0.6;
+        return u > (i.quay || i.r * 0.84) && u < i.end + 6 + R * 0.45 && Math.abs(v) < 5 + R * 0.6;
       });
     };
   const take = o => {
@@ -451,12 +701,12 @@ const ISLES = (() => {
       .sort((a, b) => a[0] - b[0])
       .map(q => q[1])[0] || null;
   // which side of a landing stage is mine, and how far over: the other one is Captain Bill's (ferry.js), and a ship lies across, so by half her length and more
-  const overBy = k => (SHIPS[k].room ? SHIPS[k].long + 10 : 15);
+  const overBy = k => (SHIPS[k].room ? SHIPS[k].long * 1.5 + 10 : 15);
   // each of my others at its mooring: the sloop off the end of the stage at home, the brigantine at Pinewood, for whoever gets there
   // (side: how far over from the landing stage her middle lies. She lies across, so a large one by half her length and a little at the least, or she would close the way in)
   const moor = (k, i, side) => {
     const Q = SHIPS[k],
-      off = Q.room ? Math.max(Math.abs(side), Q.long + 8) : Math.abs(side),
+      off = Q.room ? Math.max(Math.abs(side), Q.long * 1.5 + 8) : Math.abs(side),
       // (on the other side, where this one is too shallow for her)
       at = v => {
         for (let u = i.end + Math.max(14, Q.wide + 2); u < i.end + 60; u += 2) {
@@ -640,9 +890,12 @@ const ISLES = (() => {
   const onDock = (i, x, z) => {
       const u = (x - i.x) * i.dx + (z - i.z) * i.dz,
         v = (x - i.x) * i.dz - (z - i.z) * i.dx;
-      return u > i.r * 0.84 && Math.abs(v) < 5;
+      return u > (i.quay || i.r * 0.84) && Math.abs(v) < 5;
     },
-    root = i => [i.x + i.dx * i.r * 0.74, i.z + i.dz * i.r * 0.74];
+    root = i => {
+      const u = i.quay ? i.quay - 14 : i.r * 0.74;
+      return [i.x + i.dx * u, i.z + i.dz * u];
+    };
   const some = (b, i, k = 0.7) => {
     // (where the land has cliffs and rivers, only what one can walk to)
     if (i.map)
@@ -1397,6 +1650,7 @@ const ISLES = (() => {
   // ---- the boat goes where you point it
   const deep = (x, z) =>
     I.h(x, z) < -4.6 &&
+    !BOATS.inTheWay(x, z, 5) &&
     Math.hypot(x, z) < I.edge - 14 &&
     !I.L.some(i => onDock(i, x, z) && (x - i.x) * i.dx + (z - i.z) * i.dz < i.end + 6);
   // (whose boat I am in: mine, or that of a friend I sit with)
@@ -1461,14 +1715,17 @@ const ISLES = (() => {
   };
   // what goes through the water about here pushes it aside: hulls, and whoever swims
   const stir = dt => {
+    const racing = SAILRACE.hulls();
     const m = A.st.me;
     for (const o of [
       boat,
       ...(N.visiting() ? [] : fleet),
+      ...TRAFFIC.hulls(true),
       ...[...N.people.values()].filter(p => p.ship.to).map(p => p.ship),
     ]) {
       const Q = SHIPS[o.kind];
-      if (dist(o, m) < 420) WAKE.hull(o, Q.long * (Q.room ? 1.06 : 1.02), Q.wide, o.tr);
+      if (dist(o, m) < 420)
+        WAKE.hull(o, Q.long * (Q.room ? 1.06 : 1.02), Q.wide * (racing.includes(o) ? 0.55 : 1), o.tr); // (four side by side would leave nothing of the sea)
       if (dist(o, m) > 110) continue;
       const v = Math.abs(o.v),
         s = Math.sin(o.yaw),
@@ -1516,7 +1773,7 @@ const ISLES = (() => {
     N.people.size
       ? []
       : A.st.herd
-          .filter(o => !o.guest && !o.fishing && dist(o, m) < (k === "rowboat" ? 32 : 75))
+          .filter(o => !o.guest && !o.fishing && dist(o, m) < (R0(k) ? 32 : 75))
           .sort((a, b) => dist(a, m) - dist(b, m))
           .slice(0, SHIPS[k].seats.length);
   const names = L =>
@@ -1569,7 +1826,6 @@ const ISLES = (() => {
     if (C.length && !wait) log("Out in the boat with " + names(C) + ".");
     if (!S.firsts["took_" + boat.kind]) {
       S.firsts["took_" + boat.kind] = 1;
-      if (boat.kind === "brigantine") log("Found the brigantine.");
     }
     if (!wait) {
       boat.from = g.isle;
@@ -1709,9 +1965,13 @@ const ISLES = (() => {
     keep();
   };
   const sail = (dx, dz, run, dt) => {
+    if (SAILRACE.held) dx = dz = 0;
     const l = Math.min(1, Math.hypot(dx, dz)),
       on = l > 0.12 && !g.line,
       Q = SHIPS[boat.kind],
+      // (the longer she is, the longer she takes: to be under way, to come round, to lie still again. And a ship with no way on hardly answers her wheel)
+      slow = (12 / Q.long) ** 0.34,
+      hears = Q.room ? Math.min(1, 0.4 + Math.abs(boat.v) / 32) : 1,
       deep = (x, z) => fits(x, z, boat.kind);
     let d = 0;
     if (on) {
@@ -1719,8 +1979,8 @@ const ISLES = (() => {
     }
     boat.v +=
       ((on ? Q.go[run ? 1 : 0] * l * (0.35 + 0.65 * Math.max(0, Math.cos(d))) : 0) - boat.v) *
-      (1 - Math.exp(-dt * (on ? 1.4 : 0.9)));
-    boat.tr += ((on ? A.clamp(d * 1.9, -Q.turn, Q.turn) : 0) - boat.tr) * (1 - Math.exp(-dt * 4));
+      (1 - Math.exp(-dt * (on ? 1.7 : 1.05) * slow));
+    boat.tr += ((on ? A.clamp(d * 1.9, -Q.turn, Q.turn) * hears : 0) - boat.tr) * (1 - Math.exp(-dt * 4.6 * slow));
     boat.yaw += boat.tr * dt;
     // (she goes on the old way for a moment, and slides to the outside of a turn; and how hard she is pushed lifts her bow)
     boat.push =
@@ -1759,7 +2019,9 @@ const ISLES = (() => {
     // boats go round each other, not through
     for (const o of [
       ...(N.visiting() ? [] : fleet),
-      ...[...N.people.values()].filter(p => p.ship.to).map(p => p.ship),
+      ...TRAFFIC.hulls(),
+      // (but in a race nobody is held up by it)
+      ...(SAILRACE.on ? [] : [...N.people.values()].filter(p => p.ship.to).map(p => p.ship)),
     ]) {
       const W = SHIPS[o.kind];
       if (Math.hypot(o.x - boat.x, o.z - boat.z) > W.long + Q.long + 14) continue;
@@ -1834,7 +2096,8 @@ const ISLES = (() => {
       m.stop = false;
       if (boat.kind === "rowboat") m.ways = { reach: 0, glad: 0, low: 0, look: 0, lean: 0, clock: T };
       if (boat.kind === "rowboat") GRIP.oars(m, hull(boat), (T * 2.6) % TAU, Math.min(1, Math.abs(boat.v) / 8));
-      else GRIP.wheel(m, hull(boat), boat.kind === "sloop" ? [0, 22.5, -18.7] : [0, 22.5, -25.3], boat.tr);
+      else if (SHIPS[boat.kind].room)
+        GRIP.wheel(m, hull(boat), [0, 22.5, { sloop: -18.7, brigantine: -25.3, galleon: -33.6 }[boat.kind]], boat.tr);
     } else if (!about) m.ways = undefined;
     if (!about) {
       const w0 = m.yaw;
@@ -2001,6 +2264,27 @@ const ISLES = (() => {
         o.act = ["Go for a swim", overboard];
       o.fish = !g.line && ship().v < 26 && !(DECK.at && (DECK.at.climb || DECK.at.nest)) ? ["Fish", fishing] : null;
       o.deck = DECK.offer();
+      // (under way there is nothing else to do with that hand. Lying still there is, and then they fold)
+      if (!g.line && !DECK.at && BOATS.guns()) {
+        if (o.act) besides(o, BOATS.guns());
+        else o.act = BOATS.guns();
+      }
+      // (somebody passes: there is time for a word)
+      if (!g.line && !f && !SAILRACE.on && TRAFFIC.offer()) {
+        const was = o.act;
+        o.act = TRAFFIC.offer();
+        if (was) besides(o, was);
+      }
+      if (SAILRACE.on) {
+        o.act = BOATS.guns();
+        o.fish = o.rest = null;
+        o.deck = SAILRACE.during();
+      }
+      if (!g.line && !DECK.at && SAILRACE.offer()) {
+        const was = o.act;
+        o.act = SAILRACE.offer();
+        if (was) besides(o, was);
+      }
     } else if (INDOORS.inside) {
       const f = A.st.herd
         .filter(b => b.inn && b.act !== "sleep" && dist(b, m) < 14)
@@ -2051,7 +2335,7 @@ const ISLES = (() => {
         o.act = ["Jump", () => A.leap(m)];
         return o;
       }
-      if (STUDIO.on || COUNTER.on || LOST.showing) return o;
+      if (STUDIO.on || COUNTER.on || BOATS.on || LOST.showing) return o;
       if (SLED.on) {
         SLED.offer(o);
         return o;
@@ -2113,7 +2397,7 @@ const ISLES = (() => {
           acts.push(
             about(byMe(m), [
               ((k, C) =>
-                (k === "rowboat" ? "Row out" : "Sail " + SHIPS[k].name) +
+                (k === "rowboat" ? "Row out" : "Sail " + BOATS.called(k)) +
                 (C.length > 3 ? " with everybody" : C.length ? " with " + names(C) : ""))(
                 byMe(m).kind,
                 near4(m, byMe(m).kind),
@@ -2314,7 +2598,7 @@ const ISLES = (() => {
     const o = offer(),
       rest = (!PHOTO.on && !AWAY.on && !g.line && o.rest) || [],
       // (on foot, with nothing going on: one button, and the others fold out of it. folds.js)
-      one = !!o.rest && !PHOTO.on && !AWAY.on && !g.line && !g.aboard && !INDOORS.inside,
+      one = !!o.rest && !PHOTO.on && !AWAY.on && !g.line && !(g.aboard && !rest.length) && !INDOORS.inside,
       every = [o.act, o.fish, o.deck, ...rest].filter(Boolean);
     all = every.filter(q => q.on);
     now = Object.assign({}, o);
@@ -2351,6 +2635,7 @@ const ISLES = (() => {
       SLED.on ||
       STUDIO.on ||
       COUNTER.on ||
+      BOATS.on ||
       !WYRM.calls();
     // (under a thumb they lie round the corner: the first in it, the others about it)
     if (APP.touch) {
@@ -2550,19 +2835,31 @@ const ISLES = (() => {
     return c.toDataURL();
   };
   // a boat, and its oars if it has them: they keep time with the one who rows (`row` in src/hd2dmon.js)
+  // whatever f has drawn is gone, dot by dot, before the place where it stops being drawn at all
+  const dusk = (s, far, f) => {
+    const n = s.mons.length;
+    f();
+    for (let k = n; k < s.mons.length; k++) if (!s.mons[k].far) s.mons[k].far = far;
+  };
   const vessel = (who, o) =>
-    Object.assign(
-      thing(
-        who,
-        o.kind,
-        hull(o),
-        o.live,
-        { soft: 0.8 },
-        o.kind === "rowboat"
-          ? [(o.ph === undefined ? T * 2.6 : o.ph) % TAU, o.ph === undefined ? Math.min(1, Math.abs(o.v) / 8) : 1]
-          : [0, 0],
+    BOATS.paint(
+      BOATS.trim(
+        Object.assign(
+          thing(
+            who,
+            o.kind,
+            hull(o),
+            o.live,
+            { soft: 0.8 },
+            o.kind === "rowboat"
+              ? [(o.ph === undefined ? T * 2.6 : o.ph) % TAU, o.ph === undefined ? Math.min(1, Math.abs(o.v) / 8) : 1]
+              : [0, 0],
+          ),
+          { whole: R0(o.kind) },
+        ),
+        o,
       ),
-      { whole: o.kind === "rowboat" },
+      o,
     );
   const thing = (who, n, M, live, o, [ph, amp] = [0, 0]) => {
     const K = A.kindOf(n),
@@ -2582,13 +2879,13 @@ const ISLES = (() => {
     };
   };
   // where his hands are: the far end of what he has at the end of each arm
-  const HANDS = new Map(),
+  const GRASPS = new Map(),
     hands = (m, side) => {
-      let H = HANDS.get(m.name);
+      let H = GRASPS.get(m.name);
       if (!H) {
         const D = HD_MONS[m.name],
           P = monModel(m.name).parts;
-        HANDS.set(
+        GRASPS.set(
           m.name,
           (H = [1, -1].map(q => {
             let i = -1;
@@ -2780,7 +3077,7 @@ const ISLES = (() => {
       if (PHOTO.on) PHOTO.scene(s);
       else if (AWAY.id !== "city") MOMENTS.scene(s);
       // (in the city everybody is a sprite: city.js sees to them)
-      if (AWAY.id !== "city") N.scene(s);
+      if (AWAY.id !== "city") N.scene(s, out);
       BUGS.scene(s, out);
       return pour(s, out);
     }
@@ -2789,29 +3086,29 @@ const ISLES = (() => {
     const eye = st.free ? { x: st.free.eye[0], z: st.free.eye[2] } : st.me;
     if (I.L.length > 8)
       s.env = Object.assign({}, s.env, {
-        isles: I.L.filter(i => !i.cut)
+        // (one of them out of sight: with none at all the shader takes it for a sea without shores)
+        isles: [{ x: 1e6, z: 1e6, r: 1, p: 0 }, ...I.L.filter(i => !i.cut)]
           .sort((a, b) => dist(a, eye) - a.r - dist(b, eye) + b.r)
           .slice(0, 8)
           .map(i => [i.x, i.z, i.r, i.p]),
       });
     for (const o of [boat, ...(N.visiting() ? [] : fleet)])
-      if (dist(o, st.me) < 420) {
-        s.mons.push(vessel(o === boat ? "boat" : "boat_" + o.kind, o));
-        if (dark() && dist(o, st.me) < 400)
+      if (dist(o, st.me) < A.afar(SHIPS[o.kind].room ? 2200 : 800)) {
+        const t = Object.assign(vessel(o === boat ? "boat" : "boat_" + o.kind, o), {
+          far: A.afar(SHIPS[o.kind].room ? 2200 : 800),
+        });
+        s.mons.push(t);
+        BOATS.gear(s, out, t, o);
+        if (dark() && dist(o, st.me) < 900)
           for (const q of SHIPS[o.kind].lamps)
-            out.lamp(
-              V.at(hull(o), q),
-              o.kind === "rowboat" ? 28 : 32,
-              [1, 0.78, 0.42],
-              o.kind === "rowboat" ? 0.6 : 0.42,
-            );
+            out.lamp(V.at(hull(o), q), R0(o.kind) ? 28 : 32, BOATS.glow(o), R0(o.kind) ? 0.6 : 0.42);
       }
     // Ember Rock: light from the crater, sparks and smoke over it
     {
       const i = I.L.find(i => i.id === "ember");
-      if (dist(i, st.me) < 480) {
-        const y = 30;
-        if (dist(i, st.me) < 420)
+      if (dist(i, st.me) < A.afar(1500)) {
+        const y = SHORES.ALL.ember.TOP - 1.5;
+        if (dist(i, st.me) < A.afar(900))
           out.lamp([i.x, y + 6, i.z], 46, [1.5, 0.55, 0.16], (dark() ? 1.7 : 0.5) * (0.88 + 0.12 * Math.sin(T * 2.3)));
         for (let k = 0; k < 26; k++) {
           const q = (T * (0.1 + (k % 5) * 0.022) + k * 0.381) % 1,
@@ -2875,7 +3172,7 @@ const ISLES = (() => {
     }
     if (!SWIM.under) {
       WEATHER.scene(s, out);
-      if (!INDOORS.inside && !SWIM.under) CLOUDS.scene(s, WEATHER.cloud);
+      if (!INDOORS.inside && !SWIM.under && KNOBS.clouds()) CLOUDS.scene(s, WEATHER.cloud);
       WINTER.scene(s, out);
     }
     if (!INDOORS.inside) CARDTABLE.scene(s, out);
@@ -2892,10 +3189,13 @@ const ISLES = (() => {
 
     if (!INDOORS.inside) BUGS.scene(s, out);
     WILD.scene(s, out);
+    DRIFT.scene(s, out);
+    TRAFFIC.scene(s, out);
+    SAILRACE.scene(s, out);
     SHELLS.scene(s, out);
     MARKET.scene(s, out);
-    GREEN.scene(s, out);
-    PATCH.scene(s, out);
+    dusk(s, A.afar(1500) - 90, () => GREEN.scene(s, out));
+    dusk(s, A.afar(900) - 90, () => PATCH.scene(s, out));
     CHESS.scene(s, out);
     USES.scene(s, out);
     TAG.scene(s, out);
@@ -2903,17 +3203,23 @@ const ISLES = (() => {
     STORM.scene(s, out);
     FERRY.scene(s, out);
     MORE.scene(s, out);
+    BOATS.scene(s, out);
     COUNTER.scene(s);
     LOST.scene(s, out);
     // no sea inside the nearest rowboats
+    // (where grass may stand, on a machine that draws it blade by blade, and who treads on it)
+    if (!AWAY.on && !INDOORS.inside) {
+      s.lawn = (x, z, y) => A.high(x, z, y + 9) < y + 0.4 && open(A.st.me, x, z);
+      s.lawnBy = [A.st.me.x, A.st.me.y, A.st.me.z];
+    }
     s.dry = [boat, ...(N.visiting() ? [] : fleet), ...[...N.people.values()].filter(p => p.ship.to).map(p => p.ship)]
-      .filter(o => o.kind === "rowboat")
+      .filter(o => R0(o.kind))
       .sort((a, b) => dist(a, st.me) - dist(b, st.me))
       .slice(0, 4)
       .map(o => [o.x, o.z, o.yaw, SEA + SWELL.at(o.x, o.z) - hull(o)[13]]);
     {
       const i = I.L.find(i => i.id === "loose");
-      if (i && dist(i, st.me) < 460) {
+      if (i && dist(i, st.me) < A.afar(1500)) {
         const [x, z] = I.from(i, [I.MILL[0] + 6.6, I.MILL[1]]),
           y = I.h(...I.from(i, I.MILL)) + I.HUB;
         s.mons.push(
@@ -2923,7 +3229,8 @@ const ISLES = (() => {
             V.mm(V.trs([x, y, z], Math.atan2(i.dx, i.dz), [1, 1, 1], 0, T * 0.42), V.trs([0, -21, 0], 0, [1, 1, 1])),
           ),
         );
-        if (dist(i, st.me) < 230) {
+        s.mons[s.mons.length - 1].far = A.afar(1500) - 60;
+        if (dist(i, st.me) < A.afar(500)) {
           const p = I.from(i, I.MILL),
             a = [p[0] - i.dz * 7.4, p[1] + i.dx * 7.4];
           for (let k = 0; k < 7; k++) {
@@ -2945,9 +3252,9 @@ const ISLES = (() => {
     }
     for (const o of g.crew) s.mons.push(A.bodyOf(o));
     WYRM.scene(s, out);
-    const lines = N.scene(s);
+    const lines = N.scene(s, out);
     // (after whoever is over is in the picture: they hold things as well)
-    ARCHERY.scene(s, out);
+    dusk(s, A.afar(600) - 90, () => ARCHERY.scene(s, out));
     SURF.scene(s, out);
     STONES.scene(s, out);
     SLED.scene(s, out);
@@ -3067,6 +3374,7 @@ const ISLES = (() => {
     s.fx = { p, n: fx.n + out.n, solids: fx.solids.concat(out.solids) };
     // (sat down, or at something that has its own camera: what stands about there is what one came for)
     if (s.hole && s.hole.knee && (USES.on || CARDTABLE.on || FIRESIDE.on || CHESS.on)) s.hole.keep = 60;
+    if (!KNOBS.blur()) s.post = Object.assign({}, s.post, { dof: 0 });
     s.look = LIGHT.look(A.st.tod, INDOORS.inside || (SWIM.under && "sea"), WEATHER.cloud || 0, AWAY.on);
     // (at the card table and the fire the light is set for the lamps that are nearest)
     // There is room for eight, or four: those that matter most from here, by how bright and how near they are, and not whoever asked first. One that is about to lose its place, or is far off, goes down slowly: no light is switched off by somebody walking
@@ -3183,7 +3491,7 @@ const ISLES = (() => {
         const e = el("div", "tag isle", i.name);
         e.style.visibility = "hidden";
         $("says").append(e);
-        SIGNS.push({ i, el: e, far: 1700, b: { x: i.x, y: i.top || TOPS[i.id] || 30, z: i.z, up: 0 } });
+        SIGNS.push({ i, el: e, far: 3000, b: { x: i.x, y: i.top || TOPS[i.id] || 30, z: i.z, up: 0 } });
       }
     const m = A.st.me,
       at = g.aboard ? ship() : m,
@@ -3217,6 +3525,7 @@ const ISLES = (() => {
     REGATTA.lay();
     BOARD.lay();
     RINGS.lay(last);
+    SAILRACE.lay(last);
     SEEK.lay(last);
 
     // the words, over the heads of whoever says them
@@ -3368,6 +3677,7 @@ const ISLES = (() => {
     u0 = (m, s, c) => -m.x * s - m.z * c < -10;
   const tick = (dt, moved) => {
     T += dt;
+    KNOBS.tick(dt);
     const st = A.st,
       m = st.me;
     if (moved || BUGS.on || CARDTABLE.on || FIRESIDE.on || CHESS.on || REGATTA.on || BOARD.on) quiet = 0;
@@ -3483,12 +3793,16 @@ const ISLES = (() => {
     CLOUDS.tick(dt, st.me);
     WEATHER.tick(dt);
     WILD.tick(dt);
+    DRIFT.tick(dt);
+    TRAFFIC.tick(dt);
+    SAILRACE.tick(dt);
     SHELLS.tick(dt);
     // (going aboard, taking a picture and looking about each change how far off the camera is, and undo it again: whatever they make of it between them, it isn't left inside somebody's head)
     if (!PHOTO.on && A.st.zoom < 0.34) A.st.zoom = 1;
     MORE.tick(dt, moved);
     MARKET.tick(dt);
     COUNTER.tick(dt);
+    BOATS.tick(dt);
     SWELL.tick(dt, WEATHER.cloud + CLOUDS.near * 0.7);
     LOST.tick(dt);
     GREEN.tick(dt, moved);
@@ -3566,6 +3880,7 @@ const ISLES = (() => {
     ["studio", () => STUDIO.eye()],
     ["decor", () => DECORATOR.eye()],
     ["counter", () => COUNTER.eye()],
+    ["refit", () => BOATS.eye()],
     ["old", () => LOST.eye()],
     ["arrival", () => ARRIVAL.eye()],
     ["cards", () => CARDTABLE.eye()],
@@ -3594,6 +3909,7 @@ const ISLES = (() => {
     if (AWAY.on) for (const q of [SURF, SLED, STONES, ARCHERY]) if (q.on) q.stop(true);
     if (STUDIO.drive()) return true;
     if (COUNTER.drive(dx, dz, dt)) return true;
+    if (BOATS.drive(dx)) return true;
     if (LOST.showing) return true;
     if (SURF.drive(dx, dz, dt)) return true;
     if (STONES.drive(dx, dz, dt)) return true;
@@ -3855,11 +4171,20 @@ const ISLES = (() => {
         return e;
       },
       hex = c => "#" + c.toString(16).padStart(6, "0"),
+      // (how far out there is land, that way)
+      lies = (i, a) => {
+        let u = i.r * 1.45;
+        while (u > 40 && I.h(i.x + Math.cos(a) * u, i.z + Math.sin(a) * u) < SEA + 0.5) u -= 6;
+        return u;
+      },
       shape = (i, k) => {
         let d = "";
-        for (let q = 0; q < 48; q++) {
-          const a = (q / 48) * TAU,
-            r = (i.r * k) / I.out(i, i.x + Math.cos(a) * i.r, i.z + Math.sin(a) * i.r);
+        const n = i.cut ? 96 : 48;
+        for (let q = 0; q < n; q++) {
+          const a = (q / n) * TAU,
+            r = i.cut
+              ? lies(i, a) * (1 + (k - 1) * 0.6)
+              : (i.r * k) / I.out(i, i.x + Math.cos(a) * i.r, i.z + Math.sin(a) * i.r);
           d += (q ? "L" : "M") + (i.x + Math.cos(a) * r).toFixed(1) + " " + (i.z + Math.sin(a) * r).toFixed(1);
         }
         return d + "Z";
@@ -3870,8 +4195,10 @@ const ISLES = (() => {
         ...isles.map(i => Math.max(Math.abs(i.x), Math.abs(i.z)) + Math.max(140, i.r * 1.3)),
         ...free.slice(0, 1).map(k => Math.hypot(spot(k).x, spot(k).z) + 100),
       ),
+      // (room for the names above and below, which are as large as the whole is wide)
+      room = Math.max(1, Math.max(...["x", "z"].map(k => Math.max(...isles.map(i => i[k] + i.r)) - Math.min(...isles.map(i => i[k] - i.r)))) / 2000) * 100, // prettier-ignore
       far = (k, d) =>
-        touch ? d * wide : d * Math.max(300, ...isles.map(i => d * i[k] + i.r + (k === "z" ? 170 : 150))),
+        touch ? d * wide : d * Math.max(300, ...isles.map(i => d * i[k] + i.r + (k === "z" ? room + 40 : 150))),
       [x0, z0, x1, z1] = [far("x", -1), far("z", -1), far("x", 1), far("z", 1)],
       v = n("svg", {
         viewBox: [x0, z0, x1 - x0, z1 - z0].map(Math.round).join(" "),
@@ -3903,9 +4230,9 @@ const ISLES = (() => {
         n("path", {
           d:
             "M" +
-            (i.x + i.dx * i.r * 0.84) +
+            (i.x + i.dx * (i.quay || i.r * 0.84)) +
             " " +
-            (i.z + i.dz * i.r * 0.84) +
+            (i.z + i.dz * (i.quay || i.r * 0.84)) +
             "L" +
             (i.x + i.dx * i.end) +
             " " +
@@ -3929,11 +4256,11 @@ const ISLES = (() => {
           i.name,
         ),
       );
-    const mark = (o, d, c, t) =>
+    const mark = (o, d, c, t, k = 3.6) =>
       v.append(
         n(
           "g",
-          { transform: "translate(" + o.x.toFixed(0) + " " + o.z.toFixed(0) + ") scale(" + (2 * big).toFixed(2) + ")" },
+          { transform: "translate(" + o.x.toFixed(0) + " " + o.z.toFixed(0) + ") scale(" + (k * big).toFixed(2) + ")" },
           n("path", { d, fill: c, stroke: "#fff7e8", "stroke-width": 3, "stroke-linejoin": "round" }),
           n("title", {}, t),
         ),
@@ -3941,7 +4268,9 @@ const ISLES = (() => {
     const SAIL = {
       rowboat: "M-9 3Q0 11 9 3Z",
       sloop: "M-13 5Q0 15 13 5ZM0 3V-17L11 1Z",
+      skiff: "M-10 4Q0 12 10 4ZM0 3V-13L8 1Z",
       brigantine: "M-17 5Q0 17 17 5ZM-5 3V-18L-14 1ZM2 3V-22L14 1Z",
+      galleon: "M-21 5Q0 19 21 5ZM-10 3V-17L-19 1ZM-1 3V-25L-11 1ZM4 3V-20L17 1Z",
     };
     // (the storm, where it is just now: not on the map somebody raises an island by)
     if (!touch && S.weather !== 0)
@@ -3951,7 +4280,22 @@ const ISLES = (() => {
         "#46526a",
         "The storm",
       );
-    if (!N.visiting()) for (const o of [boat, ...fleet]) mark(o, SAIL[o.kind], "#5a3ea0", cap(SHIPS[o.kind].name));
+    if (!touch)
+      mark(
+        { x: HOME.x + BOATS.WHO[0], z: HOME.z + BOATS.WHO[1] },
+        "M-8-9A9 9 0 0 1 8-9L6-6A5 5 0 0 0 2-9V9A12 12 0 0 0 10 3L14 8A17 17 0 0 1-14 8L-10 3A12 12 0 0 0-2 9V-9A5 5 0 0 0-6-6Z",
+        "#8a4a2c",
+        "The boatyard",
+      );
+    // (those that lie together are drawn side by side)
+    const lie = [{ x: HOME.x + BOATS.WHO[0], z: HOME.z + BOATS.WHO[1] }];
+    if (!N.visiting())
+      for (const o of [boat, ...fleet]) {
+        const q = { x: o.x, z: o.z };
+        for (let k = 0; k < 6 && lie.some(p => Math.hypot(p.x - q.x, p.z - q.z) < 118 * big); k++) q.x += 122 * big;
+        lie.push(q);
+        mark(q, SAIL[o.kind], "#5a3ea0", cap(BOATS.called(o.kind)));
+      }
     if (S.firsts.dragon && !WYRM.up)
       mark(WYRM.b, "M-15 -4Q-7 -13 0 -3Q7 -13 15 -4Q7 -3 0 9Q-7 -3 -15 -4Z", "#7c3cc4", "The dragon");
     if (!mine && !touch)
@@ -3961,6 +4305,7 @@ const ISLES = (() => {
           "M-12 -7L-7 -12L0 -5L7 -12L12 -7L5 0L12 7L7 12L0 5L-7 12L-12 7L-5 0Z",
           "#e8a21c",
           "A chest on the sea floor",
+          2.5,
         );
     const m = A.st.me;
     v.append(
@@ -3978,11 +4323,21 @@ const ISLES = (() => {
         return i ? "at " + i.name : "out at sea";
       };
       p.append(chart());
-      const L = N.visiting()
-        ? []
-        : [boat, ...fleet].map(
-            o => cap(SHIPS[o.kind].name) + " is " + (g.aboard && o === boat ? "under you" : where(o)) + ".",
+      const L = [];
+      if (!N.visiting()) {
+        const by = new Map();
+        for (const o of [boat, ...fleet]) {
+          const k = g.aboard && o === boat ? "under you" : where(o);
+          by.set(k, [...(by.get(k) || []), BOATS.called(o.kind)]);
+        }
+        for (const [k, q] of by)
+          L.push(
+            cap(q.length > 1 ? q.slice(0, -1).join(", ") + " and " + q[q.length - 1] : q[0]) +
+              (q.length > 1 ? " are " : " is ") +
+              k +
+              ".",
           );
+      }
       if (S.firsts.dragon && !WYRM.up) L.push("The dragon is " + where(WYRM.b) + ".");
       const left = SHELLS.left().length;
       L.push(
@@ -4519,38 +4874,14 @@ const ISLES = (() => {
           }),
         ),
         part(
-          "Sound",
+          "Controls",
           rows(
-            pick(
-              "Sound",
-              [
-                ["1", "On"],
-                ["0.4", "Quiet"],
-                ["0", "Off"],
-              ],
-              String(S.sound),
-              v => {
-                S.sound = +v;
-                SOUND.set(S.sound, S.tune);
-                keep();
-              },
-            ),
-            pick(
-              "Music",
-              [
-                ["1", "On"],
-                ["0.4", "Quiet"],
-                ["0", "Off"],
-              ],
-              String(S.tune),
-              v => {
-                S.tune = +v;
-                SOUND.set(S.sound, S.tune);
-                keep();
-              },
-            ),
+            pick("Play with", [["", "By itself"], ["mouse", "Mouse and keys"], ["touch", "Touch"]], HANDS.mine, v => HANDS.set(v)), // prettier-ignore
           ),
-        ),
+          el("p", "dim", "By itself it goes by what you use: touch the screen and the thumb buttons come, move the mouse and they go. To look round, hold the right button of the mouse, or use two fingers on the trackpad."),
+        ), // prettier-ignore
+        part("Sound", KNOBS.sound(pick, rows)),
+        part("Graphics", ...KNOBS.picture(el, pick, rows)),
         part(
           "The isles",
           rows(
@@ -4642,6 +4973,17 @@ const ISLES = (() => {
           el("p", "dim", "Plain is the easiest on a phone or an old computer."),
           (() => {
             const box = el("div", ""),
+              // (a slider isn't made anew while it is held: only the word over them is put right)
+              turn = (label, k, most = 1) =>
+                KNOBS.slide(label, {
+                  v: Math.round((LIGHT.mine[k] / most) * 100),
+                  says: v => (v ? v + "%" : "Off"),
+                  f: v => {
+                    LIGHT.one(k, (v / 100) * most);
+                    for (const b of box.querySelectorAll('[aria-labelledby="set-All-of-it"] button'))
+                      b.setAttribute("aria-pressed", b.textContent.toLowerCase() === LIGHT.mine.set);
+                  },
+                }),
               one = (label, k, list) =>
                 pick(label, list, String(LIGHT.mine[k]), v => {
                   LIGHT.one(k, k === "tone" ? v : +v);
@@ -4655,21 +4997,6 @@ const ISLES = (() => {
                   say = at && at.textContent;
                 box.replaceChildren(
                   rows(
-                    pick(
-                      "Detail far off, and shadows",
-                      [
-                        ["", "By itself"],
-                        ["0", "Less"],
-                        ["1", "More"],
-                        ["2", "Most"],
-                      ],
-                      S.detail || "",
-                      v => {
-                        S.detail = v;
-                        A.detail(v);
-                        keep();
-                      },
-                    ),
                     pick(
                       "All of it",
                       [
@@ -4692,36 +5019,11 @@ const ISLES = (() => {
                       ["storm", "Cold"],
                       ["old", "Old photo"],
                     ]),
-                    one("Glow", "glow", [
-                      ["0.3", "Low"],
-                      ["1", "Some"],
-                      ["1.2", "More"],
-                      ["2", "Lots"],
-                    ]),
-                    one("Sunbeams", "rays", [
-                      ["0", "Off"],
-                      ["0.6", "Soft"],
-                      ["1", "Strong"],
-                    ]),
-                    one("Shaded corners", "ao", [
-                      ["0", "Off"],
-                      ["0.6", "Soft"],
-                      ["1", "Deep"],
-                    ]),
-                    one("Edge light", "rim", [
-                      ["0", "Off"],
-                      ["0.6", "Soft"],
-                      ["1", "Bright"],
-                    ]),
-                    one("Reflections", "sea", [
-                      ["0", "Off"],
-                      ["1", "On"],
-                    ]),
-                    one("Dark rim", "edge", [
-                      ["0", "Off"],
-                      ["0.5", "Soft"],
-                      ["1", "Deep"],
-                    ]),
+                    turn("Glow", "glow", 2),
+                    turn("Sunbeams", "rays"),
+                    turn("Shaded corners", "ao"),
+                    turn("Edge light", "rim"),
+                    turn("Dark rim", "edge"),
                   ),
                 );
                 if (row)
@@ -4784,7 +5086,7 @@ const ISLES = (() => {
         try {
           const q = JSON.parse(await inp.files[0].text());
           if (q.v !== 1 || !q.fish) throw 0;
-          await once(() => another(Object.assign(fresh(), apart(spread(widen(q))))));
+          await once(() => another(Object.assign(fresh(), mended(q))));
         } catch (e) {
           tell("That isn't a file from the isles.");
         }
@@ -4901,6 +5203,48 @@ const ISLES = (() => {
           }),
         );
       mooring();
+      // which controller: what is printed on it, and which button says yes. Whatever is pressed is told, to see whether it is right
+      const controller = () => {
+        const box = el("div"),
+          told = el("p", "dim", ""),
+          said = {
+            a: "Yes",
+            b: "Back, jump",
+            w: "The second button, or the bag",
+            n: "More, or the third button",
+            l: "Further off. In here, the tab before",
+            r: "Nearer. In here, the next tab",
+            zl: "Dive. On foot, what you can always do",
+            zr: "Jump, climb",
+            minus: "Map",
+            plus: "The menu",
+          },
+          draw = () => {
+            const n = k => A.padName(k);
+            told.textContent = "Press a button on it, and here is what it does.";
+            box.replaceChildren(
+              el("dl", "how", ...Object.entries(said).flatMap(([k, t]) => [el("dt", "", n(k)), el("dd", "", t)]), el("dt", "", "Cross"), el("dd", "", "Wave, sit, cheer, think. In here, and wherever there is something to choose, from one thing to the next, as with the left stick")), // prettier-ignore
+            );
+          },
+          set = () => {
+            A.pads(S.pad, S.padSwap);
+            keep();
+            draw();
+          },
+          hears = e => {
+            if (!told.isConnected) return document.removeEventListener("padded", hears);
+            if (said[e.detail]) told.textContent = A.padName(e.detail) + ": " + said[e.detail] + ".";
+          };
+        document.addEventListener("padded", hears);
+        const rows = el("div", "set");
+        rows.append(
+          ...pick("Buttons", [["nintendo", "Nintendo"], ["xbox", "Xbox"], ["ps", "PlayStation"]], S.pad || "nintendo", v => ((S.pad = v), set())), // prettier-ignore
+          ...pick("If yes and back are the wrong way round", [["", "They aren't"], ["1", "Swap them"]], S.padSwap ? "1" : "", v => ((S.padSwap = v ? 1 : 0), set())), // prettier-ignore
+        );
+        draw();
+        const e = el("section", "", el("h3", "", "Controller"), rows, told, box);
+        return e;
+      };
       // what does what: on a phone the touches, elsewhere the keys, and a controller's buttons for whoever has one
       const how = (t, c, L) =>
         el(
@@ -4965,15 +5309,7 @@ const ISLES = (() => {
           ["Right button", "Hold it and move: look round"],
           ["Wheel", "Nearer and further"],
         ]),
-        how("Controller", "", [
-          ["A", "What the yellow button says"],
-          ["X", "The other button"],
-          ["B", "Jump. In here, close"],
-          ["Y", "Leave the wheel, call the dragon"],
-          ["L1  R1", "Further and nearer. In here, the tabs"],
-          ["L2  R2", "Dive and climb"],
-          ["Cross", "Wave, sit, cheer, think"],
-        ]),
+        controller(),
         news,
         el("p", "dim", version().long),
       );
@@ -5495,7 +5831,11 @@ const ISLES = (() => {
   };
   // f lays the sea out anew: what stands on the islands that players raised, whoever is there and the boats beside them go along with those that come to lie elsewhere. but: the id of one that is seen to otherwise. Before `again`
   const carry = (f, but) => {
+    // (while I am in a realm, what stands on the isles is what was kept, and so is where I left them)
     const st = A.st,
+      K = AWAY.on ? AWAY.kept : null,
+      { herd, props } = K || st,
+      left = K && { x: K.at[0], z: K.at[1] },
       over = N.visiting(),
       was = I.L.filter(i => i.made || i.old).map(({ id, x, z, r }) => ({ id, x, z, r })),
       on = o =>
@@ -5506,8 +5846,8 @@ const ISLES = (() => {
           .map(q => q[1])[0],
       // (what a host has lying about comes from the host. I am there myself, though)
       all = [
-        st.me,
-        ...(over ? [boat] : [boat, ...fleet, ...st.props.filter(p => !p.fixed), ...st.herd]),
+        left || st.me,
+        ...(over ? [boat] : [boat, ...fleet, ...props.filter(p => !p.fixed), ...herd]),
         ...(WYRM.b && !WYRM.up ? [WYRM.b] : []),
       ].map(o => [o, on(o)]);
     f();
@@ -5516,10 +5856,11 @@ const ISLES = (() => {
         dx = to ? to.x - i.x : 0,
         dz = to ? to.z - i.z : 0;
       if (!dx && !dz) continue;
-      if (st.herd.includes(o)) calm(o);
+      if (herd.includes(o)) calm(o);
       o.x += dx;
       o.z += dz;
     }
+    if (left) K.at = [left.x, left.z];
   };
   // the same for my boats alone, while the picture is still or again of another sea than mine: f puts the save right, and they lie where it says. The one I took last as well, if I haven't moved it since I left home (`left`)
   let left = null;
@@ -5535,14 +5876,19 @@ const ISLES = (() => {
     S.fleet = fleet.map(o => [o.x, o.z, o.yaw, o.kind]);
     S.boat = [boat.x, boat.z, boat.yaw, boat.kind];
   };
+  let owed = false;
   const again = () => {
+    // (while I am in a realm its land is the one that is up: the isles are laid out when I am back)
+    if (AWAY.on) return void (owed = true);
+    owed = false;
     const st = A.st,
       m = st.me,
       was = st.arena;
     // (the engine makes land again when it has another name)
     B3_ARENAS.A["isles" + ++sea] = B3_ARENAS.A.isles;
     // (land has risen where I swim: then I stand on it, and am not left in a river or a pond of it)
-    if (SWIM.on && (I.h(m.x, m.z) > SEA - 0.9 || I.at(m.x, m.z, 0.95))) SWIM.out();
+    // (on one of ours the ground says whether I swim there: a bay reaches far in)
+    if (SWIM.on && (I.h(m.x, m.z) > SEA - 0.9 || (I.at(m.x, m.z, 0.95) || {}).made)) SWIM.out();
     SWIM.again();
     const up = adrift() || g.riding !== null;
     if (!up) {
@@ -6117,22 +6463,30 @@ const ISLES = (() => {
     const e = [HOME.dx * (HOME.end - 13) - HOME.dz * 14, HOME.dz * (HOME.end - 13) + HOME.dx * 14];
     {
       const old = [S.boat, ...(S.fleet || [])].filter(Boolean),
+        at1 = k => {
+          const [x, z, yaw] = BOATS.BERTH[k];
+          return afloat(k, HOME.x + x, HOME.z + z, yaw);
+        },
         was = k => {
           const q = old.find(q => (q[3] || "rowboat") === k);
           return q && fits(q[0], q[1], k) ? cleared(afloat(k, q[0], q[1], q[2])) : null;
         },
         all = {
           rowboat: was("rowboat") || afloat("rowboat", HOME.x + e[0], HOME.z + e[1], HOME.dock + 0.2),
-          sloop: was("sloop") || moor("sloop", HOME, overBy("sloop")),
-          brigantine:
-            was("brigantine") ||
-            moor(
-              "brigantine",
-              I.L.find(i => i.id === "pine"),
-              overBy("brigantine"),
-            ),
+          ...(BOATS.has("skiff", S.yard) && { skiff: was("skiff") || moor("skiff", HOME, 34) }),
+          ...(BOATS.has("sloop", S.yard) && { sloop: was("sloop") || moor("sloop", HOME, overBy("sloop")) }),
+          ...(BOATS.has("brigantine", S.yard) && {
+            brigantine:
+              was("brigantine") ||
+              moor(
+                "brigantine",
+                I.L.find(i => i.id === "pine"),
+                overBy("brigantine"),
+              ),
+          }),
+          ...(BOATS.has("galleon", S.yard) && { galleon: was("galleon") || at1("galleon") }),
         },
-        k = S.boat && SHIPS[S.boat[3]] ? S.boat[3] : "rowboat";
+        k = S.boat && all[S.boat[3]] ? S.boat[3] : "rowboat";
       Object.assign(boat, all[k]);
       fleet.length = 0;
       for (const n in all) if (n !== k) fleet.push(all[n]);
@@ -6188,7 +6542,7 @@ const ISLES = (() => {
       },
       thing,
       pick: one,
-      touch: matchMedia("(pointer:coarse)").matches,
+      touch: HANDS.phone,
       keep,
       log,
       wish,
@@ -6255,6 +6609,7 @@ const ISLES = (() => {
       where: () => A.st.me,
       away: () => AWAY.on,
       back: () => ((quiet = 0), A.cv.focus()),
+      across: A.across,
       drawing: UI.drawing,
       sound: SOUND.ui,
     });
@@ -6407,7 +6762,7 @@ const ISLES = (() => {
       },
     });
     LIGHT.start({
-      touch: matchMedia("(pointer:coarse)").matches,
+      touch: HANDS.phone,
       get S() {
         return S;
       },
@@ -6857,7 +7212,7 @@ const ISLES = (() => {
       ships: SHIPS,
       home: homeIsle,
     });
-    SOUND.set(S.sound, S.tune);
+    KNOBS.start({ api: A, keep, touch: HANDS.phone, get S() { return S; } }); // prettier-ignore
     GRIP.start({
       api: A,
       g,
@@ -6902,6 +7257,7 @@ const ISLES = (() => {
         const G = I.L.find(i => i.id === "high");
         return [
           [...MARKET.AT, 11],
+          ...BOATS.SOLID.map(([x, z, r]) => [HOME.x + x, HOME.z + z, r]),
           ...(G
             ? [
                 [...GREEN.SHOP.slice(0, 2), 17],
@@ -7087,6 +7443,23 @@ const ISLES = (() => {
     };
     MORE.start(more);
     COUNTER.start(more);
+    Object.assign(more, {
+      vessel,
+      ships: SHIPS,
+      boat,
+      fleet: () => (N.visiting() ? [boat] : [boat, ...fleet]),
+      // a boat just bought lies where it was for sale
+      launch: (k, x, z, yaw) => fleet.push(afloat(k, x, z, yaw)),
+      // and one that has to make room goes to the stage at home
+      away1: o => Object.assign(o, moor(o.kind, HOME, overBy(o.kind)), { v: 0, tr: 0, sea: null, live: {} }),
+    });
+    more.toHull = toHull;
+    BOATS.start(more);
+    DRIFT.start(more);
+    more.place = place;
+    more.ship = ship;
+    TRAFFIC.start(more);
+    SAILRACE.start(more);
     SWELL.start(more);
     LOST.start(more);
     MARKET.start(more);
@@ -7215,6 +7588,8 @@ const ISLES = (() => {
     AWAY.start({
       el,
       show,
+      ship,
+      dark,
       portrait,
       face: (n, px) => inTurn(n, px),
       api: A,
@@ -7247,6 +7622,7 @@ const ISLES = (() => {
         readied = "";
         $("where").dataset.t = "";
         where();
+        if (owed && !AWAY.on) again();
       },
       // the land up here again
       back: () => {
@@ -7276,6 +7652,7 @@ const ISLES = (() => {
     });
     TREK.start(A);
     A.detail(S.detail || "");
+    A.pads(S.pad, S.padSwap);
     RIPPLES.start({ isles: I });
     WAKE.start(I);
     STRIDE.start({
@@ -7454,7 +7831,7 @@ const ISLES = (() => {
     if ((!S.last && S.setup === undefined) || settling()) {
       S.setup = 0;
       show("first");
-      if (!matchMedia("(pointer:coarse)").matches) $("firstname").focus();
+      if (!HANDS.phone) $("firstname").focus();
     } else {
       const away = () => {
         if (!news || $("book").open) return;
@@ -7503,6 +7880,49 @@ const ISLES = (() => {
     }
     if (b) b.click();
   };
+  // ---- a controller (area.js). What a button is to do here: the keys it presses, for each of its parts. Where something is to be chosen b always goes back, and never says yes
+  const choosing = () => BUGS.on || CHESS.on || CARDTABLE.on || BOARD.on || FIRESIDE.on || BOATS.on;
+  const pad = k => {
+    quiet = 0;
+    if (!$("lost").hidden) return ["KeyE"];
+    if (UI.titled) return ["Enter"];
+    if (ARRIVAL.on) return /^(b|plus)$/.test(k) ? ["Escape"] : ["KeyE"];
+    if (CARDTABLE.on) return (padCards(k), ["None"]);
+    const way = { up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"] }[k];
+    if (choosing() || PHOTO.on || COUNTER.on) {
+      if (k === "a") return ["KeyE"];
+      if (k === "b") return ["Escape"];
+      if (way && !PHOTO.on) return way;
+      return ["None"];
+    }
+    if (REGATTA.on) return k === "plus" ? ["Escape"] : null;
+    if (!$("gh").hidden) return k === "n" ? ["KeyR"] : null;
+    if (FOLDS.pad(k)) return ["None"];
+    const there = id => !$(id).hidden && !!$(id).offsetParent;
+    if (k === "n") return there("deck") ? ["KeyR"] : ["KeyX"];
+    if (k === "w") return there("fish") ? ["KeyF"] : there("call") ? ["KeyG"] : ["KeyI"];
+    if (k === "r3") return ["KeyP"];
+    return null;
+  };
+  // the same table with a controller. While one plays each thing to be done has a button of its own (page.html shows them); while one stakes, the cross goes from stake to stake. + gets up at any time, b only when nothing is at stake
+  const padCards = k => {
+    const L = [...document.querySelectorAll("#cardtags button.ct:not(:disabled)")],
+      by = n => L.find(b => b.dataset.t === n),
+      row = L.slice().sort((p, q) => p.getBoundingClientRect().x - q.getBoundingClientRect().x),
+      i = row.indexOf(document.activeElement);
+    if (k === "plus") return CARDS.up();
+    if (by("Hit") || by("Stand")) {
+      const b = by({ a: "Hit", b: "Stand", w: "Double", n: "Split" }[k]);
+      if (b) b.click();
+    } else if (!L.length) {
+      if (k === "a") CARDTABLE.hurry();
+    } else if (k === "b") CARDS.up();
+    else if (k === "a") (row[i] || row.findLast(b => b.classList.contains("on")) || row[0]).click();
+    else if (/^(up|down|left|right)$/.test(k)) {
+      const way = /left|up/.test(k) ? -1 : 1;
+      row[i < 0 ? (way > 0 ? 0 : row.length - 1) : (i + way + row.length) % row.length].focus();
+    }
+  };
   const key = e => {
     const k = e.code;
     if (!$("lost").hidden) {
@@ -7549,6 +7969,21 @@ const ISLES = (() => {
     return true;
   };
   return {
+    pad,
+    // (there the stick goes from one thing to the next as well)
+    padSteps: () => !UI.titled && (choosing() || !!FOLDS.unfolded()),
+    padMet: () => {
+      if (S.pad || S.firsts.pad) return;
+      S.firsts.pad = 1;
+      keep();
+      toast(
+        "With Nintendo's buttons: " +
+          A.padName("a") +
+          " is on the right, and says yes. For another kind, look under Controller in Settings.",
+        null,
+        "A controller",
+      );
+    },
     g,
     boat,
     fleet,
@@ -7660,7 +8095,7 @@ const ISLES = (() => {
       }
       // (in cells of 1.5, and as far as there may be an island: past it nothing bears, and whoever is there stands in the sea)
       a.wide = Math.ceil(I.edge / 1.5);
-      a.tall = 98; // (the high one of the Two Listeners is the highest there is)
+      a.tall = 170; // (higher than any land there is, and the stones on it)
       a.edge = I.edge;
     },
   };

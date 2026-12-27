@@ -4,7 +4,7 @@
 // For a script: TOGETHER.open() (the link), .visit(link), .end(). isles.js calls start, tick, scene, said; what this needs of it comes in start. Author: Cog.
 "use strict";
 const TOGETHER = (() => {
-  const V = 13,
+  const V = 14,
     APP = "myrgic.com/isles/" + V,
     HOMEPAGE = "https://myrgic.com/isles/play/",
     MOST = 3,
@@ -674,7 +674,11 @@ const TOGETHER = (() => {
       else if (m.t === "chess" && people.has(i)) CHESS.heard(i, m);
       else if (m.t === "tag" && people.has(i)) TAG.heard(i, m);
       else if (m.t === "score" && people.has(i)) GAMES.heard(i, m);
-      else if ((m.t === "smoke" || m.t === "wild") && people.has(i)) {
+      else if (m.t === "boats" && people.has(i)) TRAFFIC.heard(m);
+      else if (m.t === "sail" && people.has(i)) {
+        SAILRACE.heard(i, m);
+        all(Object.assign({}, m, { i }), false, l);
+      } else if ((m.t === "smoke" || m.t === "wild") && people.has(i)) {
         // (round the fire, and what is out there to catch: for everybody)
         if (m.t === "wild") BUGS.shared(i, m);
         else GREEN.smoked(i, m);
@@ -727,6 +731,8 @@ const TOGETHER = (() => {
       else if (m.t === "score") GAMES.told(m);
       else if (m.t === "smoke") GREEN.smoked(whole(m.i, 0, MOST) || 0, m);
       else if (m.t === "wild") BUGS.shared(whole(m.i, 0, MOST) || 0, m);
+      else if (m.t === "sail") SAILRACE.heard(whole(m.i, 0, MOST) || 0, m);
+      else if (m.t === "boats") TRAFFIC.heard(m);
       else if (m.t === "hush") LURK.heard(m);
       else if (COURIER.heard(m, (people.get(0) || {}).who || "A friend", l, true)) return;
       else if (m.t === "home") FLEET.take(m, (people.get(0) || {}).who, l);
@@ -873,7 +879,7 @@ const TOGETHER = (() => {
         num(m.s[1], -FAR, FAR),
         num(m.s[2], -1e4, 1e4),
         num(m.s[3], -3, 3),
-        num(m.s[4], -99, 99),
+        num(m.s[4], -200, 200),
       ];
       if (!s.includes(null)) {
         const first = !p.ship.to;
@@ -883,6 +889,8 @@ const TOGETHER = (() => {
           p.ship.kind = k;
           p.ship.live = {};
         }
+        if (m.s[7] !== p.ship.looks) ((p.ship.looks = m.s[7]), (p.ship.look = BOATS.read(m.s[7])));
+        BOATS.heard(p.ship, m.s[8]);
         if (first) [p.ship.x, p.ship.z, p.ship.yaw] = s;
       }
       const n = m.s[5];
@@ -1063,7 +1071,7 @@ const TOGETHER = (() => {
       WYRM.follow(p, dt);
       const b = p.b;
       if (!b) continue;
-      const o = p.on >= 0 ? boat(p.on) : null;
+      const o = p.on >= 0 && !p.place ? boat(p.on) : null;
       if (b.fishing) b.fishing.t += dt;
       if (o) {
         H.sit(b, o, p.on === p.id ? 0 : 1 + berth(p.id, p.on), !!b.fishing && !p.spot, p.spot);
@@ -1103,8 +1111,19 @@ const TOGETHER = (() => {
           i: myId,
           q: placeOut(m),
           n: m.name,
-          o: g.aboard ? (g.riding === null ? myId : g.riding) : -1,
-          s: [r2(s.x), r2(s.z), r2(s.yaw), r2(s.tr), r2(s.v), g.mate ? g.mate.name : 0, s.kind],
+          // (in the cabin of a ship one is aboard her still: or whoever came along would be put off)
+          o: g.aboard || CABIN.aboard ? (g.riding === null ? myId : g.riding) : -1,
+          s: [
+            r2(s.x),
+            r2(s.z),
+            r2(s.yaw),
+            r2(s.tr),
+            r2(s.v),
+            g.mate ? g.mate.name : 0,
+            s.kind,
+            BOATS.code(s),
+            s.fired || 0,
+          ],
           l: lineOut(g.line),
           d: WYRM.place(),
           e: DECK.place(),
@@ -1189,12 +1208,17 @@ const TOGETHER = (() => {
     }
   };
   // what there is to draw of them: bodies, boats, and the lines they fish with
-  const scene = s => {
+  const scene = (s, out) => {
     const m = A.st.me,
       near = (x, z) => Math.hypot(x - m.x, z - m.z) < 280,
       lines = [];
     for (const p of people.values()) {
-      if (!AWAY.on && p.ship.to && near(p.ship.x, p.ship.z)) s.mons.push(H.vessel("boat" + p.id, p.ship));
+      const far = A.afar(H.ships[p.ship.kind].room ? 2200 : 800);
+      if (!AWAY.on && p.ship.to && Math.hypot(p.ship.x - m.x, p.ship.z - m.z) < far) {
+        const t = Object.assign(H.vessel("boat" + p.id, p.ship), { far });
+        s.mons.push(t);
+        BOATS.gear(s, out, t, p.ship);
+      }
       if (!p.b || !here(p) || !near(p.b.x, p.b.z)) continue;
       if (!WYRM.theirs(s, p)) s.mons.push(A.bodyOf(p.b));
       if (p.mate && p.ship.to) s.mons.push(A.bodyOf(p.mate));

@@ -69,8 +69,12 @@ const CONSTELLATION = (() => {
       name = q && TOGETHER.clean(q.name, 24);
     if (!q || q.isles !== "constellation/1" || !/^[0-9a-z]{16}$/.test(q.id) || !name || !f)
       throw new Error("That is no constellation this game knows how to talk to.");
-    // (the first rule had no islands wider than their places, and up to that the two are the same. A constellation that goes by it takes no wider ones)
-    if (!["hexagons/1", "hexagons/2"].includes(f.chart) || f.apart !== CHART.APART || f.places !== CHART.PLACES)
+    // (the first rule had no islands wider than their places, and up to that the two are the same. A constellation that goes by it takes no wider ones. And one from before the sea grew has the same numbers as ever, only nearer to each other)
+    if (
+      !["hexagons/1", "hexagons/2"].includes(f.chart) ||
+      ![630, CHART.APART].includes(f.apart) ||
+      f.places !== CHART.PLACES
+    )
       throw new Error("Its chart is laid out in another way than ours. One of the two needs a newer version.");
     return {
       id: q.id,

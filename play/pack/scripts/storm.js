@@ -485,7 +485,7 @@ const STORM = (() => {
     SHARDS.forEach((q, n) => {
       if (mine().got.includes(q[0])) return;
       const p = here(q);
-      if (!p || Math.hypot(eye[0] - p[0], eye[2] - p[1]) > 260) return;
+      if (!p || Math.hypot(eye[0] - p[0], eye[2] - p[1]) > A.afar(700)) return;
       const y = A.high(p[0], p[1]) + 6.5 + Math.sin(T * 1.6 + n) * 0.8;
       s.mons.push(H.thing("shard" + n, "s_shard", V.trs([p[0], y, p[1]], T * 0.9 + n, [1, 1, 1])));
       for (let k = 0; k < 7; k++) {
@@ -497,7 +497,7 @@ const STORM = (() => {
     if (AWAY.on || !isle()) return;
     const i = isle(),
       far = Math.hypot(eye[0] - i.x, eye[2] - i.z);
-    if (far > 1100) return;
+    if (far > A.afar(2400)) return;
     const K = things(),
       W = [];
     // the cloud, which goes slowly round itself, and can be seen from anywhere

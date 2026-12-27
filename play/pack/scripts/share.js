@@ -1,6 +1,7 @@
 // Handing something on, and being handed something: the one page for it in the book, whatever it is. A link comes with a QR code, a button to copy it, the device's own share menu and a few places to send it to; a file goes to the device's share menu, or is saved where there is none.
-//   SHARE.open({kind, url, name, back})    the page. kind: "visit" (the link to one's own isles), "game", "figure" (name: whose) or "eidolon" (name: whose). back: what its Back button does with show (show => show("together")), or nothing
+//   SHARE.open({kind, url, name, back})    the page. kind: "visit" (the link to one's own isles), "game", "figure" (name: whose), "character" (the same; `character` makes the link) or "eidolon" (name: whose). back: what its Back button does with show (show => show("together")), or nothing
 //   SHARE.button(text, o)                  a button that opens it
+//   SHARE.character(q)                    the link to somebody made of the studio's parts, with all of them in it (lookcode.js)
 //   SHARE.file(name, text, title)          a pack or a character, as a file; name without its ending
 //   SHARE.picture(url, name)               one out of the album, with SHARE.pictures: can this device?
 //   SHARE.take({text, file})               what has come: a link is followed, anything else is shown first, and only a press lets it in
@@ -10,12 +11,15 @@
 const SHARE = (() => {
   const GAME = "https://myrgic.com/isles/",
     MOST = 8e6, // (letters in a file that comes: as in packs.js)
-    touch = matchMedia("(pointer:coarse)").matches,
+    touch = HANDS.phone,
     $ = i => document.getElementById(i),
     enc = encodeURIComponent;
   let H = null,
     now = null, // what the page is about
     due = null; // what has come and waits until somebody can look at it
+
+  // where this game is: a link from here leads back to it
+  const at = () => (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : GAME + "play/");
 
   // ---- where to. only: "game" for places where everybody reads along, where a key has no business
   const TO = {
@@ -47,6 +51,13 @@ const SHARE = (() => {
       title: "Share a figure",
       says: "A figure for your table on Greenhorn Isle, in Myrgic Isles:",
       about: "Whoever opens this link can stand the figure on their own table.",
+      scan: "Point a phone's camera at it",
+    },
+    character: {
+      title: "Share a character",
+      says: "Somebody for your isles, on Myrgic Isles:",
+      about:
+        "Whoever scans the code or opens the link has a look at them first, and can change them before they move in. What they say stays here: a file takes that along.",
       scan: "Point a phone's camera at it",
     },
     eidolon: {
@@ -262,13 +273,17 @@ const SHARE = (() => {
   };
 
   // ---- what comes in
+  const character = ({ name, tall, quirk, look }) =>
+    at() + "#" + LOOKCODE.HEAD + LOOKCODE.write({ name, tall, quirk, look: FORMS.clean(look) });
   const take = ({ text = "", file: body = "" }) => {
     const t = String(text).slice(0, 2e4),
+      l = LOOKCODE.find(t),
       v = /#visit=([a-z2-9]+)/.exec(t),
       g = /GREENHORN-[\w-]+\.[a-z0-9]{4}/.exec(t);
     if (body) due = { came: true, body: String(body).slice(0, MOST + 1) };
     else if (v) return follow("#visit=" + v[1]);
     else if (g) due = { came: true, figure: g[0] };
+    else if (l) due = { came: true, look: l };
     else if (/isles-relay\.|#constellation=/.test(t)) due = { came: true, key: true };
     // (a character or a pack that was sent as plain words)
     else if (/^\s*\{/.test(text)) due = { came: true, body: String(text).slice(0, MOST + 1) };
@@ -280,14 +295,38 @@ const SHARE = (() => {
     history.replaceState(history.state, "", hash);
     dispatchEvent(new HashChangeEvent("hashchange"));
   };
-  // shown as soon as whoever plays has said who they are
+  // shown as soon as whoever plays has said who they are, and has been flown over the isles
   const look = () => {
     if (!due) return;
-    if (H.settling()) return void setTimeout(look, 1000);
+    if (H.settling() || ARRIVAL.on) return void setTimeout(look, 1000);
     const o = due;
     due = null;
     open(o);
   };
+  // a character: named here, and looked at in the studio before they move in
+  const someone = (p, no, row, wrong, called, what) =>
+    p.append(
+      H.el("p", "", "Somebody would like to move in: " + (clean(called) || "a character without a name") + "."),
+      row(
+        button(
+          "Have a look at them",
+          e => {
+            const b = e.currentTarget,
+              left = MADE.unfinished;
+            if (left && !b.dataset.sure) {
+              b.dataset.sure = 1;
+              b.textContent = "Leave that, and look";
+              return wrong([left + " isn't kept yet, and would be gone. Close this to finish first."]);
+            }
+            const L = MADE.take(what);
+            if (L) wrong(L);
+          },
+          "go",
+        ),
+      ),
+      no,
+    );
+  const clean = v => TOGETHER.clean(typeof v === "string" ? v : "", 32);
   const arrived = (p, o) => {
     const { el } = H,
       no = el("div", "oops"),
@@ -320,6 +359,10 @@ const SHARE = (() => {
         no,
       );
     }
+    if (o.look) {
+      const q = LOOKCODE.read(o.look);
+      return q.problem ? p.append(el("p", "", q.problem), row()) : someone(p, no, row, wrong, q.name, q);
+    }
     // a browser on a computer only says to a game that is open that something was shared, and not what (github.com/WICG/web-app-launch/issues/62)
     if (o.late)
       return p.append(
@@ -336,7 +379,7 @@ const SHARE = (() => {
         q = JSON.parse(o.body);
       } catch (e) {}
     const kind = q && typeof q === "object" && typeof q.isles === "string" && q.isles,
-      name = v => TOGETHER.clean(typeof v === "string" ? v : "", 32);
+      name = clean;
     if (kind && /^pack\//.test(kind)) {
       const busy = TOGETHER.on() || TOGETHER.visiting(),
         go = button(
@@ -363,27 +406,13 @@ const SHARE = (() => {
         no,
       );
     }
-    if (kind && /^character\//.test(kind))
-      return p.append(
-        el("p", "", "Somebody would like to move in: " + (name(q.name) || "a character without a name") + "."),
-        row(
-          button(
-            "Have a look at them",
-            () => {
-              const L = MADE.take(o.body);
-              if (L) wrong(L);
-            },
-            "go",
-          ),
-        ),
-        no,
-      );
+    if (kind && /^character\//.test(kind)) return someone(p, no, row, wrong, q.name, o.body);
     p.append(
       el("p", "", "There was nothing in that for the isles."),
       el(
         "p",
         "dim",
-        "A friend's link, a pack, a character saved as a file and a figure's code can be shared with the game.",
+        "A friend's link, a pack, a character's link or file and a figure's code can be shared with the game.",
       ),
       row(),
     );
@@ -411,7 +440,7 @@ const SHARE = (() => {
   };
   const called = () => {
     const h = location.hash;
-    if (/^#figure=/.test(h)) {
+    if (/^#(figure|look)=/.test(h)) {
       clear();
       return take({ text: h });
     }
@@ -429,7 +458,7 @@ const SHARE = (() => {
     after = f => (H.settling() ? void setTimeout(after, 1000, f) : f());
 
   return {
-    HASH: /^#(visit=|figure=|shared$|invite$|friend$)/,
+    HASH: /^#(visit=|figure=|look=|shared$|invite$|friend$)/,
     start: h => {
       H = h;
       addEventListener("hashchange", called);
@@ -442,7 +471,8 @@ const SHARE = (() => {
     visit,
     button: (t, o, c) => button(t, () => open(typeof o === "function" ? o() : o), c),
     about: back => ({ kind: "game", url: GAME, back }),
-    at: () => (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : GAME + "play/"),
+    at,
+    character,
     file,
     picture,
     get pictures() {

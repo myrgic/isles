@@ -12,7 +12,7 @@ const http = require("http"),
   { createHash, randomBytes, timingSafeEqual, webcrypto } = require("crypto");
 const PORT = 47620,
   // the rule by which a new chart is laid out, as chart.js has it. Each constellation keeps its own in its file, so that one can be raised by itself later: a game that lays out by another rule stays out
-  FRAME = { chart: "hexagons/2", apart: 630, places: 42, ground: "myrgic-isles" },
+  FRAME = { chart: "hexagons/2", apart: 1200, places: 42, ground: "myrgic-isles" },
   // (24 friends' islands is what a game keeps, and its own)
   MOST = {
     isles: 25,
@@ -82,7 +82,7 @@ const open = (dir, name, link) => {
     // (the first rule was this one without islands wider than HOLDS, and it had none: all of them stay where they are)
     if (thing(f) && f.chart === "hexagons/1") f.chart = FRAME.chart;
     // (the numbers lay nearer together once. Where an island lies goes by its number alone, so they come along)
-    if (thing(f) && f.apart === 420) f.apart = FRAME.apart;
+    if (thing(f) && (f.apart === 420 || f.apart === 630)) f.apart = FRAME.apart;
     if (!thing(f) || f.chart !== FRAME.chart || !whole(f.places, 1000) || !(f.apart > 0))
       throw new Error(file + " has a chart that this version can't lay out. Get a newer constellation-server.js.");
   } else

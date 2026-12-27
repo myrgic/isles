@@ -472,7 +472,7 @@ const PATCH = (() => {
       who.yaw = who.want = 1.35;
       who.live = {};
     }
-    if (AWAY.on || Math.hypot(m.x - who.x, m.z - who.z) > 260) return;
+    if (AWAY.on || Math.hypot(m.x - who.x, m.z - who.z) > A.afar(600)) return;
     A.settle(who, dt);
     A.go(who, 0, 0, false, dt);
     const l = Math.hypot(m.x - who.x, m.z - who.z);
@@ -631,7 +631,7 @@ const PATCH = (() => {
       d = Math.hypot(eye[0] - PX, eye[2] - PZ);
     for (const q of drops)
       out.dot([q.p[0], Math.max(q.p[1], H.isles.SEA), q.p[2]], 0.5, q.c, 1 - q.t, { s: q.k, r: q.t * 6 });
-    if (AWAY.on || SWIM.under || INDOORS.inside || d > 330) return;
+    if (AWAY.on || SWIM.under || INDOORS.inside || d > A.afar(900)) return;
     s.world = s.world.slice();
     let made = 0;
     for (let r = 0; r < N; r++) {
@@ -648,9 +648,9 @@ const PATCH = (() => {
     const cy = ground(...CART),
       thing = (id, n, p, yaw, k) => s.mons.push(H.thing("pt" + id, n, A.b3.trs(p, yaw, [k, k, k])));
     thing("cart", "g_cart", [CART[0], cy - 0.1, CART[1]], 1.75, 1);
-    if (who && d < 230) s.mons.push(A.bodyOf(who));
+    if (who && d < A.afar(600)) s.mons.push(A.bodyOf(who));
     if (H.dark()) out.lamp([CART[0] + 4, cy + 13, CART[1] + 3], 30, [1.5, 1.05, 0.5], 1);
-    if (d > 200) return;
+    if (d > A.afar(420)) return;
     if (here())
       goods.forEach((q, i) => {
         const y = ground(q.x, q.z),

@@ -100,6 +100,8 @@ const FOLDS = (() => {
     $("moody").setAttribute("aria-expanded", "true");
     document.body.classList.add("unpacked");
     H.sound("tab");
+    if (document.body.classList.contains("padded"))
+      setTimeout(() => !sack.hidden && items(sack)[0] && items(sack)[0].focus());
   };
   const bar = on => {
     $("bar").classList.toggle("open", on);
@@ -223,6 +225,42 @@ const FOLDS = (() => {
         marks.delete(b);
       }
   };
+  // a controller: + unfolds the menu, and in it, or in what else is unfolded, the cross and the stick go about. True: that was for here
+  const unfolded = () =>
+    lots && !lots.hidden ? lots : sack && !sack.hidden ? sack : $("bar").classList.contains("open") ? $("bar") : null;
+  const items = box => [...box.querySelectorAll("button:not(#unbar)")].filter(e => !e.disabled && e.offsetParent);
+  const pad = k => {
+    const box = unfolded(),
+      way = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[k];
+    if (!box) {
+      if (k !== "plus" || !$("unbar").offsetParent) return false;
+      bar(true);
+      const b = items($("bar"))[0];
+      if (b) b.focus();
+      H.sound("tab");
+      return true;
+    }
+    if (/^(l|r|l3|r3)$/.test(k)) return false;
+    if (box === lots) {
+      if (way) point(at + way[0] + way[1]);
+      else if (k === "a") take(at);
+      else fold();
+      return true;
+    }
+    const I = items(box),
+      now = document.activeElement;
+    if (way) {
+      const i = I.indexOf(now),
+        to = i < 0 ? I[0] : H.across(I, now, ...way) || (way[1] ? I[(i + way[1] + I.length) % I.length] : null);
+      if (to) to.focus();
+    } else if (k === "a") (I.includes(now) ? now : I[0]).click();
+    else {
+      shut();
+      bar(false);
+      H.back();
+    }
+    return true;
+  };
   // the keys, while something is unfolded; true: that was for here
   const press = (k, again) => {
     // (in the water and on the dragon that key takes one down)
@@ -236,6 +274,7 @@ const FOLDS = (() => {
     }
     if (!sack.hidden && k === "Escape") return (shut(), true);
     if (lots.hidden) return false;
+    if (/^Arrow/.test(k)) return (point(at + (/Up|Left/.test(k) ? -1 : 1)), true);
     if (k === "Escape") return (fold(), true);
     if (k === "KeyE" || k === "Enter") return (again || take(at), true);
     if (/^Digit[1-9]$/.test(k) && L[k.slice(5) - 1]) return (again || take(k.slice(5) - 1), true);
@@ -243,5 +282,5 @@ const FOLDS = (() => {
   };
   // what lies folded behind the button, for whoever goes by words and not by the screen (feet.js)
   const behind = () => L.slice(1).map(q => ({ t: q[0], e: { click: () => (fold(), H.take(q)) } }));
-  return { start, set, tick, press, fold, shut, behind };
+  return { start, set, tick, press, pad, unfolded, fold, shut, behind };
 })();

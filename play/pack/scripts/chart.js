@@ -9,7 +9,7 @@
 "use strict";
 const CHART = (() => {
   // APART: from each place to its six neighbours, near enough to see across. INNER: the rings that are the main islands'; places: how many numbers there are, two rings of them
-  const APART = 630,
+  const APART = 1200,
     INNER = 2,
     PLACES = 42,
     // HOLDS: how wide an island may be before anybody has to move; MANY: with more than so many wider ones, all places move apart alike instead, or the sea would grow too wide
@@ -26,7 +26,8 @@ const CHART = (() => {
     while (before(k + 1) < i) k++;
     return k;
   };
-  const at = n => {
+  // (apart: how far that was before the sea was as wide as it is, for saves from then)
+  const at = (n, apart = APART) => {
     const k = ring(n),
       j = n + before(INNER + 1) - before(k) - 1, // (0 to 6k - 1, along the ring)
       side = Math.floor(j / k),
@@ -34,8 +35,8 @@ const CHART = (() => {
       corner = s => [Math.cos((s * Math.PI) / 3), Math.sin((s * Math.PI) / 3)],
       [a, b] = [corner(side), corner(side + 1)];
     return {
-      x: Math.round((a[0] * (k - t) + b[0] * t) * APART),
-      z: Math.round((a[1] * (k - t) + b[1] * t) * APART),
+      x: Math.round((a[0] * (k - t) + b[0] * t) * apart),
+      z: Math.round((a[1] * (k - t) + b[1] * t) * apart),
     };
   };
   // (every push leads away from where it comes from, so it never brings two nearer to each other. The middle is where one measures from, for the main islands stay where they are. constellation-server.js has the same)

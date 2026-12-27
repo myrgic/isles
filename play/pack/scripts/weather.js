@@ -64,7 +64,7 @@ const WEATHER = (() => {
   // in midwinter: a few flakes always, and many when it would have rained
   const flakes = (out, e) => {
     const m = A.st.me,
-      n = Math.round((matchMedia("(pointer:coarse)").matches ? 90 : 190) * (0.35 + 0.65 * rain)),
+      n = Math.round((HANDS.phone ? 90 : 190) * (0.35 + 0.65 * rain)),
       R = 56;
     for (let i = 0; i < n; i++) {
       const v = 0.085 + hash(i) * 0.06,
@@ -94,7 +94,7 @@ const WEATHER = (() => {
         fog: [E.fog[0] * (1 - 0.3 * cloud - 0.2 * rain), E.fog[1] * (1 - 0.2 * cloud - 0.2 * rain), E.fog[2], E.fog[3]],
         wind: (E.wind === undefined ? 1 : E.wind) * (1 + 0.9 * cloud),
       });
-      const n = snow ? 0 : Math.round((matchMedia("(pointer:coarse)").matches ? 110 : 230) * rain),
+      const n = snow ? 0 : Math.round((HANDS.phone ? 110 : 230) * rain),
         e = s.cam.eye,
         c = [(e[0] + m.x * 2) / 3, 0, (e[2] + m.z * 2) / 3],
         R = 62;

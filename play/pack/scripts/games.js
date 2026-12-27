@@ -21,6 +21,7 @@ const GAMES = (() => {
     ["Tag", "w_flag", "", "Play it at any flag.", S => (of(S, "tag", "won") ? "Won " + of(S, "tag", "won") : ""), null],
     ["Hide and seek", "wingnut", "", "Ask any friend you meet.", S => secs(of(S, "sought")), null],
     ["Rowing race", "rowboat", "hearth", "From the rowboat, at the first flags.", S => secs(of(S, "rowed")), null],
+    ["Race under sail", "penguin", "hearth", "In any boat with a sail, from the two tall flags off the boatyard.", S => secs(Object.values((S.raced || {}).best || {}).sort((a, b) => a - b)[0]), null], // prettier-ignore
     ["Sky rings", "dragon", "", "On the dragon's back.", S => secs(of(S, "sky")), null],
     ["Keep it up", "frog", "", "Any ball will do.", S => num(S.kept) && many(num(S.kept), "touch").replace("touchs", "touches"), null], // prettier-ignore
   ];

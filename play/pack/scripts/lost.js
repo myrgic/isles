@@ -17,11 +17,13 @@ const LOST = (() => {
     // the empty water that all of them look at
     // (it goes with them when the chart grows: `north` in land.js)
     VOID = {
-      0: 30,
+      0: 150,
       get 1() {
-        return -2708 - B3_ISLES.north;
+        return -6400 - B3_ISLES.north;
       },
     },
+    // (all of it is written down as the islands were first drawn, and grows with them: below)
+    { k: GROW, thing: LARGE } = OLDLAND.BIG,
     NOTES = [261.6, 293.7, 329.6, 392, 440],
     SIGNS = ["a ring", "a wave", "a peak", "an eye", "a coil"],
     HUE = [[0.45, 1.5, 1.4], [0.5, 1.1, 1.7], [1.3, 1.5, 0.6], [1.6, 1.0, 0.5], [1.3, 0.7, 1.6]]; // prettier-ignore
@@ -173,6 +175,12 @@ const LOST = (() => {
       ],
     },
   };
+  for (const I of Object.values(ISLES_OLD)) {
+    const g = q => ((q[0] *= GROW), (q[1] *= GROW));
+    for (const q of [I.door, I.keep, ...I.stones, ...I.slabs, ...I.say]) g(q);
+    for (const q of I.things) ((q[1] *= GROW), (q[2] *= GROW), (q[4] *= LARGE));
+    for (const q of I.say) ((q[2] *= 1.9), q[5] !== undefined && (q[5] *= OLDLAND.BIG.v));
+  }
   // what there is to hear in the same places when it has answered (lurk.js says what; nothing here does)
   const LATER = {
     "The head": "The draught from the ear has stopped. It isn't gone. It is being held.",
@@ -202,9 +210,12 @@ const LOST = (() => {
     OUTLOOK.flatMap(({ id, d }) => {
       const i = isleOf(id);
       if (!i) return [];
-      const a = Math.atan2(VOID[0] - i.x, VOID[1] - i.z),
-        x = i.x + Math.sin(a) * i.r * d,
-        z = i.z + Math.cos(a) * i.r * d;
+      const a = Math.atan2(VOID[0] - i.x, VOID[1] - i.z);
+      // (as far out that way as there is land to stand on)
+      let u = i.r * d;
+      const at = () => [i.x + Math.sin(a) * u, i.z + Math.cos(a) * u];
+      while (u > 30 && !(B3_ISLES.h(...at()) > 1.6)) u -= 4;
+      const [x, z] = at();
       return [{ id, a, x, z, y: B3_ISLES.h(x, z) }];
     });
 
@@ -219,7 +230,7 @@ const LOST = (() => {
     ["gold", -98, -106, "Every hair you have stands up. The figure's fingertips are black. It didn't let go."],
     ["loose", 68, 96, "It stands in the crack, and the crack goes round it. Whatever split this hill was careful of one thing."],
     ["lantern", 116, 22, "The crystals grow toward it, all of them, like plants to a window. It has its eyes shut against the light."],
-  ].map(([id, x, z, say]) => ({ id, x, z, say })); // prettier-ignore
+  ].map(([id, , , say]) => ({ id, x: SHORES.ALL[id].at(SHORES.ALL[id].nook)[0], z: SHORES.ALL[id].at(SHORES.ALL[id].nook)[1], say })); // prettier-ignore
   const nooks = () =>
     NOOKS.flatMap(q => {
       const i = isleOf(q.id);
@@ -235,11 +246,11 @@ const LOST = (() => {
   const clear = (id, x, z, w) => {
     if (!ISLES_OLD[id]) return true;
     // (nor in front of the camera, when it looks out from the crown)
-    if (id === "crown" && w >= 3 && z < -86 && x > -34 && x < 96) return false;
+    if (id === "crown" && w >= 3 && z < -86 * GROW && x > -34 * GROW && x < 96 * GROW) return false;
     const I = ISLES_OLD[id],
       off = w >= 3 ? 7 : w > 1 ? 2.5 : 0.5;
     if (I.things.some(q => Math.hypot(q[1] - x, q[2] - z) < (q[0] === "x_giant" ? 24 : q[0] === "x_head" ? 20 : q[0] === "x_dais" ? 26 : 5) * q[4] + off)) return false; // prettier-ignore
-    if ([...I.stones, ...I.slabs, I.door].some(q => Math.hypot(q[0] - x, q[1] - z) < 8 + off)) return false;
+    if ([...I.stones, ...I.slabs, I.door].some(q => Math.hypot(q[0] - x, q[1] - z) < 8 * LARGE + off)) return false;
     return !I.say.some(q => w >= 3 && Math.hypot(q[0] - x, q[1] - z) < 14);
   };
   const lookouts = M => {
@@ -252,7 +263,7 @@ const LOST = (() => {
       stone = b3.hex(0xd2c2a2),
       dark = b3.hex(0xa08f74),
       moss = b3.hex(0x86a85c),
-      solid = (x, z, w, y, up = 26) => M.stands.push([i.x + x, i.z + z, w, y - 5, y + up]);
+      solid = (x, z, w, y, up = 40) => M.stands.push([i.x + x, i.z + z, w, y - 5, y + up]);
     for (const q of I.things) {
       const w = SOLID[q[0]] * q[4],
         y = height(i.id, q);
@@ -263,12 +274,13 @@ const LOST = (() => {
           solid(q[1] + Math.cos(a) * 11 * s * q[4], q[2] - Math.sin(a) * 11 * s * q[4], 3.4 * q[4], y);
         }
     }
-    for (const q of I.stones) solid(q[0], q[1], SOLID.x_sing, floor(i.id, q[0], q[1]));
-    for (const q of I.slabs) solid(q[0], q[1], 3.2, floor(i.id, q[0], q[1]));
+    for (const q of I.stones) solid(q[0], q[1], SOLID.x_sing * LARGE, floor(i.id, q[0], q[1]));
+    for (const q of I.slabs) solid(q[0], q[1], 3.2 * LARGE, floor(i.id, q[0], q[1]));
     {
       const [x, z, a] = I.door,
         y = floor(i.id, x, z);
-      for (const s of [1, -1]) solid(x + Math.cos(a) * 14 * s, z - Math.sin(a) * 14 * s, 4.2, y);
+      for (const s of [1, -1])
+        solid(x + Math.cos(a) * 14 * LARGE * s, z - Math.sin(a) * 14 * LARGE * s, 4.2 * LARGE, y);
     }
     // (a stone one walks on is in nobody's way: a box stands in it unless it is told not to)
     const flat = (...a) => {
@@ -278,42 +290,46 @@ const LOST = (() => {
     };
     // the stair itself: slabs across the way, some of them gone
     if (i.id === "stair") {
-      const step = (z0, z1, w) => {
-        for (let z = z0; z > z1; z -= 3.4) {
-          const y = floor("stair", 0, z - 1.7);
-          for (let k = -2; k < 3; k++) {
-            if (r() < 0.12) continue;
-            const x = (k + 0.5 * (Math.round(z / 3.4) % 2 ? 1 : -1) * 0.4) * ((w * 2) / 5);
-            flat(i.x + x, y - 1.4 + r() * 0.12, i.z + z, (w * 2) / 5 - 0.25, 1.75, 3.6, mul(r() < 0.22 ? mix(stone, moss, 0.55) : r() < 0.3 ? dark : stone, 0.92 + r() * 0.14), 0, 0, (r() - 0.5) * 0.03); // prettier-ignore
+      const g = GROW,
+        deep = 5.4,
+        step = (z0, z1, w) => {
+          for (let z = z0; z > z1; z -= deep) {
+            const y = floor("stair", 0, z - deep / 2),
+              n = 5;
+            for (let k = -2; k < 3; k++) {
+              if (r() < 0.12) continue;
+              const x = (k + 0.2 * (Math.round(z / deep) % 2 ? 1 : -1)) * ((w * 2) / n);
+              flat(i.x + x, y - 2.1 + r() * 0.2, i.z + z, (w * 2) / n - 0.35, 2.6, deep + 0.2, mul(r() < 0.22 ? mix(stone, moss, 0.55) : r() < 0.3 ? dark : stone, 0.92 + r() * 0.14), 0, 0, (r() - 0.5) * 0.03); // prettier-ignore
+            }
           }
-        }
-      };
-      step(196, -12, 12);
-      step(-76, -126, 12);
+        };
+      step(196 * g, -12 * g, 21);
+      step(-76 * g, -126 * g, 21);
       // a low wall on either side
       for (const s of [1, -1])
-        for (let z = 150; z > -124; z -= 7) {
-          if ((z < -10 && z > -76) || (z > 128 && z < 152) || (z > 30 && z < 56) || r() < 0.25) continue;
-          const y = floor("stair", s * 13.4, z);
-          M.box(i.x + s * 14, y - 2, i.z + z, 2.2, 4.4 + r() * 0.8, 6.6, mul(r() < 0.3 ? mix(stone, moss, 0.5) : stone, 0.86 + r() * 0.16), 0, 0, (r() - 0.5) * 0.05); // prettier-ignore
+        for (let z = 150 * g; z > -124 * g; z -= 11) {
+          if ((z < -10 * g && z > -76 * g) || (z > 128 * g && z < 152 * g) || (z > 30 * g && z < 56 * g) || r() < 0.25)
+            continue;
+          const y = floor("stair", s * 23.4, z);
+          M.box(i.x + s * 24.5, y - 3, i.z + z, 3.6, 7 + r() * 1.3, 10.4, mul(r() < 0.3 ? mix(stone, moss, 0.5) : stone, 0.86 + r() * 0.16), 0, 0, (r() - 0.5) * 0.05); // prettier-ignore
         }
       // what is left of the channel: arches that carried it, and a trough
       for (let k = 0; k < 5; k++) {
-        const x = -44 - k * 16,
-          z = 9 + k * 1.5,
+        const x = (-44 - k * 16) * g,
+          z = (9 + k * 1.5) * g,
           y = floor("stair", x, z);
-        for (const s of [-1, 1]) M.box(i.x + x + s * 5.4, y - 1, i.z + z, 3.2, 15, 3.4, mul(k % 2 ? stone : dark, 0.95), 0, 0, 0.05 * s); // prettier-ignore
-        if (k !== 2) M.box(i.x + x, y + 13.4, i.z + z, 15.4, 2.6, 4.2, stone, 0, 0, 0.02);
-        solid(x - 5.4, z, 2.4, y);
-        solid(x + 5.4, z, 2.4, y);
+        for (const s of [-1, 1]) M.box(i.x + x + s * 12, y - 1, i.z + z, 6, 30, 6.4, mul(k % 2 ? stone : dark, 0.95), 0, 0, 0.05 * s); // prettier-ignore
+        if (k !== 2) M.box(i.x + x, y + 27, i.z + z, 34, 5, 8, stone, 0, 0, 0.02);
+        solid(x - 12, z, 4.4, y);
+        solid(x + 12, z, 4.4, y);
       }
     }
     // (the three steps in the middle, just under the stones one sees: for the feet)
     if (i.id === "crown")
       for (const [r0, y] of [
-        [21.6, 0.8],
-        [17.6, 2],
-        [13.6, 3.2],
+        [21.6 * LARGE, 0.8 * LARGE],
+        [17.6 * LARGE, 2 * LARGE],
+        [13.6 * LARGE, 3.2 * LARGE],
       ])
         // prettier-ignore
         for (let k = 0; k < 20; k++) {
@@ -322,27 +338,27 @@ const LOST = (() => {
         }
     // a causeway to the middle of the ring: slabs just out of the water, from the inner beach by the room
     if (i.id === "crown") {
-      for (let k = 0; k < 13; k++) {
-        const [x, z] = P(1.3, 78 - k * 4.7),
-          w = 6.6 + r() * 1.4;
-        flat(i.x + x, -4.6, i.z + z, w, 5.35 + r() * 0.2, 4.2, mul(r() < 0.35 ? mix(stone, moss, 0.5) : stone, 0.9 + r() * 0.14), 0, 0, 1.3 + (r() - 0.5) * 0.12); // prettier-ignore
+      for (let u = 80 * GROW; u > 20 * LARGE; u -= 8) {
+        const [x, z] = P(1.3, u),
+          w = 12 + r() * 2.4;
+        flat(i.x + x, -4.6, i.z + z, w, 5.35 + r() * 0.3, 7.2, mul(r() < 0.35 ? mix(stone, moss, 0.5) : stone, 0.9 + r() * 0.14), 0, 0, 1.3 + (r() - 0.5) * 0.12); // prettier-ignore
       }
     }
     // paving about the places that count: a few broad stones, sunk to one side
     for (const [x, z, n] of [
       ...I.stones.slice(2, 3).map(q => [q[0], q[1], 16]),
-      [I.door[0] + Math.sin(I.door[2]) * 9, I.door[1] + Math.cos(I.door[2]) * 9, 9],
+      [I.door[0] + Math.sin(I.door[2]) * 9 * LARGE, I.door[1] + Math.cos(I.door[2]) * 9 * LARGE, 9],
       ...I.slabs.map(q => [q[0], q[1], 6]),
     ])
       // prettier-ignore
       for (let k = 0; k < n; k++) {
         const a = r() * TAU,
-          d = Math.sqrt(r()) * (n > 10 ? 22 : 8),
+          d = Math.sqrt(r()) * (n > 10 ? 36 : 14),
           u = x + Math.cos(a) * d,
           w = z + Math.sin(a) * d,
           y = floor(i.id, u, w);
         if (y < 1 || OLDLAND.steep(i.id, u, w) > 0.35) continue;
-        flat(i.x + u, y - 1.1, i.z + w, 2.6 + r() * 2.4, 1.32 + r() * 0.16, 2.4 + r() * 2, mul(r() < 0.35 ? mix(stone, moss, 0.6) : stone, 0.9 + r() * 0.15), 0, 0, r() * 0.6); // prettier-ignore
+        flat(i.x + u, y - 1.1, i.z + w, 4.4 + r() * 4, 1.32 + r() * 0.16, 4 + r() * 3.4, mul(r() < 0.35 ? mix(stone, moss, 0.6) : stone, 0.9 + r() * 0.15), 0, 0, r() * 0.6); // prettier-ignore
       }
   };
 
@@ -428,8 +444,8 @@ const LOST = (() => {
     ring.set(id + ":" + k, T);
     const q = I.stones[k],
       p = world(id, q[0], q[1]);
-    sparkle(add(p, [0, 11, 0]), HUE[k]);
-    GRIP.hold(A.st.me, 0, add(p, [Math.sin(q[2]) * 2, 7.6, Math.cos(q[2]) * 2]), 0.7);
+    sparkle(add(p, [0, 11 * LARGE, 0]), HUE[k]);
+    GRIP.hold(A.st.me, 0, add(p, [Math.sin(q[2]) * 3.2, 9.5, Math.cos(q[2]) * 3.2]), 0.7);
     A.st.me.look = Math.atan2(p[0] - A.st.me.x, p[2] - A.st.me.z);
     if (L.open[id]) return;
     sung = sung.filter(s => s.isle === id && T - s.t < 9);
@@ -513,7 +529,7 @@ const LOST = (() => {
   };
   const socket = k => {
     const a = (k * TAU) / 3 - Math.PI / 2;
-    return [Math.cos(a) * 9.4, -Math.sin(a) * 9.4];
+    return [Math.cos(a) * 9.4 * LARGE, -Math.sin(a) * 9.4 * LARGE];
   };
   // all three are home: every stone there is sounds, the sea in that empty place lights up, and something answers
   const answer = () => {
@@ -547,7 +563,7 @@ const LOST = (() => {
       if (shut && at < 0) {
         const [x, z] = ISLES_OLD[id].door,
           p = world(id, x, z);
-        bolts.set(id, [p[0], p[2], 9.5, p[1] - 5, p[1] + 26]);
+        bolts.set(id, [p[0], p[2], 9.5 * LARGE, p[1] - 5, p[1] + 42]);
         G.stands.push(bolts.get(id));
       } else if (!shut && at >= 0) G.stands.splice(at, 1);
     }
@@ -619,11 +635,11 @@ const LOST = (() => {
     const a = A.st.yaw,
       d = [Math.sin(a), Math.cos(a)],
       tall = innerWidth < innerHeight,
-      want = (tall ? 34 : 27) * clamp(A.st.zoom || 1, 0.6, 1.2);
+      want = (tall ? 42 : 36) * clamp(A.st.zoom || 1, 0.6, 1.2);
     // (a door that is shut is a wall)
     const D = ISLES_OLD[i.id] && !mine().open[i.id] ? ISLES_OLD[i.id].door : null,
       side = (u, w) => (u - D[0]) * Math.sin(D[2]) + (w - D[1]) * Math.cos(D[2]),
-      free = (u, w) => floor(i.id, u, w) < m.y + 2 && !(D && Math.hypot(u - D[0], w - D[1]) < 14 && side(u, w) * side(x, z) < 4); // prettier-ignore
+      free = (u, w) => floor(i.id, u, w) < m.y + 2 && !(D && Math.hypot(u - D[0], w - D[1]) < 22 && side(u, w) * side(x, z) < 4); // prettier-ignore
     const room = a => {
       let r = 6;
       while (r < want && free(x + Math.sin(a) * (r + 2), z + Math.cos(a) * (r + 2))) r += 1;
@@ -657,20 +673,20 @@ const LOST = (() => {
       const [x, z, a] = I.slabs[show.k],
         p = world(isle, x, z),
         i = isleOf(isle),
-        want = tall ? 33 : 20,
+        want = (tall ? 33 : 20) * LARGE,
         b = a + 0.22;
       // (as far off as the rock leaves room)
       let r = 9;
-      while (r < want && floor(isle, x + Math.sin(b) * (r + 3), z + Math.cos(b) * (r + 3)) < p[1] + 6) r += 1;
-      return { eye: [i.x + x + Math.sin(b) * r, p[1] + 9.5, i.z + z + Math.cos(b) * r], to: add(p, [0, 7.4, 0]), fov: 0.62 * Math.min(1.7, want / r), focus: r }; // prettier-ignore
+      while (r < want && floor(isle, x + Math.sin(b) * (r + 3), z + Math.cos(b) * (r + 3)) < p[1] + 9) r += 1;
+      return { eye: [i.x + x + Math.sin(b) * r, p[1] + 15, i.z + z + Math.cos(b) * r], to: add(p, [0, 11.8, 0]), fov: 0.62 * Math.min(1.7, want / r), focus: r }; // prettier-ignore
     }
     if (kind === "door") {
       const [x, z, a] = I.door,
         p = world(isle, x, z),
-        r = (tall ? 38 : 29) - t * 1.2;
+        r = ((tall ? 38 : 29) - t * 1.2) * LARGE;
       return {
-        eye: add(p, [Math.sin(a - 0.3) * r, 13, Math.cos(a - 0.3) * r]),
-        to: add(p, [0, 10, 0]),
+        eye: add(p, [Math.sin(a - 0.3) * r, 20, Math.cos(a - 0.3) * r]),
+        to: add(p, [0, 16, 0]),
         fov: 0.72,
         focus: r,
       };
@@ -679,7 +695,7 @@ const LOST = (() => {
     const i = isleOf("crown"),
       e = ease(clamp(t / 16));
     return {
-      eye: [i.x - 10 + e * 30, 104 - e * 14, i.z - 60 - e * 70],
+      eye: [i.x - 22 + e * 66, 172 - e * 26, i.z - 132 - e * 154],
       to: [VOID[0], 8, VOID[1]],
       fov: 0.8,
       focus: 200,
@@ -692,8 +708,8 @@ const LOST = (() => {
     // the mist where the falls come down: it goes up, out and away, and there is no end to it
     for (const F of OLDLAND.FOOT) {
       const far = Math.hypot(E[0] - F.p[0], E[2] - F.p[2]);
-      if (far > 420) continue;
-      const k0 = Math.min(1, (420 - far) / 120);
+      if (far > 760) continue;
+      const k0 = Math.min(1, (760 - far) / 160);
       for (let n = 0; n < 22; n++) {
         const v = 0.16 + (n % 5) * 0.03,
           c = T * v + n * 0.618,
@@ -746,9 +762,9 @@ const LOST = (() => {
         const o = isleOf(k),
           J = ISLES_OLD[k];
         for (const q of J.things) list.push(["area", o.x + q[1], height(k, q) - 0.3, o.z + q[2], q[4], yawOf(o, q), A.sceneryOf(q[0])]); // prettier-ignore
-        for (const q of J.stones) list.push(["area", ...world(k, q[0], q[1]).map((v, a) => v - (a === 1 ? 0.3 : 0)), 1, q[2], A.sceneryOf("x_sing")]); // prettier-ignore
-        for (const q of J.slabs) list.push(["area", ...world(k, q[0], q[1]).map((v, a) => v - (a === 1 ? 0.3 : 0)), 1, q[2], A.sceneryOf("x_slab")]); // prettier-ignore
-        list.push(["area", ...world(k, J.door[0], J.door[1]).map((v, a) => v - (a === 1 ? 0.4 : 0)), 1, J.door[2], A.sceneryOf("x_frame")]); // prettier-ignore
+        for (const q of J.stones) list.push(["area", ...world(k, q[0], q[1]).map((v, a) => v - (a === 1 ? 0.3 : 0)), LARGE, q[2], A.sceneryOf("x_sing")]); // prettier-ignore
+        for (const q of J.slabs) list.push(["area", ...world(k, q[0], q[1]).map((v, a) => v - (a === 1 ? 0.3 : 0)), LARGE, q[2], A.sceneryOf("x_slab")]); // prettier-ignore
+        list.push(["area", ...world(k, J.door[0], J.door[1]).map((v, a) => v - (a === 1 ? 0.4 : 0)), LARGE, J.door[2], A.sceneryOf("x_frame")]); // prettier-ignore
       }
       for (const q of outlook()) list.push(["area", q.x, q.y - 0.3, q.z, 1.25, q.a, A.sceneryOf("x_listener")]);
       for (const q of nooks())
@@ -759,27 +775,26 @@ const LOST = (() => {
       const i = isleOf(id),
         I = ISLES_OLD[id],
         far = Math.hypot(E[0] - i.x, E[2] - i.z);
-      if (far > 900) continue;
-      if (far > 430) continue;
+      if (far > A.afar(1300)) continue;
       s.world = s.world.slice();
       I.stones.forEach((q, k) => {
         const p = world(id, q[0], q[1]),
           t = ring.has(id + ":" + k) ? 1 - clamp((T - ring.get(id + ":" + k)) / 1.6) : 0;
-        s.world.push({ m: sign(k, t > 0.02 ? 1.7 : 0.62), M: b3.trs(add(p, [Math.sin(q[2]) * 1.72, 10.1, Math.cos(q[2]) * 1.72]), q[2]) }); // prettier-ignore
+        s.world.push({ m: sign(k, t > 0.02 ? 1.7 : 0.62), M: b3.trs(add(p, [Math.sin(q[2]) * 1.72 * LARGE, 10.1 * LARGE, Math.cos(q[2]) * 1.72 * LARGE]), q[2], [LARGE, LARGE, LARGE]) }); // prettier-ignore
         if (t > 0.02) out.lamp(add(p, [Math.sin(q[2]) * 5, 10, Math.cos(q[2]) * 5]), 26, HUE[k], t * 1.3);
       });
       I.slabs.forEach((q, k) => {
         const p = world(id, q[0], q[1]),
           on = show && show.kind === "slab" && show.isle === id && show.k === k;
-        s.world.push({ m: sign(I.song[k], on ? 1.6 : 0.75, k + 1), M: b3.trs(add(p, [Math.sin(q[2]) * 0.36, 9, Math.cos(q[2]) * 0.36]), q[2]) }); // prettier-ignore
+        s.world.push({ m: sign(I.song[k], on ? 1.6 : 0.75, k + 1), M: b3.trs(add(p, [Math.sin(q[2]) * 0.36 * LARGE, 9 * LARGE, Math.cos(q[2]) * 0.36 * LARGE]), q[2], [LARGE, LARGE, LARGE]) }); // prettier-ignore
       });
       // the door: down in its frame, or rolled off to one side
       {
         const [x, z, a] = I.door,
           p = world(id, x, z),
           u = ease(rolls[id] === undefined ? (L.open[id] ? 1 : 0) : rolls[id]),
-          d = 21.6 * u;
-        s.mons.push(H.thing("olddoor" + id, "x_door", b3.mm(b3.trs([p[0] + Math.cos(a) * d, p[1] + 10.2 + (u > 0 && u < 1 ? Math.random() * 0.12 : 0), p[2] - Math.sin(a) * d], a), b3.trs([0, 0, 0], 0, 1, 0, -d / 10.6)))); // prettier-ignore
+          d = 21.6 * LARGE * u;
+        s.mons.push(H.thing("olddoor" + id, "x_door", b3.mm(b3.trs([p[0] + Math.cos(a) * d, p[1] + 10.2 * LARGE + (u > 0 && u < 1 ? Math.random() * 0.12 : 0), p[2] - Math.sin(a) * d], a), b3.trs([0, 0, 0], 0, LARGE, 0, -d / (10.6 * LARGE))))); // prettier-ignore
         if (u > 0 && u < 1 && Math.random() < 0.6) out.dot([p[0] + Math.cos(a) * d + Math.random() * 4 - 2, p[1] + 0.8, p[2] - Math.sin(a) * d + Math.random() * 4 - 2], 1.6, H.dust ? H.dust(0, 0) : [0.8, 0.72, 0.56], 0.5, { s: 4 }); // prettier-ignore
         // (a little light of its own, or nobody would find it down there; and some along the way in)
         out.lamp(
@@ -790,7 +805,7 @@ const LOST = (() => {
         );
         if (L.open[id] && !L.got[id]) {
           const k = world(id, I.keep[0], I.keep[1]);
-          s.mons.push(H.thing("oldrelic" + id, I.relic, b3.trs([k[0], k[1] + 6 + Math.sin(T * 1.4) * 0.5, k[2]], T * 0.5, [1.25, 1.25, 1.25]))); // prettier-ignore
+          s.mons.push(H.thing("oldrelic" + id, I.relic, b3.trs([k[0], k[1] + 7 + Math.sin(T * 1.4) * 0.5, k[2]], T * 0.5, [1.7, 1.7, 1.7]))); // prettier-ignore
           out.lamp([k[0], k[1] + 9, k[2]], 34, HUE[0], 1.2 + 0.25 * Math.sin(T * 2.1));
           for (let q = 0; q < 6; q++) {
             const w = (T * 0.25 + q / 6) % 1;
@@ -802,7 +817,7 @@ const LOST = (() => {
         IDS.forEach((k, n) => {
           if (!L.set[k]) return;
           const [x, z] = socket(n);
-          s.mons.push(H.thing("oldset" + k, ISLES_OLD[k].relic, b3.trs([i.x + x, 3.4 + Math.sin(T + n) * 0.2, i.z + z], T * 0.3 + n, [1.1, 1.1, 1.1]))); // prettier-ignore
+          s.mons.push(H.thing("oldset" + k, ISLES_OLD[k].relic, b3.trs([i.x + x, 3.4 * LARGE + Math.sin(T + n) * 0.2, i.z + z], T * 0.3 + n, [1.5, 1.5, 1.5]))); // prettier-ignore
           out.lamp([i.x + x, 7, i.z + z], 20, HUE[0], 0.8);
         });
       // fire in the bowls, of the wrong colour, by night
@@ -874,12 +889,12 @@ const LOST = (() => {
     const I = ISLES_OLD[i.id],
       L = mine(),
       m = A.st.me,
-      k = I.stones.findIndex(q => by(i.id, q, 7.5)),
-      s = I.slabs.findIndex(q => by(i.id, q, 10));
+      k = I.stones.findIndex(q => by(i.id, q, 10)),
+      s = I.slabs.findIndex(q => by(i.id, q, 14));
     if (k >= 0) o.act = ["Touch the stone", () => touch(i.id, k)];
     else if (s >= 0) o.act = ["Look at the carving", () => look(i.id, s)];
     else if (L.open[i.id] && !L.got[i.id] && by(i.id, I.keep, 11)) o.act = ["Take it", () => take(i.id)];
-    else if (!L.open[i.id] && by(i.id, I.door, 17))
+    else if (!L.open[i.id] && by(i.id, I.door, 26))
       o.act = [
         "Listen at the door",
         () =>
@@ -892,7 +907,7 @@ const LOST = (() => {
             "The door",
           ),
       ];
-    else if (i.id === "crown" && Math.hypot(m.x - i.x, m.z - i.z) < 21) {
+    else if (i.id === "crown" && Math.hypot(m.x - i.x, m.z - i.z) < 21 * LARGE) {
       const n = IDS.filter(q => L.got[q] && !L.set[q]).length,
         done = IDS.filter(q => L.set[q]).length;
       if (n) o.act = ["Put it in its place", place];

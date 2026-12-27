@@ -168,8 +168,9 @@ const GRID = (() => {
           SEA,
           BED: -3.6,
           STEP: 6,
-          r: q.core || q.r,
-          root: RELIEF.lattice(W, T).cellAt(q.dx * (q.core || q.r) * 0.74, q.dz * (q.core || q.r) * 0.74),
+          r: q.r,
+          // (where its landing stage begins: land.js. About a bay that is a good way in)
+          root: RELIEF.lattice(W, T).cellAt(q.dx * (q.quay || q.r * 0.74), q.dz * (q.quay || q.r * 0.74)),
           g,
           lev,
           firm,
@@ -228,20 +229,22 @@ const GRID = (() => {
         level: get("level", a, b),
         over: get("over", a, b),
         keep: kept(a, b),
+        // (what the map itself says of that, and not where it meets the hill)
+        held: !!(flags & KEEP),
         wet: !!(flags & WET),
         thing: mine.get([a + a0, b + b0] + "") || null,
       };
     };
     // X, Z: where the island's middle is; R: how far out it is drawn; paint(ground, x, z, y): [its colour, what the ground is drawn as]
     // cliff, wood: the colours of a cliff, from its edge down, and of bridges
-    // mine(a, b): whether a tile is drawn here at all, lean(x, z): which way the ground leans at a corner, from the island's middle; both only where something else is drawn beside it (oldland.js)
-    const draw = (M, X, Z, R, paint, { cliff, wood, mine = null, lean = null } = {}) => {
-      if (!mine) M.lands.push([X, Z, 0, R, (x, z) => h(x - X, z - Z)]);
+    // only(x, z): whether the tile there is drawn at all, from the island's middle, where something else is drawn beside it (oldland.js)
+    const draw = (M, X, Z, R, paint, { cliff, wood, only = null } = {}) => {
+      M.lands.push([X, Z, 0, R, (x, z) => h(x - X, z - Z)]);
       const corner = (a, b) => {
         const x = X + (a + a0) * T,
           z = Z + (b + b0) * T,
           y = up(a, b),
-          n = lean ? lean(x - X, z - Z) : b3.norm([up(a - 1, b) - up(a + 1, b), 2 * T, up(a, b - 1) - up(a, b + 1)]),
+          n = b3.norm([up(a - 1, b) - up(a + 1, b), 2 * T, up(a, b - 1) - up(a, b + 1)]),
           // the ground of the four tiles that meet here, run together
           all = [
             [a - 1, b - 1],
@@ -274,7 +277,7 @@ const GRID = (() => {
           if (
             Math.hypot((a + a0 + 0.5) * T, (b + b0 + 0.5) * T) > R ||
             (S && S.touch[a + b * W]) ||
-            (mine && !mine(a + a0, b + b0))
+            (only && !only((a + a0 + 0.5) * T, (b + b0 + 0.5) * T))
           )
             continue;
           const [nw, ne, se, sw] = [A[a], A[a + 1], B[a + 1], B[a]],
@@ -317,7 +320,7 @@ const GRID = (() => {
         {
           cliff,
           wood,
-          only: k => S.touch[k] && (!mine || mine((k % W) + a0, Math.floor(k / W) + b0)),
+          only: k => S.touch[k] && (!only || only(((k % W) + a0 + 0.5) * T, (Math.floor(k / W) + b0 + 0.5) * T)),
           // (n: which corner of the tile, from the south-east round by the south-west)
           split: (k, n) => cross(k % W, Math.floor(k / W)) === (n % 2 === 0),
           part: (k, c, x, z) => {
@@ -341,21 +344,9 @@ const GRID = (() => {
         },
       );
     };
-    // the colour the ground is drawn in at a place, for what is drawn beside it: the four tiles at the corner that is nearest, run together
-    const tint = (x, z, X, Z, paint) => {
-      const a = Math.round(x / T) - a0,
-        b = Math.round(z / T) - b0,
-        q = [
-          [a - 1, b - 1],
-          [a, b - 1],
-          [a - 1, b],
-          [a, b],
-        ].map(([u, v]) => paint(get("ground", u, v), X + x, Z + z, up(a, b))[0]);
-      return [0, 1, 2].map(k => q.reduce((s, c) => s + c[k], 0) / 4);
-    };
     const kind = k => m.things.filter(t => t[0] === k);
     // relief: what follows from its levels and its water, if it has any; rise: the same for others on this ground; flat: how high it is without them
-    return { map: m, T, h, flat, look, tiles, draw, tint, kind, rise, relief: S, cross };
+    return { map: m, T, h, flat, look, tiles, draw, kind, rise, relief: S, cross };
   };
 
   const laid = {};

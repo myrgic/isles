@@ -401,7 +401,7 @@ const ARCHERY = (() => {
       R = X || range(),
       e = s.cam && s.cam.eye ? s.cam.eye : [A.st.me.x, 0, A.st.me.z];
     for (const q of bits) o.dot(q.p, 0.9, q.c, 1 - q.t / q.l, { s: 2, add: 0.8 });
-    if (Math.hypot(e[0] - R.x, e[2] - R.z) > 280) return;
+    if (Math.hypot(e[0] - R.x, e[2] - R.z) > A.afar(600)) return;
     // (they stand there when nobody shoots as well)
     const L = X ? X.L : (shown = shown || lay(0));
     if (X) shown = X.L;

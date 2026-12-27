@@ -1979,7 +1979,7 @@ const GREEN = (() => {
       }
     }
     sight(s, out);
-    if (AWAY.on || SWIM.under || INDOORS.inside || d > 420) return;
+    if (AWAY.on || SWIM.under || INDOORS.inside || d > A.afar(1500)) return;
     // the tower, which is seen from anywhere
     {
       const [x, z] = at(TOWER),
@@ -1999,7 +1999,7 @@ const GREEN = (() => {
       }
       if (night) out.lamp([x, y + 20, z], 70, [1.6, 0.7, 0.6], 1.1);
     }
-    if (d > 260) return;
+    if (d > A.afar(800)) return;
     const g = p => ground(...at(p));
     put(s, "shop", "g_shop", [...at(SHOP).slice(0, 1), g(SHOP) - 0.2, at(SHOP)[1]], SHOP[2], 1.3);
     put(s, "shed", "g_shed", [at(SHED)[0], g(SHED) - 0.2, at(SHED)[1]], 0, 1.35);

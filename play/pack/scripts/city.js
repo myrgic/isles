@@ -773,7 +773,7 @@ const CITY = (() => {
   };
 
   // ---- the machine, on Loose End
-  const SPOT = [24, 6],
+  const SPOT = [24, 6].map(v => v * PLAN.K),
     machineAt = () => {
       const i = H.isles.L.find(i => i.id === "loose"),
         [x, z] = H.isles.from(i, SPOT);

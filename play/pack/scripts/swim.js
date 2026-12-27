@@ -283,6 +283,8 @@ const SWIM = (() => {
           Math.abs(A.turn(a - i.dock)) < 0.5 ||
           Math.hypot(x, z) > I.edge - 26 ||
           bed(x, z) > (k < 70 ? -21 : -14) ||
+          // (nor where the sea floor falls away: nobody dives that deep)
+          bed(x, z) < 8 - LOWEST ||
           sites.some(s => Math.hypot(s.x - x, s.z - z) < 40)
         )
           continue;
@@ -582,7 +584,8 @@ const SWIM = (() => {
       if (!push || m.deck || H.busy()) return false;
       // (off the edge of something he falls first, like anywhere: leap, below)
       if (m.up > 0.02) return false;
-      if (H.stage(m.x, m.z)) return false;
+      // (on boards of any kind it doesn't matter how deep it is below them)
+      if (H.stage(m.x, m.z) || m.y > Math.max(I.SEA - 0.5, I.h(m.x, m.z) + 1.4)) return false;
       // or on, from where one can still stand
       const h = I.h(m.x + ux * 2, m.z + uz * 2);
       if (h > I.SEA - 1.3 || h >= I.h(m.x, m.z) || I.h(m.x, m.z) > I.SEA) return false;

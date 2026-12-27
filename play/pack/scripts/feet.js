@@ -80,7 +80,7 @@ const FEET = (() => {
 
     // ---- finding a way
     // the cheapest way over a grid from a to b, or to the free place nearest b. shut(x, z): nobody can be there
-    const route = (a, b, cell, wide, shut) => {
+    const route = (a, b, cell, wide, shut, dear = () => 1) => {
       const x0 = Math.min(a.x, b.x) - wide,
         z0 = Math.min(a.z, b.z) - wide,
         w = Math.ceil((Math.max(a.x, b.x) + wide - x0) / cell) + 1,
@@ -135,7 +135,8 @@ const FEET = (() => {
             if ((!u && !v) || i + u < 0 || j + v < 0 || i + u >= w || j + v >= h || isShut(i + u, j + v)) continue;
             if (u && v && (isShut(i + u, j) || isShut(i, j + v))) continue;
             const n = (j + v) * w + i + u,
-              c = cost.get(k) + (u && v ? 1.4143 : 1) * cell;
+              p = at(i + u, j + v),
+              c = cost.get(k) + (u && v ? 1.4143 : 1) * cell * dear(p.x, p.z);
             if (cost.has(n) && cost.get(n) <= c) continue;
             cost.set(n, c);
             from.set(n, k);
@@ -155,17 +156,25 @@ const FEET = (() => {
         // (a landing stage over deep water bears whoever walks, and is in the way of whoever swims)
         shut = (x, z) => A.blocked(Object.assign({}, m, { x: 1e6, z: 1e6, y: 10, inn: true }), x, z);
       if (deep && SWIM.on) return !shut(x, z);
-      // (a little away from where it gets deep, for whoever wades in there swims)
-      if (!deep && !SWIM.on && I.h(x, z) < -1.5)
-        for (const [a, c] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) // prettier-ignore
-          if (I.h(x + a, z + c) < -3 && shut(x + a, z + c)) return true;
       return A.blocked(Object.assign({}, m, { x: 1e6, z: 1e6, y: 10, inn: true }), x, z)
         ? far(m, { x, z }) > 3 || A.blocked(m, x, z)
         : false;
     };
-    // the other boats: mine that lie about, and those of others
+    // where whoever walks may slip in and swim: gone round if there is another way, but never shut, for whoever comes out of the water stands there
+    const slippery = (x, z) => {
+      const h = I.h(x, z);
+      if (SWIM.on || h > -1.5 || A.high(x, z, 10) > h + 0.5) return false;
+      return [
+        [3, 0],
+        [-3, 0],
+        [0, 3],
+        [0, -3],
+      ].some(([a, c]) => I.h(x + a, z + c) < I.SEA - 1.3 && A.high(x + a, z + c, 10) < I.SEA);
+    };
+    // the other boats: mine that lie about, whoever is under way out there (traffic.js), and those of others
     const moored = () => [
       ...(N.visiting() ? [] : ISLES.fleet),
+      ...TRAFFIC.hulls(),
       ...[...N.people.values()].filter(p => p.ship.to).map(p => p.ship),
     ];
     const hullAt = (e, x, z) => {
@@ -183,6 +192,8 @@ const FEET = (() => {
         r = Math.max(R, 6);
       if (Math.hypot(x, z) > I.edge - 20) return true;
       if (I.h(x, z) > -4.6) return true;
+      // (the boatyard stands out in the water)
+      if (BOATS.inTheWay(x, z, Math.max(5, ISLES.ships[o.kind].wide + 1) + 4)) return true;
       if (moored().some(e => hullAt(e, x, z))) return true;
       // (near where she lies she may be close in, but never across a landing stage)
       const close = far(o, { x, z }) < 24;
@@ -210,13 +221,18 @@ const FEET = (() => {
     };
     const mode = () => (WYRM.up ? "air" : g.aboard ? "sea" : "land");
     const plan = (t, o) => {
+      // (at sea with so much room round about that one gets out of a bay that opens the other way, and in steps as large as the way asks for: route looks at so many places and no more)
+      const wide = 460,
+        to = t.at(),
+        cell = Math.sqrt(((Math.abs(o.x - to.x) + 2 * wide) * (Math.abs(o.z - to.z) + 2 * wide)) / 36000);
       t.way =
         t.mode === "air"
           ? [t.at()]
           : t.mode === "sea"
-            ? route(o, t.at(), 6, 90, shoal)
-            : route(o, t.at(), 1.5, 45, solid);
-      t.to = t.at();
+            ? route(o, t.at(), Math.min(20, Math.max(6, cell)), wide, shoal)
+            : route(o, t.at(), 1.5, 45, solid, (x, z) => (slippery(x, z) ? 6 : 1));
+      t.to = to;
+      t.from = far(o, to);
       t.planned = clock;
     };
     // which way to go this moment: [dx, dz]
@@ -242,7 +258,11 @@ const FEET = (() => {
       const d = far(o, goal),
         sea = t.mode === "sea",
         Q = ISLES.ships[ISLES.boat.kind],
-        there = sea && t.isle && d < 45 + Q.room && !$("act").hidden && $("act").dataset.t === "Go ashore";
+        act = $("act").hidden ? "" : $("act").dataset.t,
+        // (whoever swims is kept off by her side, and gets in from there)
+        there =
+          (sea && t.isle && d < 45 + Q.room && act === "Go ashore") ||
+          (!sea && SWIM.on && act === "Climb aboard" && far(goal, ISLES.boat) < 1);
       // (a boat runs on for a good way: slowly for the last of it, and there only when she lies still)
       t.fast = t.run && !(sea && d < 60 + Q.room * 3);
       if (there && Math.abs(ISLES.boat.v) > 6) return still;
@@ -259,12 +279,17 @@ const FEET = (() => {
       const reach = sea ? 8 + Q.room * 0.4 : t.mode === "air" ? 12 : 1.3;
       while (t.way.length > 1 && far(o, t.way[0]) < reach) t.way.shift();
       // (straight to the furthest that can be seen of the next few)
-      const [sight, step, shut] = sea ? [70, 3, shoal] : [14, 0.8, solid];
+      const [sight, step, shut] = sea ? [70, 3, shoal] : [14, 0.8, (x, z) => solid(x, z) || slippery(x, z)];
       if (t.mode !== "air")
         while (t.way.length > 1 && far(o, t.way[1]) < sight && seen(o, t.way[1], step, shut)) t.way.shift();
       if (!t.way.length || (t.way.length === 1 && far(o, t.way[0]) < reach)) {
         // (whoever it is was still walking when the way was worked out: on after them, and no waiting)
         if (far(goal, t.to) > 5) {
+          t.way = null;
+          return still;
+        }
+        // (a long way at sea is found piece by piece: on from here, as long as that brings her nearer)
+        if (sea && d < t.from - 60) {
           t.way = null;
           return still;
         }

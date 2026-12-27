@@ -350,7 +350,7 @@ const WINTER = (() => {
     }
     for (const q of bits) out.dot(q.p, 0.55 * (1 - q.t), [0.97, 0.98, 1], 1 - q.t / 0.6, { s: 0, add: 0 });
     const d = near();
-    if (d > 330) return;
+    if (d > A.afar(900)) return;
     const [x, z] = TREE,
       y = H.isles.h(x, z);
     LIGHTS.forEach(([a, r, u, c], k) => {

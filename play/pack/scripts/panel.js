@@ -294,7 +294,7 @@ const PANEL = (() => {
     fill();
     turns();
     show();
-    if (!matchMedia("(pointer:coarse)").matches) box.line.focus({ preventScroll: true });
+    if (!HANDS.phone) box.line.focus({ preventScroll: true });
   };
   const shut = () => {
     if (!box) return;

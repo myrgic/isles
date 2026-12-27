@@ -25,7 +25,7 @@ const FERRY = (() => {
     berth = i => {
       const key = [i.x, i.z, i.end].join();
       if (!lies.has(key)) {
-        let u = i.r * 0.8;
+        let u = i.quay || i.r * 0.8;
         while (
           u < i.end + 40 &&
           H.isles.h(i.x + i.dx * u + i.dz * 15.5, i.z + i.dz * u - i.dx * 15.5) > H.isles.SEA - 3
@@ -470,12 +470,12 @@ const FERRY = (() => {
   const scene = (s, out) => {
     if (AWAY.on || SWIM.under || !at || !bill) return;
     const p = X ? [X.x, X.z] : berth(at);
-    if (!X && Math.hypot(s.cam.eye[0] - p[0], s.cam.eye[2] - p[1]) > 270) return;
+    const far = A.afar(620);
+    if (!X && Math.hypot(s.cam.eye[0] - p[0], s.cam.eye[2] - p[1]) > far) return;
     const t = H.thing("launch", "launch", hull());
     t.whole = 1;
     if (X) t.pose = Object.assign({}, t.pose, { t: T * 60, ph: T * 30 });
-    s.mons.push(t);
-    s.mons.push(A.bodyOf(bill), A.bodyOf(peep));
+    s.mons.push(...[t, A.bodyOf(bill), A.bodyOf(peep)].map(q => (X ? q : Object.assign(q, { far }))));
     if (H.dark()) {
       const M = hull();
       out.lamp(A.b3.at(M, [0, 10.6, 21.8]), 40, [1.5, 1.2, 0.6], 1);

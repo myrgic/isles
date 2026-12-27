@@ -216,7 +216,7 @@ const WILD = (() => {
       }
       const i = I.L.find(i => i.id === "loose"),
         [x, z] = I.from(i, [PLAN.loose.FLARES, rnd(16, -16)]);
-      if (Math.hypot(x - m.x, z - m.z) < 860) {
+      if (Math.hypot(x - m.x, z - m.z) < 2400) {
         rockets.push({
           x,
           z,
@@ -329,7 +329,7 @@ const WILD = (() => {
           z = g.i.z + Math.sin(g.a) * g.r * 0.8,
           e = Math.sign(g.w);
         const e0 = s.cam.eye;
-        if (!near(x, z, 230) || Math.hypot(x - e0[0], g.y - e0[1], z - e0[2]) < 48) return;
+        if (!near(x, z, A.afar(600)) || Math.hypot(x - e0[0], g.y - e0[1], z - e0[2]) < 48) return;
         const y = g.y + Math.sin(T * 0.4 + g.ph) * 3;
         s.mons.push(
           H.thing(

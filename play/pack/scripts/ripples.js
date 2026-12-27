@@ -2,7 +2,7 @@
 // RIPPLES.poke(x, z, wide, how much): once, a stone, a splash. RIPPLES.press(x, z, wide, how much, dt): for as long as something pushes, a hull, a swimmer. Author: wingnut.
 "use strict";
 const RIPPLES = (() => {
-  const N = matchMedia("(pointer:coarse)").matches ? 76 : 100,
+  const N = HANDS.phone ? 76 : 100,
     CELL = 1.7,
     HALF = (N * CELL) / 2,
     // how fast a wave goes, and how soon it is lost

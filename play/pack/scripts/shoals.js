@@ -3,7 +3,7 @@
 "use strict";
 const SHOALS = (() => {
   const TAU = Math.PI * 2,
-    TOUCH = matchMedia("(pointer:coarse)").matches,
+    TOUCH = HANDS.phone,
     ALL = TOUCH ? 26 : 52,
     REACH = 140;
   let H = null,

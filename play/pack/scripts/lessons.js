@@ -1042,7 +1042,7 @@ const LESSONS = (() => {
     if (!told2 && document.body.classList.contains("padded")) {
       told2 = true;
       chat(
-        "With a controller: walk up to things and press A. The cross reaches the buttons down here, X lists what can be done with a thing in your bag, and B goes back.",
+        `With a controller: walk up to things and press ${AREA.padName("a")}. The cross reaches the buttons down here, ${AREA.padName("w")} lists what can be done with a thing in your bag, and ${AREA.padName("b")} goes back.`,
       );
     }
     for (const q of TREES)

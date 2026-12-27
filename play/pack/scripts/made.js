@@ -110,8 +110,8 @@ const MADE = (() => {
     WIDEST = 256,
     // and one with a map of its own (map.js): more than that doesn't go on the map
     MAPPED = 128,
-    // how far out the middle of one may lie: what the engine keeps of the ground goes to some 3000
-    FARTHEST = 2800;
+    // how far out the middle of one may lie: as far as the widest can push another, and well inside the sea (EDGE in land.js)
+    FARTHEST = 7000;
 
   // ---- what may be in one: whatever isn't, is left out or put right. This is where a save and a friend's page both come in
   const has = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k),
@@ -830,9 +830,15 @@ const MADE = (() => {
   const KIND = "character/1";
   // (a whole look, as the game saves it, and no choice in short)
   const plainLook = l => !!l && typeof l === "object" && !Object.hasOwn(l, "kind") && !Object.hasOwn(l, "start");
+  // (or a character's link: lookcode.js)
   const bring = (raw, q = nobody()) => {
     let o = raw;
-    if (typeof raw === "string")
+    const l = typeof raw === "string" && !/^\s*[{[]/.test(raw) && LOOKCODE.find(raw);
+    if (l) {
+      const r = LOOKCODE.read(l);
+      if (r.problem) return { problems: [r.problem] };
+      o = { isles: KIND, ...r };
+    } else if (typeof raw === "string")
       try {
         o = JSON.parse(raw);
       } catch (e) {
@@ -1048,11 +1054,11 @@ const MADE = (() => {
     if (go.disabled) p.append(el("p", "dim", MOST.folk + " is as many as fit. Say goodbye to one to make another."));
   };
   // a character that was shared with the game (share.js): looked at first, as one from a file is. What is in the way, in words, or null
-  const take = text => {
+  const take = what => {
     if (N().visiting()) return ["You're on somebody else's isles. Go home first, and open it again."];
     if ([...folk.values()].filter(q => !lent.folk.has(q.id)).length >= MOST.folk)
       return [MOST.folk + " characters are as many as fit. Say goodbye to one first."];
-    const r = bring(text);
+    const r = bring(typeof what === "string" ? what : { ...what, isles: KIND });
     if (r.problems) return r.problems;
     at = { kind: "folk", q: r.q, was: null };
     begin();
@@ -1113,7 +1119,7 @@ const MADE = (() => {
       el(
         "p",
         "",
-        "A character can have a shape all its own: a small file that says what it is made of, or which of the studio's parts it has. Load one here.",
+        "A character can have a shape all its own: a small file that says what it is made of, or which of the studio's parts it has. Load one here, or paste a character's link.",
       ),
       el(
         "div",
@@ -1201,6 +1207,16 @@ const MADE = (() => {
           act("Share", () => {
             const S1 = STUDIO.state;
             send(S1 ? worn(q, { ...q, look: S1.look, model: S1.model, pal: {} }) : q);
+          }),
+          // (the book opens over the studio, and shuts on whoever is being made as they were)
+          act("Share as a code", () => {
+            const S1 = STUDIO.state;
+            SHARE.open({
+              kind: "character",
+              name: q.name || "Somebody",
+              url: SHARE.character(S1 ? { ...q, look: S1.look } : q),
+              back: () => document.getElementById("book").close(),
+            });
           }),
           ...(was ? [gone] : []),
         ),
@@ -1986,6 +2002,12 @@ const MADE = (() => {
     light,
     bring,
     take,
+    // whoever or whatever is being made and isn't kept yet: `take` would put somebody else in their place
+    get unfinished() {
+      if (STUDIO.on) return text(STUDIO.state.q.name, 16) || "Somebody";
+      const o = at && at.kind === "load" ? at.back : at;
+      return o ? text(o.q.name, 16) || "Somebody" : "";
+    },
     pack,
     // an agent's: whoever of mine has that name is changed, else somebody new moves in
     settle: q => settle(q, ([...folk.values()].find(o => o.name === text(q.name, 16)) || {}).id || null),

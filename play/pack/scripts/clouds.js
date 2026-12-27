@@ -2,7 +2,7 @@
 "use strict";
 const CLOUDS = (() => {
   const SIDE = 4600,
-    ROUND = 3000, // seconds the storm takes to go round
+    ROUND = 4100, // seconds the storm takes to go round
     WIDE = 300,
     STRIKE = 6.5,
     TAU = Math.PI * 2,
@@ -43,7 +43,7 @@ const CLOUDS = (() => {
   // where the storm is. It keeps clear of Hearth, and brushes the others
   const path = t => {
     const a = (t / ROUND) * TAU,
-      d = 1240 + 420 * Math.sin(a * 3 + 1.1);
+      d = 1720 + 560 * Math.sin(a * 3 + 1.1); // (over some of the islands, and never out of sight from Hearth)
     return { x: Math.cos(a) * d, z: Math.sin(a) * d };
   };
   const tick = (dt, m) => {

@@ -37,6 +37,7 @@ const OLDLAND = (() => {
     winding = (a0, a1, r0, r1, y0, y1, n = Math.ceil(Math.abs(a1 - a0) * 6)) =>
       Array.from({ length: n + 1 }, (_, k) => P(a0 + ((a1 - a0) * k) / n, r0 + ((r1 - r0) * k) / n, y0 + ((y1 - y0) * k) / n)); // prettier-ignore
 
+  const GROWS_MORE = {};
   const LAND = {
     // ---- a ring of cliffs with the sea inside it. The breach is toward Hearth Isle, and a boat goes in
     crown: {
@@ -260,6 +261,43 @@ const OLDLAND = (() => {
       spans: [{ from: [...P(-1.72, 122, 36)], to: [...P(-1.18, 122, 36)], w: 7, thick: 10, bow: 6 }],
       falls: [],
     },
+    // The hill behind the village: two steps, great stones at its back that are seen from any other island, a way up to where one can look at all of it, a way through to a beach nobody sees from the bay. South of `edge` the ground is squares of a map (hearthgrid.js), and this leaves it alone
+    hearth: {
+      r: 372,
+      core: 240,
+      cell: 6,
+      edge: -150,
+      blocks: 60,
+      lush: true,
+      worn: true,
+      rock: 0xc4ac8c,
+      base: (x, z, flat) => {
+        const y = flat(x, z);
+        if (z > -146) return y;
+        const n = rough(x, z),
+          q = Math.hypot((x + 20) / 1.8, z + 228) + 5 * n,
+          p = Math.hypot(x + 62, z + 236) + 3 * n;
+        let t = Math.max(y, y + (28 + 2.5 * n - y) * sm(63, 53, q), q < 56 ? 28 + 30 * sm(27, 19, p) : -99);
+        // (the fall's pool, and how it gets to the sea)
+        t += (-2.6 - t) * Math.max(sm(17, 10, Math.hypot(x + 156, z + 206)), z < -200 && x < -150 ? sm(9, 5, Math.abs(z + 206 - (x + 156) * 0.42)) : 0); // prettier-ignore
+        return y + (t - y) * sm(-147, -156, z);
+      },
+      ways: [
+        { p: [[32, -152, 3.4], [40, -170, 6], [60, -184, 10], [79, -200, 15], [91, -228, 21], [79, -256, 26], [56, -262, 28.3]], w: 7.5 }, // prettier-ignore
+        { p: [[56, -262, 28.3], [26, -248, 28.6], [-6, -238, 29], [-24, -238, 30], ...spiral([-62, -236], 1.7, -2.6, 36, 31, 31, 54), at([-62, -236], -2.9, 14, 57)], w: 6.5 }, // prettier-ignore
+        { p: [[-20, -156, 3.4], [-15, -190, 4], [-8, -228, 4.6], [-6, -262, 4.4], [-4, -300, 3.4], [-4, -318, 2.6]], w: 9, under: [0.45, 3.55], high: 19 }, // prettier-ignore
+      ],
+      spans: [],
+      falls: [{ at: [-121, -212, 27.5], to: [-148, -206, -1], w: 8 }],
+      // [x, z, half as wide, half as deep, how high, which way, how far back it leans, how far down its foot is]
+      stones: [
+        [-78, -296, 31, 23, 106, 0.2, 0.1, -3], [-124, -266, 24, 18, 80, 0.9, 0.12, -2], [-34, -300, 21, 17, 72, -0.2, 0.08, -2], [18, -290, 18, 14, 44, -0.5, 0.1, 0],
+        [-48, -170, 15, 11, 32, 3.3, 0.1, -1], [12, -174, 15, 11, 27, 3, 0.1, -1], [-92, -178, 19, 14, 38, 3.5, 0.12, -2], [176, -160, 15, 12, 24, 0.6, 0, -2], [192, -146, 8, 6, 10, 1.6, 0, -1],
+        [-362, 60, 14, 11, 27, 0.4, 0.05, -2], [-346, 46, 9, 7, 12, 1.2, 0, -1], [-334, 98, 7, 6, 8, 2.2, 0, -1],
+        [-168, 236, 13, 10, 15, 0.7, 0, -3], [-150, 222, 6, 5, 6, 1.7, 0, -1], [-206, 206, 8, 7, 9, 2.3, 0, -1], [202, 268, 12, 10, 14, 0.3, 0, -4], [222, 262, 6, 5, 7, 1, 0, -2],
+        [286, 96, 13, 10, 17, 1.5, 0, -2], [300, 82, 7, 5, 8, 0.6, 0, -2], [-244, -96, 12, 9, 13, 1.2, 0, -3], [96, 98, 7, 6, 8, 0.4, 0, -2], [84, 106, 4, 3, 4, 2, 0, -2],
+      ], // prettier-ignore
+    },
     // a mountain behind the wood, its back to the sea
     pine: {
       r: 205,
@@ -481,7 +519,7 @@ const OLDLAND = (() => {
   const box = W => {
     const a = W.p.map(p => p[0]),
       b = W.p.map(p => p[1]),
-      m = W.w + 7;
+      m = W.w + 16;
     return [Math.min(...a) - m, Math.min(...b) - m, Math.max(...a) + m, Math.max(...b) + m];
   };
   const near = (x, z, L) => {
@@ -502,46 +540,92 @@ const OLDLAND = (() => {
     }
     return [Math.sqrt(far), at, y];
   };
-  // what land.js tells of those that were there before. flat(x, z): how they lay; out(x, z): how far out a place is; own(x, z): whether their map has a say there; map(x, z): how high the ground is on that map now, with whatever a player has shaped on it (changes.js)
-  const was = new Map(),
-    ALL = { flat: null, out: () => 0, own: () => false, map: null };
-  const askew = (i, j) => [(hash(i + 0.3, j) - 0.5) * 2.7, (hash(i, j + 0.7) - 0.5) * 2.7],
+  // The three lost ones were drawn at a size one crosses in ten seconds, and stood like models of islands. They are as large now as what they are taken from: k times as wide, v times as high, and what one walks on wider by more than that. Low land is let out flat, for that is a beach (docs/ISLAND_STUDY.md, "How large")
+  const BIG = { k: 2.2, v: 1.6, cell: 8, way: 1.8, high: 1.5, thing: 1.6 },
+    lift = y => (y <= 0 ? y * 1.25 : y * (0.8 + (BIG.v - 0.8) * sm(3, 14, y)));
+  for (const id of ["crown", "ears", "stair"]) {
+    const I = LAND[id],
+      { k, way, high } = BIG,
+      base = I.base,
+      to = ([x, z, y]) => [x * k, z * k, lift(y)];
+    I.big = BIG;
+    I.cell = BIG.cell;
+    I.r = Math.round(I.r * k);
+    I.base = (x, z) => {
+      const y = lift(base(x / k, z / k));
+      return y + 1.7 * noise(x / 23, z / 23) * sm(5, 12, y);
+    };
+    for (const W of I.ways) {
+      W.p = W.p.map(to);
+      W.w *= way;
+      if (W.high) W.high *= high;
+    }
+    I.spans = I.spans.map(q => Object.assign({}, q, { from: to(q.from), to: to(q.to), w: q.w * way, thick: q.thick * 2.1, bow: q.bow * 1.6 })); // prettier-ignore
+    I.falls = I.falls.map(q => Object.assign({}, q, { at: to(q.at), to: to(q.to), w: q.w * 2 }));
+  }
+  // The nine others lie as shores.js says, each in its own way
+  for (const [id, N] of Object.entries(SHORES.ALL)) {
+    const I = LAND[id],
+      line = L => L.map(N.at),
+      raw = (u, v, flat, s = N.s(u, v)) => N.y(u, v, s, { flat });
+    I.core0 = I.core;
+    I.core *= PLAN.K;
+    I.r = Math.round(I.r * PLAN.K);
+    I.reach = I.r * 1.62;
+    I.cell = 5;
+    I.shape = N;
+    I.worn = id === "pine" || id === "ember" || id === "palm";
+    I.blocks = { pine: 90, gold: 46, ember: 26 }[id] || 0;
+    I.lush = ["palm", "pine", "high", "marsh"].includes(id);
+    // (what has to be level is as high as its middle is)
+    const even = ["marsh", "frost"].includes(id) ? [] : N.level.map(q => [...q, null]);
+    I.base = (x, z, flat) => {
+      const [u, v] = N.uv(x, z);
+      let y = raw(u, v, flat(x, z), (I.deep = N.s(u, v)));
+      for (const q of even) {
+        const d = Math.hypot(u - q[0], v - q[1]);
+        if (d > q[2] + 7) continue;
+        if (q[3] === null) q[3] = Math.max(2.4, raw(q[0], q[1], 3));
+        if (y > -6 || d < q[2] * 0.7) y += (q[3] - y) * sm(q[2] + 7, q[2] - 2, d);
+      }
+      return y;
+    };
+    I.ways = N.ways.map(W => Object.assign({}, W, { p: line(W.p) }));
+    I.spans = (N.spans || []).map(q => Object.assign({}, q, { from: N.at(q.from), to: N.at(q.to) }));
+    I.falls = (N.falls || []).map(q => Object.assign({}, q, { at: N.at(q.at), to: N.at(q.to) }));
+    Object.assign(GROWS_MORE, { [id]: N.grow });
+  }
+  // (what land.js tells of those that were there before: how they lay, and how far out a place is)
+  const flat = new Map(),
+    out = new Map();
+  const askew = (i, j, c = 4) => [(hash(i + 0.3, j) - 0.5) * 0.675 * c, (hash(i, j + 0.7) - 0.5) * 0.675 * c],
     nets = new Map();
   const net = id => {
     let N = nets.get(id);
     if (N) return N;
     const I = LAND[id],
-      far = Math.ceil((I.r * 1.3) / CELL),
+      CELL = I.cell || 4,
+      fat = CELL / 4,
+      far = Math.ceil((I.reach || I.r * 1.3) / CELL),
       n = far * 2 + 1,
       raw = new Float32Array(n * n),
       y = new Float32Array(n * n),
       trod = new Float32Array(n * n),
-      { flat, out, own } = was.get(id) || ALL,
-      // the corners that lie just as they did, and the squares between four of them: those are the map's, and the net leaves them alone
-      as = new Uint8Array(n * n),
-      mine = new Uint8Array(n * n);
+      deep = I.shape ? new Float32Array(n * n) : null,
+      bend = (i, j) => (I.edge !== undefined && (j - far) * CELL >= I.edge - CELL ? [0, 0] : askew(i, j, CELL));
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) {
-        const x0 = (i - far) * CELL,
-          z0 = (j - far) * CELL,
+        // (its corners not quite in rows, or every cliff would be a saw. Beside a map they are where its corners are)
+        const [ox, oz] = bend(i, j),
+          x = (i - far) * CELL + ox,
+          z = (j - far) * CELL + oz,
           k = j * n + i;
-        if (!own(x0, z0) || I.ways.some(W => near(x0, z0, W.p)[0] < W.w + 9)) continue;
-        const h = flat(x0, z0);
-        if (Math.abs(I.base(x0, z0, flat, out(x0, z0)) - h) < 0.02) as[k] = 1;
-      }
-    for (let k = 0; k < n * n - n - 1; k++) mine[k] = as[k] && as[k + 1] && as[k + n] && as[k + n + 1];
-    const row = (i, j) => (as[j * n + i] ? [0, 0] : askew(i, j));
-    for (let j = 0; j < n; j++)
-      for (let i = 0; i < n; i++) {
-        // (its corners not quite in rows, or every cliff would be a saw)
-        const x = (i - far) * CELL + row(i, j)[0],
-          z = (j - far) * CELL + row(i, j)[1],
-          k = j * n + i;
-        if (as[k]) {
-          raw[k] = y[k] = flat(x, z);
+        if (I.edge !== undefined && z >= I.edge) {
+          raw[k] = y[k] = Math.max(-11, flat.get(id)(x, z));
           continue;
         }
-        const h = (raw[k] = Math.max(-11, I.base(x, z, flat, out(x, z))));
+        const h = (raw[k] = Math.max(-11, I.base(x, z, flat.get(id), out.get(id) ? out.get(id)(x, z) : 0)));
+        if (I.shape) deep[k] = I.deep;
         // (the nearest way has the most to say; where two meet they agree. Where one goes over the rock another goes under, it shapes the top of that rock and not the floor below)
         const Q = [];
         for (const W of I.ways) {
@@ -549,7 +633,7 @@ const OLDLAND = (() => {
           const B = W.box || (W.box = box(W));
           if (x < B[0] || z < B[1] || x > B[2] || z > B[3]) continue;
           const q = near(x, z, W.p),
-            e = sm(W.w + 7, W.w - 0.5, q[0]);
+            e = sm(W.w + 7 * fat, W.w - 0.5, q[0]);
           if (e) Q.push({ y: q[2], e, v: e * e * (1 + 3 * sm(W.w, 0, q[0])), roof: W.under && q[1] >= W.under[0] - 0.15 && q[1] <= W.under[1] + 0.15 ? q[2] + W.high * 0.6 : 0 }); // prettier-ignore
         }
         const lid = Math.max(0, ...Q.map(q => q.roof)),
@@ -573,21 +657,22 @@ const OLDLAND = (() => {
       }
     // Where a corner stands: a little off its row, and then, at the top and the foot of a cliff, drawn into line with its neighbours on the same edge. Cut along the squares alone every edge would be a saw
     const off = new Float32Array(n * n * 2);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) off.set(row(i, j), (j * n + i) * 2);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) off.set(bend(i, j), (j * n + i) * 2);
     {
       const E = [],
         around = [1, n + 1, n, n - 1, -1, -n - 1, -n, -n + 1];
       for (let j = 1; j < n - 1; j++)
         for (let i = 1; i < n - 1; i++) {
           const k = j * n + i;
-          if (y[k] > -9 && around.some(d => Math.abs(y[k + d] - y[k]) > 5.5)) E.push(k);
+          if (y[k] > -9 && around.some(d => Math.abs(y[k + d] - y[k]) > 5.5 * fat)) E.push(k);
         }
       const is = new Set(E),
         X = k => (k % n) * CELL + off[k * 2],
         Z = k => Math.floor(k / n) * CELL + off[k * 2 + 1];
-      const L = E.map(k => [k, around.map(d => k + d).filter(q => is.has(q) && Math.abs(y[q] - y[k]) < 2.6)]).filter(
-        q => q[1].length > 1,
-      );
+      const L = E.map(k => [
+        k,
+        around.map(d => k + d).filter(q => is.has(q) && Math.abs(y[q] - y[k]) < 2.6 * fat),
+      ]).filter(q => q[1].length > 1);
       for (let t = 0; t < 5; t++) {
         const to = L.map(([k, Q]) => [
           Q.reduce((s, q) => s + X(q), 0) / Q.length - X(k),
@@ -595,20 +680,20 @@ const OLDLAND = (() => {
         ]);
         L.forEach(([k], m) => {
           // (but not on a way: that is to stay as wide as it is)
-          if (trod[k] > 0.35 || as[k]) return;
-          const most = 1.75;
+          if (trod[k] > 0.35 || (I.edge !== undefined && Z(k) >= I.edge - CELL)) return;
+          const most = 1.75 * fat;
           off[k * 2] = Math.max(-most, Math.min(most, off[k * 2] + to[m][0] * 0.55));
           off[k * 2 + 1] = Math.max(-most, Math.min(most, off[k * 2 + 1] + to[m][1] * 0.55));
         });
       }
     }
-    N = { I, far, n, raw, y, trod, off, mine };
+    N = { I, CELL, deep, far, n, raw, y, trod, off };
     nets.set(id, N);
     return N;
   };
   const read = (N, A, x, z) => {
-    const u = x / CELL + N.far,
-      v = z / CELL + N.far,
+    const u = x / N.CELL + N.far,
+      v = z / N.CELL + N.far,
       i = Math.floor(u),
       j = Math.floor(v);
     if (i < 0 || j < 0 || i >= N.n - 1 || j >= N.n - 1) return -11;
@@ -620,30 +705,46 @@ const OLDLAND = (() => {
       ? A[k] + (A[k + 1] - A[k]) * a + (A[k + N.n + 1] - A[k + 1]) * b
       : A[k] + (A[k + N.n] - A[k]) * b + (A[k + N.n + 1] - A[k + N.n]) * a;
   };
-  // whether a place is as its map has it (x, z: from the island's middle)
-  const mine = (id, x, z) => {
-      const N = net(id),
-        i = Math.floor(x / CELL) + N.far,
-        j = Math.floor(z / CELL) + N.far;
-      return i >= 0 && j >= 0 && i < N.n - 1 && j < N.n - 1 && !!N.mine[j * N.n + i];
-    },
-    h = (id, x, z) => (mine(id, x, z) ? was.get(id).map(x, z) : read(net(id), net(id).y, x, z)),
+  const h = (id, x, z) => read(net(id), net(id).y, x, z),
     // as it was before anybody cut a way through it: how high the rock is over a tunnel
-    over = (id, x, z) => (mine(id, x, z) ? was.get(id).map(x, z) : read(net(id), net(id).raw, x, z)),
-    // which way the ground leans at a corner of the net
-    lean = (id, x, z) => {
-      const { n, y, far } = net(id),
-        a = Math.round(x / CELL) + far,
-        b = Math.round(z / CELL) + far,
-        g = (p, q) => y[clamp(q, 0, n - 1) * n + clamp(p, 0, n - 1)];
-      return b3.norm([g(a - 1, b) - g(a + 1, b), 2 * CELL, g(a, b - 1) - g(a, b + 1)]);
-    };
+    over = (id, x, z) => read(net(id), net(id).raw, x, z);
+
+  // the two triangles that a square of the net is drawn as. It is cut between the two corners that are nearer to one height: along the cliff, not across it. On gentle ground always the same way, as `read` has it
+  const halves = ({ n, y, CELL }, a, b) => {
+    const k = b * n + a,
+      Y = [y[k], y[k + 1], y[k + n + 1], y[k + n]],
+      tall = Math.max(...Y) - Math.min(...Y) > (3 * CELL) / 4,
+      [A, B, C, D] = [[a, b], [a + 1, b], [a + 1, b + 1], [a, b + 1]]; // prettier-ignore
+    return tall && Math.abs(Y[1] - Y[3]) < Math.abs(Y[0] - Y[2]) ? [[A, D, B], [B, D, C]] : [[A, C, B], [A, D, C]]; // prettier-ignore
+  };
+  // how high the ground is as it is drawn, for what lies close on it (lava): `h` is as much as a step off, for the corners of the net don't stand in rows
+  const drawn = (id, x, z) => {
+    const N = net(id),
+      { n, y, off, far, CELL } = N,
+      a0 = Math.floor(x / CELL) + far,
+      b0 = Math.floor(z / CELL) + far;
+    let top = -99;
+    for (let b = Math.max(0, b0 - 1); b < Math.min(n - 1, b0 + 2); b++)
+      for (let a = Math.max(0, a0 - 1); a < Math.min(n - 1, a0 + 2); a++)
+        for (const t of halves(N, a, b)) {
+          const [P, Q, R] = t.map(([i, j]) => {
+              const k = j * n + i;
+              return [(i - far) * CELL + off[k * 2], y[k], (j - far) * CELL + off[k * 2 + 1]];
+            }),
+            d = (Q[2] - R[2]) * (P[0] - R[0]) + (R[0] - Q[0]) * (P[2] - R[2]);
+          if (!d) continue;
+          const u = ((Q[2] - R[2]) * (x - R[0]) + (R[0] - Q[0]) * (z - R[2])) / d,
+            v = ((R[2] - P[2]) * (x - R[0]) + (P[0] - R[0]) * (z - R[2])) / d;
+          if (Math.min(u, v, 1 - u - v) >= -1e-6) top = Math.max(top, u * P[1] + v * Q[1] + (1 - u - v) * R[1]);
+        }
+    return top > -99 ? top : h(id, x, z);
+  };
 
   // how far off the land is over the water, up to 90: for the foam, and for how blue it is
   const shores = new Map();
   const shore = (id, x, z) => {
     const N = net(id),
-      { n, y } = N;
+      { n, y, CELL } = N;
     let D = shores.get(id);
     if (!D) {
       D = new Float32Array(n * n).fill(90);
@@ -653,7 +754,7 @@ const OLDLAND = (() => {
       for (let b = n - 2; b >= 0; b--) for (let a = n - 2; a > 0; a--) { const k = b * n + a; go(k, k + 1, 1); go(k, k + n, 1); go(k, k + n + 1, 1.41); go(k, k + n - 1, 1.41); } // prettier-ignore
       shores.set(id, D);
     }
-    const f = Math.ceil((N.I.r * 1.3) / CELL) * CELL - 1,
+    const f = Math.ceil((N.I.reach || N.I.r * 1.3) / CELL) * CELL - 1,
       u = clamp(x, -f, f),
       v = clamp(z, -f, f);
     return Math.min(90, read(N, D, u, v) + Math.hypot(x - u, z - v));
@@ -661,6 +762,7 @@ const OLDLAND = (() => {
 
   // ---- what grows there. K: the kinds of land.js, one: (x, z) of the world -> whether something may stand there
   const GROWS = {
+    hearth: { palm: 34, leafy: 16, pine: 0, bush: 26, tuft: 160, flower: 60, leaf: [0x4fa348, 0x7cc454], tip: 0xc8e88c, dots: [0xff8aa8, 0xffe070] }, // prettier-ignore
     marsh: { palm: 0, leafy: 16, pine: 0, bush: 30, tuft: 150, flower: 24, leaf: [0x6c8c3c, 0x98ac4c], tip: 0xd0d878, dots: [0xffffff, 0xf4d860] }, // prettier-ignore
     high: { palm: 14, leafy: 6, pine: 0, bush: 26, tuft: 130, flower: 40, leaf: [0x4ca84c, 0x84d058], tip: 0xd8f090, dots: [0xb088f0, 0xffd860] }, // prettier-ignore
     gold: { palm: 0, leafy: 12, pine: 0, bush: 20, tuft: 110, flower: 30, leaf: [0xd088b0, 0xe8a8c4], tip: 0xc8a8f0, dots: [0xffe070, 0xffffff] }, // prettier-ignore
@@ -674,11 +776,165 @@ const OLDLAND = (() => {
     ears: { palm: 0, leafy: 24, pine: 54, bush: 50, tuft: 300, flower: 90, leaf: [0x3a8c5c, 0x5cb47c], tip: 0xa8e0a0, dots: [0xb8a0ff, 0xffffff] }, // prettier-ignore
     stair: { palm: 32, leafy: 22, pine: 14, bush: 55, tuft: 320, flower: 120, leaf: [0x8aa83c, 0xb8c850], tip: 0xf0e08c, dots: [0xff9c5c, 0xfff0a0] }, // prettier-ignore
   };
+  // One worn block of stone: nearly a box, with every edge gone round. (x, y, z): the middle of its foot; a, b: half as wide and as deep as it is; h: how high; yaw, and how far it leans back
+  const block = (M, x, y, z, a, b, h, yaw, lean, tone, moss, r) => {
+    const U = 10,
+      V = 6,
+      s0 = r() * 99,
+      cy = Math.cos(yaw),
+      sy = Math.sin(yaw),
+      // (cut down from a square: a power of a ball. The higher, the sharper its edges)
+      pw = 3.2 + r() * 1.8,
+      Q = [];
+    for (let j = 0; j <= V; j++)
+      for (let i = 0; i < U; i++) {
+        const t = -0.42 * Math.PI + (j / V) * 0.92 * Math.PI,
+          p = ((i + (j % 2) * 0.25) / U) * TAU,
+          d = [Math.cos(t) * Math.cos(p), Math.sin(t), Math.cos(t) * Math.sin(p)],
+          l = (Math.abs(d[0]) ** pw + Math.abs(d[1]) ** pw + Math.abs(d[2]) ** pw) ** (-1 / pw),
+          n = 1 + 0.13 * noise(d[0] * 1.7 + s0, d[2] * 1.7 + d[1] * 1.3),
+          q = d.map(v => v * l * n),
+          up = (q[1] * 0.5 + 0.5) * h,
+          // (its top falls off to one side, and it is narrower there)
+          thin = 1 - 0.16 * (up / h),
+          u = q[0] * a * thin,
+          v = q[2] * b * thin - lean * up;
+        Q.push([x + cy * u + sy * v, y + up + q[0] * h * 0.07 * Math.sin(s0), z - sy * u + cy * v]);
+      }
+    const F = [],
+      N = Q.map(() => [0, 0, 0]),
+      add = (i, j, k) => {
+        const n = b3.cross(b3.sub(Q[j], Q[i]), b3.sub(Q[k], Q[i]));
+        for (const q of [i, j, k]) for (let m = 0; m < 3; m++) N[q][m] += n[m];
+        F.push([i, j, k]);
+      };
+    for (let j = 0; j < V; j++)
+      for (let i = 0; i < U; i++) {
+        const o = j * U + i,
+          e = j * U + ((i + 1) % U);
+        add(o, o + U, e);
+        add(e, o + U, e + U);
+      }
+    for (let i = 1; i + 1 < U; i++) add(V * U, V * U + i + 1, V * U + i);
+    const mid = [x, y + h * 0.5, z],
+      n = N.map((q, k) => {
+        const m = b3.norm(q);
+        return b3.dot(m, b3.sub(Q[k], mid)) < 0 ? mul(m, -1) : m;
+      }),
+      // (light where it is worn: along the edges, and on top)
+      col = Q.map((q, k) => {
+        const up = (q[1] - y) / h,
+          e = Math.max(...n[k].map(Math.abs)),
+          c = mul(tone, 0.72 + 0.26 * up + 0.3 * sm(0.93, 0.68, e) + 0.1 * noise(q[0] / 9, q[2] / 9 + q[1] / 9));
+        return mix(c, moss, 0.62 * sm(0.72, 0.95, n[k][1]) * sm(0.55, 0.9, up) * sm(3, 9, q[1]));
+      });
+    M.thing(x, z, Math.min(29, Math.max(a, b)));
+    for (const f of F) M.tri(...f.map(q => Q[q]), f.map(q => col[q]), 0, 0, f.map(q => n[q])); // prettier-ignore
+    // (round it one goes along it, on top one stands on it)
+    const reach = Math.min(a, b) * 0.86,
+      long = Math.max(a, b) - Math.min(a, b);
+    for (const e of long > 3 ? [-1, 0, 1] : [0]) {
+      const u = a > b ? long * 0.85 * e : 0,
+        v = a > b ? 0 : long * 0.85 * e;
+      M.stands.push([x + cy * u + sy * v, z - sy * u + cy * v, reach, y - 4, y + h * 0.93]);
+    }
+  };
+  // The large ones are made of such blocks: they stand against every cliff, some over its edge, and lie where they came to rest on the beach and in the shallows
+  const crags = (M, i, clear) => {
+    const I = LAND[i.id],
+      N = net(i.id),
+      r = b3.rnd(i.id.length * 131 + 9),
+      rock = b3.hex(I.rock),
+      moss = mul(b3.hex(I.green || i.land), 0.92),
+      H0 = (x, z) => read(N, N.y, x, z),
+      way = (x, z, w) => I.ways.some(W => near(x, z, W.p)[0] < W.w + w),
+      dock = (x, z) => {
+        const u = x * i.dx + z * i.dz,
+          v = x * i.dz - z * i.dx;
+        return u > I.r * 0.5 && Math.abs(v) < 34;
+      },
+      falls = (x, z, w) => I.falls.some(q => near(x, z, [q.at, q.to])[0] < q.w * 1.5 + w),
+      L = [],
+      put = (x, z, a, b, h, yaw, lean, y, dark = 1) => {
+        L.push([x, z, Math.max(a, b), y]);
+        block(M, i.x + x, y, i.z + z, a, b, h, yaw, lean, mul(rock, (0.9 + r() * 0.3) * dark), moss, r);
+      };
+    for (const [x, z, a, b, h, yaw, lean, y] of I.stones || [])
+      put(x, z, a, b, h, yaw, lean, Math.min(H0(x, z), 6) + y);
+    for (let tries = 0, n = 0; tries < 26000 && n < (I.blocks || 400); tries++) {
+      const g = r() * TAU,
+        d = Math.sqrt(r()) * I.r,
+        x = Math.sin(g) * d,
+        z = Math.cos(g) * d,
+        gx = H0(x + 11, z) - H0(x - 11, z),
+        gz = H0(x, z + 11) - H0(x, z - 11),
+        l = Math.hypot(gx, gz);
+      if (l < 16) continue;
+      const ux = gx / l,
+        uz = gz / l,
+        top = H0(x + ux * 17, z + uz * 17),
+        foot = H0(x - ux * 13, z - uz * 13),
+        tall = top - foot;
+      if (tall < 16 || foot < -9) continue;
+      // (one upon another where it is high: some begin half way up)
+      const here = H0(x, z),
+        upper = tall > 34 && here > foot + 12 && here < top - 12 && r() < 0.6,
+        low = upper ? here - 6 : foot - 5,
+        left = top - low,
+        a = Math.min(30, 8 + left * (0.13 + r() * 0.24)),
+        b = a * (0.5 + r() * 0.3),
+        h = left * (r() < 0.3 ? 1.02 + r() * 0.12 : 0.45 + r() * 0.5);
+      // (it leans on the rock with its back: so far out that no way under it is any narrower)
+      const k = upper ? 3 : -1.5,
+        cx = x + ux * k,
+        cz = z + uz * k;
+      if (way(cx, cz, a * 0.8 + 2) || falls(cx, cz, a) || dock(cx, cz)) continue;
+      if (
+        L.some(q => Math.hypot(q[0] - cx, q[1] - cz) < (q[2] + a) * (Math.abs(q[3] - low) > 14 ? 0.3 : 0.6)) ||
+        !clear(cx, cz, 3)
+      )
+        continue;
+      put(cx, cz, a, b, h, Math.atan2(-ux, -uz) + (r() - 0.5) * 0.5, 0.1 + r() * 0.12, low);
+      n++;
+    }
+    if (!I.big) return;
+    // where they fell: some large, and small ones round them
+    for (let tries = 0, n = 0; tries < 900 && n < 17; tries++) {
+      const g = r() * TAU;
+      let d = I.r * 1.15;
+      while (d > 40 && H0(Math.sin(g) * d, Math.cos(g) * d) < 0.5) d -= 5;
+      d += (r() - 0.45) * 60;
+      const x = Math.sin(g) * d,
+        z = Math.cos(g) * d;
+      if (way(x, z, 30) || dock(x, z) || L.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + 46) || !clear(x, z, 3))
+        continue;
+      const y = H0(x, z);
+      if (y < -8 || y > 9) continue;
+      const a = 9 + r() * 11;
+      put(x, z, a, a * (0.6 + r() * 0.3), a * (0.9 + r() * 0.8), r() * TAU, (r() - 0.5) * 0.3, y - 3);
+      for (let k = 0; k < 5; k++) {
+        const w = r() * TAU,
+          q = a * (1.1 + r() * 1.3),
+          b = 2 + r() * 5,
+          u = x + Math.sin(w) * q,
+          v = z + Math.cos(w) * q;
+        if (way(u, v, 8) || dock(u, v)) continue;
+        put(u, v, b, b * (0.6 + r() * 0.4), b * (0.8 + r() * 0.5), r() * TAU, 0, H0(u, v) - 1.4);
+      }
+      n++;
+    }
+  };
   // where the falls come down, for the mist over them: {p, how wide, which way, how tall}
   const FOOT = [];
   const dress = (M, i, { K, trunk, clear }) => {
-    const G = GROWS[i.id],
-      I0 = LAND[i.id],
+    if (LAND[i.id].big || LAND[i.id].blocks) crags(M, i, clear);
+    const I0 = LAND[i.id],
+      big = I0.big ? 1.3 : 1,
+      G = I0.shape
+        ? Object.assign({ palm: 0, leafy: 0, pine: 0, bush: 0, tuft: 0, flower: 0 }, ...["leaf", "tip", "dots", "bare"].map(q => ({ [q]: GROWS[i.id][q] })), GROWS_MORE[i.id]) // prettier-ignore
+        : I0.big
+          ? Object.assign({}, GROWS[i.id], ...[["palm", 1.9], ["leafy", 1.7], ["pine", 1.9], ["bush", 1.6], ["tuft", 2.4], ["flower", 2.4]].map(([q, n]) => ({ [q]: Math.round(GROWS[i.id][q] * n) }))) // prettier-ignore
+          : GROWS[i.id],
       r = b3.rnd(i.id.length * 97 + 5),
       hex = b3.hex,
       hue = () => mix(hex(G.leaf[0]), hex(G.leaf[1]), r()),
@@ -686,13 +942,25 @@ const OLDLAND = (() => {
       put = (n, w, level, low, fn) => {
         for (let k = 0, tries = 0; k < n && tries < n * 14; tries++) {
           const a = r() * TAU,
-            d = Math.sqrt(r()) * i.r * 1.02,
+            d = Math.sqrt(r()) * i.r * (I0.shape ? 1.42 : 1.02),
             x = Math.sin(a) * d,
             z = Math.cos(a) * d,
             y = h(i.id, x, z);
           // (on an island that was there before, only on what is new of it)
-          if (I0.core && d < I0.core * 0.9 && y < 24) continue;
-          if (y < low || read(net(i.id), net(i.id).trod, x, z) > (w > 2 ? 0.02 : 0.4)) continue;
+          if (I0.core && I0.edge === undefined && !I0.shape && d < I0.core * 0.9 && y < 24) continue;
+          // (an arm lies low, and has its trees all the same)
+          if (
+            y < (I0.shape ? Math.min(low, 2.55) : low) ||
+            read(net(i.id), net(i.id).trod, x, z) > (w > 2 ? 0.02 : 0.4)
+          )
+            continue;
+          // (in the large ones together, with open ground between: a wood, a clearing, a wood)
+          if (
+            (I0.big || I0.lush) &&
+            w > 1.5 &&
+            noise(x / 74 + 9, z / 74 + 4) < (i.id === "palm" ? -0.42 : w > 4 ? 0.12 : -0.05)
+          )
+            continue;
           const e = Math.max(3, w);
           if (Math.hypot(h(i.id, x + e, z) - h(i.id, x - e, z), h(i.id, x, z + e) - h(i.id, x, z - e)) / (2 * e) > level || !clear(x, z, w)) continue; // prettier-ignore
           const n0 = M.stands.length;
@@ -701,10 +969,41 @@ const OLDLAND = (() => {
           if (ok !== false) k++;
         }
       };
-    put(G.palm, 5, 0.55, 2.6, (x, z, y) => (y > 9 && r() < 0.7 ? false : K.palm(M, x, z, 0.95 + r() * 0.55, { y }) === false ? false : trunk(x, z, 0.95))); // prettier-ignore
-    put(G.pine, I0.core ? 4 : 6, I0.core ? 0.75 : 0.5, I0.core ? 3.4 : 6, (x, z, y) => (K.pine(M, x, z, 0.85 + r() * 0.6, G.bare ? hex(0xe0ecf6) : mix(hex(0x2c7450), hex(0x4c9a60), r()), { y, leaves: 9 }) === false ? false : trunk(x, z, 1))); // prettier-ignore
-    put(G.leafy, 6, 0.5, 6, (x, z, y) => (K.leafy(M, x, z, 0.75 + r() * 0.5, hue(), { y, leaves: 48 }) === false ? false : trunk(x, z, 1.2))); // prettier-ignore
+    put(G.palm, 5, 0.55, 2.6, (x, z, y) => (y > 9 && r() < 0.7 ? false : K.palm(M, x, z, (0.95 + r() * 0.55) * big, { y }) === false ? false : trunk(x, z, 0.95))); // prettier-ignore
+    put(G.pine, I0.core ? 4 : 6, I0.core ? 0.75 : 0.5, I0.core ? 3.4 : 6, (x, z, y) => (K.pine(M, x, z, (0.85 + r() * 0.6) * big, G.bare ? hex(0xe0ecf6) : mix(hex(0x2c7450), hex(0x4c9a60), r()), { y, leaves: 9 }) === false ? false : trunk(x, z, 1))); // prettier-ignore
+    put(G.leafy, 6, 0.5, 6, (x, z, y) => (K.leafy(M, x, z, (0.75 + r() * 0.5) * big, hue(), { y, leaves: 48 }) === false ? false : trunk(x, z, 1.2))); // prettier-ignore
     put(G.bush, 2.4, 0.9, 4.4, (x, z, y) => K.bush(M, x, z, 0.55 + r() * 0.55, hue(), { y, leaves: 16, dots: r() < 0.35 ? hex(G.dots[(r() * 2) | 0]) : null })); // prettier-ignore
+    // (leaves as high as whoever walks among them, some of them red)
+    if (I0.big || I0.lush)
+      put(I0.big ? 150 : 46, 2, 0.8, 5, (x, z, y) => {
+        const red = r() < 0.22,
+          n = 7 + ((r() * 4) | 0),
+          l = 7 + r() * 8,
+          c0 = red ? mix(hex(0xa8283c), hex(0xd8503c), r()) : mul(hue(), 0.85),
+          turn = r() * TAU;
+        M.thing(x, z, l * 0.7);
+        for (let k = 0; k < n; k++) {
+          const a = turn + (k / n) * TAU + r() * 0.3,
+            [s, c] = [Math.sin(a), Math.cos(a)],
+            up = 0.75 + r() * 0.5,
+            at = (t, w) => [
+              x + s * l * 0.85 * t + c * w,
+              y - 0.3 + l * up * (1.5 * t - 1.05 * t * t),
+              z + c * l * 0.85 * t - s * w,
+            ];
+          const W = [0.12, 0.95, 1.15, 0.05].map(v => v * l * 0.13);
+          for (let q = 0; q < 3; q++) {
+            const [t0, t1] = [q / 3, (q + 1) / 3],
+              shade = 0.8 + 0.13 * q + 0.08 * (k % 2);
+            M.sides(
+              [at(t0, -W[q]), at(t0, W[q]), at(t1, W[q + 1]), at(t1, -W[q + 1])],
+              mul(c0, shade),
+              mul(c0, shade * 0.72),
+              { kind: 0 },
+            );
+          }
+        }
+      });
     put(G.flower, 1, 0.8, 5, (x, z, y) => K.flower(M, x, z, hex(G.dots[(r() * 2) | 0]), y));
     put(G.tuft, 1, 1, 4.6, (x, z, y) =>
       M.tuft(x, z, 1.5 + r() * 2.2, 4, mul(hex(G.leaf[0]), 0.9), { y, tip: hex(G.tip) }),
@@ -835,7 +1134,7 @@ const OLDLAND = (() => {
   // ---- drawing it. K: colours of the hour, M: the mesh, i: the island as land.js has it
   const draw = (M, i, { sand, paint, num }) => {
     const N = net(i.id),
-      { I, far, n, y, trod } = N,
+      { I, far, n, y, trod, CELL } = N,
       hex = b3.hex,
       rock = hex(I.rock),
       green = hex(I.green || 0x7cb45c),
@@ -849,6 +1148,12 @@ const OLDLAND = (() => {
       },
       // layers in the rock, each its own shade, a little crooked
       layer = (x, h, z) => {
+        if (I.big || I.worn) {
+          // (one stone, worn: lighter toward its top, streaked from above, with moss where it is damp)
+          const q =
+            0.8 + 0.16 * noise(x / 46, z / 46 + h / 60) + 0.1 * noise((x + z) / 9, h / 40) + 0.16 * sm(10, 90, h);
+          return mix(mul(rock, q), green, 0.3 * sm(0.25, 0.8, noise(x / 31 + 5, z / 31 + h / 25)) * sm(70, 20, h));
+        }
         const s = h + 2.2 * noise(x / 19, z / 19),
           t = Math.floor(s / 5.2);
         return mul(rock, (I.ice || 1) * (0.72 + 0.34 * hash(t, 3) + 0.05 * noise(x / 5, z / 5 + h / 5)));
@@ -870,7 +1175,7 @@ const OLDLAND = (() => {
       };
     // One face of rock. A tall one is laid in courses, each a little in or out of the one below, or it would be one long splinter. Where an edge is cut follows from its two ends alone, so that the face beside it is cut in the same places
     const cuts = (p, q) => {
-        const n = Math.floor(Math.abs(p[1] - q[1]) / 5.4);
+        const n = Math.floor(Math.abs(p[1] - q[1]) / (I.big ? 19 : I.worn ? 13 : 5.4));
         if (n < 1) return [p, q];
         const [a, b] = p[1] < q[1] ? [p, q] : [q, p],
           L = [a];
@@ -879,7 +1184,9 @@ const OLDLAND = (() => {
             c = [0, 1, 2].map(m => a[m] + (b[m] - a[m]) * t),
             // (all that lie at about the same height and near one another go the same way: courses, not crumbs)
             s = Math.floor((c[1] + 2.2 * noise(c[0] / 19, c[2] / 19)) / 5.4),
-            w = 1.5 * (hash(s, 7) - 0.5) + 1.5 * noise(c[0] / 7, c[2] / 7 + s * 3),
+            w = I.big
+              ? 5 * noise(c[0] / 27, c[2] / 27 + k * 3)
+              : 1.5 * (hash(s, 7) - 0.5) + 1.5 * noise(c[0] / 7, c[2] / 7 + s * 3),
             g = Math.hypot(c[0] - i.x, c[2] - i.z) || 1;
           L.push([c[0] + ((c[0] - i.x) / g) * w, c[1], c[2] + ((c[2] - i.z) / g) * w]);
         }
@@ -940,13 +1247,8 @@ const OLDLAND = (() => {
     };
     for (let b = 0; b < n - 1; b++)
       for (let a = 0; a < n - 1; a++) {
-        if (N.mine[b * n + a]) continue; // (grid.js draws that)
-        const Y = (u, v) => y[(b + v) * n + a + u],
-          [A, B, C, D] = [[a, b], [a + 1, b], [a + 1, b + 1], [a, b + 1]], // prettier-ignore
-          // (a square is cut between the two corners that are nearer to one height: along the cliff, not across it. On gentle ground always the same way, as `read` has it)
-          tall = Math.max(Y(0, 0), Y(1, 0), Y(1, 1), Y(0, 1)) - Math.min(Y(0, 0), Y(1, 0), Y(1, 1), Y(0, 1)) > 3,
-          other = tall && Math.abs(Y(1, 0) - Y(0, 1)) < Math.abs(Y(0, 0) - Y(1, 1)),
-          two = other ? [[A, D, B], [B, D, C]] : [[A, C, B], [A, D, C]], // prettier-ignore
+        if (I.edge !== undefined && (b + 0.5 - far) * CELL > I.edge) continue;
+        const two = halves(N, a, b),
           S = two.map(t => steep(t.map(q => at(...q)))),
           // (both halves are the same, rock or ground, unless one lies level and the other stands)
           both = (S[0] + S[1]) / 2 < 0.7,
@@ -954,7 +1256,7 @@ const OLDLAND = (() => {
         two.forEach((t, k) => {
           // (and no tongue of grass hangs down a wall)
           const L = t.map(([u, v]) => y[v * n + u]);
-          tri(t, (apart ? S[k] < 0.7 : both) || (S[k] < 0.87 && Math.max(...L) - Math.min(...L) > 3.4));
+          tri(t, (apart ? S[k] < 0.7 : both) || (S[k] < 0.87 && Math.max(...L) - Math.min(...L) > (3.4 * CELL) / 4));
         });
       }
     for (const W of I.ways) if (W.under) roof(M, i, N, W, layer);
@@ -980,7 +1282,7 @@ const OLDLAND = (() => {
     // (and only where the hill is higher than the vault)
     const S = walk(W.p, 4).filter(q => q[4] >= W.under[0] && q[4] <= W.under[1] && read(N, N.raw, q[0], q[1]) > q[2] + W.high * 0.72), // prettier-ignore
       ACROSS = 10,
-      half = W.w + 9,
+      half = W.w + (9 * N.CELL) / 4,
       R = S.map((q, k) => {
         const p = S[Math.max(0, k - 1)],
           r = S[Math.min(S.length - 1, k + 1)],
@@ -990,8 +1292,14 @@ const OLDLAND = (() => {
           const u = (m / ACROSS) * 2 - 1,
             x = q[0] + s[0] * u * half,
             z = q[1] + s[1] * u * half,
-            wall = Math.min(1, (Math.abs(u) * half) / (W.w + 4)),
-            up = q[2] - 2 + (W.high + 2) * Math.sqrt(Math.max(0, 1 - wall ** 3)) + 1.3 * noise(x / 6, z / 6),
+            // (where another passage opens into this one, or a room, the higher of the two vaults: or this one's side would hang before it like a curtain)
+            up = Math.max(...N.I.ways.map(O => {
+              if (!O.under) return -99;
+              const [far, at, y] = near(x, z, O.p),
+                wall = far / (O.w + N.CELL);
+              if (wall >= 1 || at < O.under[0] - 0.02 || at > O.under[1] + 0.02) return O === W ? q[2] - 2 : -99;
+              return y - 2 + (O.high + 2) * Math.sqrt(1 - wall ** 3);
+            })) + 1.3 * noise(x / 6, z / 6), // prettier-ignore
             top = Math.max(read(N, N.raw, x, z), q[2] + W.high + 3.5);
           return { x: i.x + x, z: i.z + z, up: Math.min(up, top - 3), top };
         });
@@ -1064,18 +1372,20 @@ const OLDLAND = (() => {
   return {
     LAND,
     FOOT,
-    // an island that was there before: `was`, above
-    before: (id, q) => was.set(id, q),
-    mine,
-    lean,
+    // an island that was there before: its ground as it was, and how far out a place is
+    before: (id, f, o) => (flat.set(id, f), out.set(id, o)),
     h,
+    drawn,
     over,
     shore,
     dress,
     draw,
+    block,
     walk,
     near,
-    CELL,
+    BIG,
+    // how far inside the shore a place is, on those of shores.js
+    inside: (id, x, z) => read(net(id), net(id).deep, x, z),
     noise,
     // how far from the nearest way
     off: (id, x, z) => Math.min(1e9, ...LAND[id].ways.map(W => near(x, z, W.p)[0] - W.w)),

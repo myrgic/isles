@@ -14,7 +14,11 @@ const CARDTABLE = (() => {
     BET = 2.75, // (the circle for what is staked, how far out the cards lie, and the Duke's bowl)
     HAND = 5.2,
     BOWL = 6.3,
-    DEAL = Math.PI;
+    DEAL = Math.PI,
+    // where the pack stands, beside his cards, and beyond it the turned ones: on the side where nobody sits next to him
+    PACK = [DEAL + 0.62, 5.6],
+    SPENT = [DEAL + 1.12, 5.975],
+    WIDTH = 1.3; // (how far the first of his cards may lie from the middle of them, or they would run into the pack)
   let H = null,
     A = null,
     C = null, // the middle of the felt
@@ -443,8 +447,8 @@ const CARDTABLE = (() => {
     }
     // where the pack stands, and the turned ones go
     const box = (a, r, w, h, d, c) => M.box(x + Math.sin(a) * r, y, z + Math.cos(a) * r, w, h, d, c, 0, -1, 0);
-    box(DEAL + 0.62, 5.6, 2.1, 0.12, 2.8, dark);
-    box(DEAL - 0.62, 5.6, 2.1, 0.12, 2.8, dark);
+    box(...PACK, 2.1, 0.12, 2.8, dark);
+    box(...SPENT, 2.1, 0.12, 2.8, dark);
     // the bowl of what he has to lose
     M.lathe(
       x + Math.sin(DEAL) * BOWL,
@@ -499,15 +503,15 @@ const CARDTABLE = (() => {
       C[1] + y,
       C[2] + Math.cos(a) * r - Math.sin(a) * side,
     ],
-    DECK = () => at(DEAL + 0.62, 5.6, 0.12),
-    GONE = () => at(DEAL - 0.62, 5.6, 0.12);
+    DECK = () => at(...PACK, 0.12),
+    GONE = () => at(...SPENT, 0.12);
   // the i-th of n cards in front of somebody
   const spot = (s, i, n) => {
     const step = s.deals
-        ? 1.85
+        ? Math.min(1.85, (2 * WIDTH) / Math.max(1, n - 1))
         : s.off
           ? Math.min(0.85, 2.1 / Math.max(1, n - 1))
-          : Math.min(1.12, 4.4 / Math.max(1, n - 1)),
+          : Math.min(1.12, 3 / Math.max(1, n - 1)),
       o = (i - (n - 1) / 2) * step,
       p = at(s.a, s.deals ? 3.9 : HAND, 0.05 + i * 0.035, o * (s.deals ? -1 : 1) + (s.off || 0));
     return { p, yaw: s.deals ? 0 : s.a - o * 0.05, face: 0 };
@@ -1111,6 +1115,14 @@ const CARDTABLE = (() => {
         tag("run", CARDS.run + " in a row", at(0, tall ? 6.1 : 5.6, 0.2, tall ? 4.4 : 6.2), null, { cls: "up" });
     }
     W3.sweep(A.cv);
+    // (with a controller one of the stakes is always lit, for its button to take)
+    const c = document.body.classList;
+    c.toggle("playing", !!(V && V.phase !== "bets" && V.phase !== "done"));
+    if (c.contains("padded") && !document.querySelector("dialog[open]")) {
+      const L = [...document.querySelectorAll("#cardtags button.stake:not(:disabled)")];
+      if (L.length && !(document.activeElement && document.activeElement.matches("#cardtags button")))
+        (L.find(b => b.classList.contains("on")) || L[0]).focus();
+    }
   };
 
   // ---- sitting down, and getting up
@@ -1146,7 +1158,7 @@ const CARDTABLE = (() => {
     if (!X) return;
     X = null;
     W3.show(false);
-    document.body.classList.remove("attable");
+    document.body.classList.remove("attable", "playing");
     A.cv.focus();
   };
   const tick = d => {

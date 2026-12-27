@@ -1,95 +1,51 @@
-// The two islands that came later: Cold Comfort, where it is always winter, and Soggy Bottom, a marsh with lily pads one can walk on. land.js knows where they lie and asks here what is built on them (B3_MORE.build); their ground and what grows there are on their maps (frostgrid.js, marshgrid.js). Author: wingnut.
+// The two islands that came later: Cold Comfort, where it is always winter, and Soggy Bottom, a marsh with lily pads one can walk on. land.js knows where they lie and asks here how their land rises (B3_MORE.rise) and what stands on them (B3_MORE.build). Author: wingnut.
 "use strict";
 // Where things are. One table for all nine: how wide an island is, what stands where on it, which ways lead there and what the signs say. Everything that is built or done at a place of its own asks here, so that an island can be laid out anew in one place. [toward the water, across] on those marked uv, else plainly [x, z], always from the middle of the island.
 // ways: lines to walk along (stones are laid on them, with a lamp now and then, and nothing grows there). signs: a post with a name on it. props: what stands about, a model by its name (tools/blender/wares.py), its size and which way it looks. clear: [where, how far round]: nothing grows there either.
 const PLAN = {
+  // about a bay: the stage runs down the middle of it, the stall and the board stand where one comes ashore, the fire a little further up, the houses with their backs to the hill. In the island's own measure (its ground is hearthgrid.js, the hill oldland.js)
   hearth: {
-    r: 160,
+    r: 240,
     POLES: [
-      [-40, -20],
-      [30, -36],
-      [47, 14],
-      [15, 47],
-      [-42, 33],
+      [-58, -32],
+      [44, -52],
+      [74, 20],
+      [36, 48],
+      [-32, 60],
     ],
-    GARDEN: [-26, -82],
-    LINE: [-2, -108, 18, -116],
-    PATCH: [-94, 8], // (eight by eight: patch.js)
-    CART: [-57, -13],
-    HOME: [-83, -50],
-    COTTAGE: [53, -65],
-    VAN: [95, 36],
-    TABLE: [18, -88],
-    BOARD: [24, 98],
+    GARDEN: [-150, -118],
+    LINE: [176, -84, 206, -96],
+    PATCH: [-158, -36], // (eight by eight: patch.js)
+    CART: [-108, -46],
+    HOME: [-92, -112],
+    COTTAGE: [128, -124],
+    VAN: [-206, 66],
+    TABLE: [18, -92],
+    BOARD: [32, 70],
     BOARD_YAW: 0.35, // (it looks at whoever comes up from the water)
-    STALL: [-58, 64],
-    TREE: [-30, -58],
+    STALL: [-56, 56],
+    TREE: [-44, -74],
+    // the bridge to the rock in the west, the lantern at the end of the spit
+    BRIDGE: [-250, 71, -316, 70],
+    TOWER: [226, 226],
     ways: [
-      [
-        [0, 74],
-        [-26, 76],
-        [-46, 78],
-      ],
-      [
-        [0, 88],
-        [14, 90],
-      ],
-      [
-        [-10, -6],
-        [-34, -24],
-        [-58, -40],
-      ],
-      [
-        [-58, -40],
-        [-78, -32],
-        [-90, -20],
-      ],
-      [
-        [10, -8],
-        [40, -24],
-        [68, -22],
-      ],
-      [
-        [2, -14],
-        [6, -42],
-        [14, -72],
-      ],
-      [
-        [12, 4],
-        [36, 14],
-        [66, 27],
-      ],
-      [
-        [-13, 1],
-        [-32, -5],
-        [-48, 4],
-        [-61, 8],
-      ],
-      [
-        [0, 60],
-        [30, 70],
-        [54, 84],
-      ],
-    ],
+      [[-10, -16], [-40, -52], [-76, -92]],
+      [[-42, -54], [-80, -46], [-116, -30]],
+      [[-30, 10], [-90, 22], [-150, 40], [-172, 50]],
+      [[-150, 40], [-168, 96], [-214, 114], [-246, 86], [-256, 71]],
+      [[14, -14], [60, -62], [104, -102]],
+      [[50, -52], [58, -100], [42, -136], [32, -152]],
+      [[42, -134], [6, -144], [-20, -156]],
+      [[24, 6], [90, 14], [168, 8], [232, 44], [252, 110]],
+      [[150, 9], [160, -8], [167, -16]],
+      [[0, 60], [-34, 56]],
+      [[0, 66], [28, 74]],
+    ], // prettier-ignore
     // (its signs, its lamps and what stands about are on its map, hearthgrid.js: GRID.lay puts them here)
     clear: [
-      [0, 0, 26],
-      [-76, -84, 40],
-      [91, -57, 42],
-      [95, 36, 42],
-      [18, -88, 24],
-      [24, 98, 14],
-      [-94, 8, 46],
-      [-52, -9, 17],
-      [-26, -82, 12],
-      [-58, 64, 30],
-      [72, 90, 20],
-      [52, 104, 6],
-      [38, -106, 8],
-      [-30, 104, 12],
-      [-90, 46, 10],
-      [-18, -114, 12],
-    ],
+      [0, 0, 31], [-92, -112, 44], [128, -124, 46], [-206, 66, 48], [18, -92, 30], [32, 70, 15], [-158, -36, 54], [-108, -46, 17],
+      [-150, -118, 20], [-56, 56, 34], [112, 52, 18], [191, -90, 20], [-44, -74, 14], [226, 226, 12],
+    ], // prettier-ignore
   },
   palm: {
     r: 120,
@@ -502,18 +458,7 @@ PLAN.gold = {
   ],
 };
 // Hearth Isle is half as wide again as it was drawn: everything on it stands where it stood to everything else, and there is room between. (Its map goes with it: `tile` in hearthgrid.js. What stands there keeps its size)
-PLAN.SPREAD = 1.5;
-{
-  const P = PLAN.hearth,
-    k = PLAN.SPREAD,
-    at = q => q.map(v => v * k);
-  P.r *= k;
-  P.POLES = P.POLES.map(at);
-  P.ways = P.ways.map(L => L.map(at));
-  P.clear = P.clear.map(([x, z, r]) => [x * k, z * k, r * 1.2]);
-  for (const n of ["GARDEN", "LINE", "PATCH", "CART", "HOME", "COTTAGE", "VAN", "TABLE", "BOARD", "STALL", "TREE"])
-    P[n] = at(P[n]);
-}
+PLAN.SPREAD = 1.5; // (how much wider Hearth became, once: for old saves, isles.js)
 // where those who live on the islands stand (locals.js), from the middle of each, plainly by x and z: nothing grows there
 const FOLK_AT = {
   marsh: [[2, 62], [-62, -48]],
@@ -526,6 +471,30 @@ const FOLK_AT = {
   gold: [[44, -26]],
   high: [[-46, 34]],
 }; // prettier-ignore
+// How much wider the nine others are than they were drawn, and with them how far apart what stands on them (oldland.js, ANEW). In two of them that stays as near together as it was: the leaves on the pools are a jump apart, and the hill on Cold Comfort ends at the ice
+PLAN.K = 1.25;
+// (where things stood before, for what people had put beside them: isles.js)
+PLAN.WAS = JSON.parse(JSON.stringify(PLAN));
+for (const id of ["palm", "pine", "ember", "lantern", "loose", "marsh", "frost", "high", "gold"]) {
+  const P = PLAN[id],
+    k = id === "marsh" || id === "frost" ? 1 : PLAN.K,
+    two = q => [q[0] * k, q[1] * k, ...q.slice(2)],
+    range = P.RANGE && P.RANGE.slice();
+  for (const n in P)
+    if (n === "ways") P[n] = P[n].map(L => L.map(two));
+    else if (n === "signs") P[n] = P[n].map(q => [q[0], q[1] * k, q[2] * k]);
+    else if (n === "props") P[n] = P[n].map(q => [q[0], q[1] * k, q[2] * k, ...q.slice(3)]);
+    else if (n === "clear")
+      // (the archers' lane is as long as it was)
+      P[n] = P[n].map(q =>
+        range && Math.abs(q[0] - range[0]) < 1 ? [range[0] * k, range[1] * k + q[1] - range[1], q[2]] : two(q),
+      );
+    else if (n === "r") P.r *= PLAN.K;
+    else if (Array.isArray(P[n])) P[n] = two(P[n]);
+    else if (n === "FLARES") P[n] *= k;
+  if (FOLK_AT[id]) FOLK_AT[id] = FOLK_AT[id].map(two);
+}
+SHORES.plan(PLAN, FOLK_AT);
 const GREEN_AT = PLAN.high;
 const B3_MORE = (() => {
   const H = b3.hex,
@@ -635,12 +604,55 @@ const B3_MORE = (() => {
     for (const [a, b, r] of POOLS) k = Math.max(k, sm(1, 0.7, Math.hypot(x - a, z - b) / r));
     return k;
   };
+  const rise = {
+    frost: (d, x, z) => {
+      const q = Math.hypot(x - HILL[0], z - HILL[1]),
+        y = 25 * sm(64, 6, q) + 1.6 * sm(0.75, 0.3, d) + 0.7 * Math.sin(x * 0.11 + 1) * Math.cos(z * 0.13),
+        p = sm(POND[2] * 1.5, POND[2] * 0.95, Math.hypot(x - POND[0], z - POND[1]));
+      return y * (1 - p) + 0.9 * p;
+    },
+    marsh: (d, x, z) => (0.5 + 0.55 * Math.sin(x * 0.17) * Math.cos(z * 0.15)) * sm(0.8, 0.5, d) - 7.4 * wet(x, z),
+  };
+  rise.gold = (d, x, z) => {
+    const y = 2.6 * sm(0.8, 0.35, d) + 0.5 * Math.sin(x * 0.1 + 1) * Math.cos(z * 0.12) * sm(0.8, 0.5, d),
+      // (level under the stage)
+      k = sm(34, 24, Math.hypot(x - PLAN.gold.STAGE[0], z - PLAN.gold.STAGE[1]));
+    return y + (2.6 - y) * k;
+  };
+  rise.high = (d, x, z) =>
+    1.1 * sm(0.75, 0.35, d) +
+    0.35 * Math.sin(x * 0.12 + 2) * Math.cos(z * 0.14) * sm(0.8, 0.5, d) +
+    3.2 * sm(26, 9, Math.hypot(x - PLAN.high.TOWER[0], z - PLAN.high.TOWER[1]));
   const build = {
     // High Tide: what is built and grown there is green.js; here it has its trees round it, and is told where nobody can walk
     // Thunderhead: rose-coloured trees, grass like dusk with gold in it, and her stage
-    gold: (M, i, { f, beam }) => {
-      const r = b3.rnd(3916960467),
-        any = L => L[(r() * L.length) | 0];
+    gold: (M, i, { f, trunk, beam, K }) => {
+      const r = b3.rnd(77),
+        any = L => L[(r() * L.length) | 0],
+        strew = (n, a, b, fn) => {
+          for (let k = 0; k < n; k++) {
+            const w = ((k + r() * 0.8) / n) * TAU * 3.7,
+              d = i.r * (a + (b - a) * Math.sqrt(r())),
+              x = i.x + Math.cos(w) * d,
+              z = i.z + Math.sin(w) * d,
+              n0 = M.stands.length;
+            fn(x, z, f(x, z));
+            M.stands.length = n0;
+          }
+        },
+        clear = (x, z, w) => !B3_MORE.taken(i, x, z, w);
+      strew(34, 0.3, 0.8, (x, z, y) => {
+        if (!clear(x, z, 4)) return;
+        K.leafy(M, x, z, 0.8 + r() * 0.45, any([H(0xf4a0c4), H(0xffbcd8), H(0xd890e8), H(0xb898f4)]), {
+          y,
+          leaves: 110,
+        });
+        trunk(x, z, 1.2);
+      });
+      strew(22, 0.25, 0.8, (x, z, y) => clear(x, z, 1) && K.bush(M, x, z, 0.6 + r() * 0.5, any([H(0x7c88e0), H(0xc88ce0)]), { y, leaves: 28, dots: H(0xffe080) })); // prettier-ignore
+      strew(170, 0.1, 0.82, (x, z, y) => clear(x, z, -5) && M.tuft(x, z, 1.4 + r() * 1.7, 5, H(0x6c78d0), { y, tip: r() < 0.4 ? H(0xffe07c) : H(0xc0c8ff) })); // prettier-ignore
+      strew(80, 0.12, 0.82, (x, z, y) => clear(x, z, -5) && K.flower(M, x, z, any([H(0xffd84c), H(0xffffff), H(0xff9ccc), H(0x9cd8ff)]), y)); // prettier-ignore
+      strew(16, 0.4, 0.9, (x, z, y) => clear(x, z, 0) && K.crystal(M, x, z, 0.4 + r() * 0.5, any([H(0xff9ae0), H(0x8cc8ff), H(0xffd86c)]), { y, kind: 5 })); // prettier-ignore
       // the stage
       const [a, b, w] = PLAN.gold.STAGE,
         at = (u, v) => [i.x + a + Math.cos(w) * u + Math.sin(w) * v, i.z + b - Math.sin(w) * u + Math.cos(w) * v],
@@ -688,8 +700,22 @@ const B3_MORE = (() => {
       M.stands.push([...at(0, -3.6), 4.4]);
       M.stands.push([i.x + PLAN.gold.DIE[0], i.z + PLAN.gold.DIE[1], 6]);
     },
-    high: (M, i) => {
-      const c = (a, k, u, v) => [
+    high: (M, i, { f, trunk, K }) => {
+      // (dice of its own: those that all share fall otherwise by night, and the trees would stand elsewhere)
+      const r = b3.rnd(42),
+        strew = (n, a, b, fn) => {
+          for (let k = 0; k < n; k++) {
+            const w = ((k + r() * 0.8) / n) * TAU * 3.7,
+              d = i.r * (a + (b - a) * Math.sqrt(r())),
+              x = i.x + Math.cos(w) * d,
+              z = i.z + Math.sin(w) * d,
+              n0 = M.stands.length;
+            fn(x, z, f(x, z));
+            M.stands.length = n0;
+          }
+        };
+      const any = L => L[(r() * L.length) | 0],
+        c = (a, k, u, v) => [
           i.x + a[0] + Math.cos(k) * u + Math.sin(k) * v,
           i.z + a[1] - Math.sin(k) * u + Math.cos(k) * v,
         ],
@@ -700,8 +726,50 @@ const B3_MORE = (() => {
       for (const u of [-16, 16])
         for (const v of [-4, 2]) M.stands.push([i.x + G.SHED[0] + u, i.z + G.SHED[1] + v, 1.8]);
       M.stands.push([i.x + G.TOWER[0], i.z + G.TOWER[1], 10.5]);
+      const clear = (x, z, w) => {
+        const u = x - i.x,
+          v = z - i.z;
+        return (
+          !B3_MORE.taken(i, x, z, w) &&
+          !(w > 2 && v > G.LOUNGE[1] - 10 && u > G.LOUNGE[0] - 30 && u < G.LOUNGE[0] + 60) &&
+          !(Math.abs(v - u * -0.27) < 9 + w && u < 0)
+        );
+      };
+      strew(
+        58,
+        0.25,
+        0.8,
+        (x, z, y) => {
+          if (!clear(x, z, 3)) return;
+          if (r() < 0.4) K.palm(M, x, z, 0.95 + r() * 0.4, { y });
+          else K.leafy(M, x, z, 0.8 + r() * 0.4, mix(H(0x4c9c48), H(0x9cd05c), r()), { y, leaves: 100 });
+          trunk(x, z, 1.2);
+        },
+        10,
+      );
+      strew(
+        26,
+        0.2,
+        0.82,
+        (x, z, y) => clear(x, z, 1) && K.bush(M, x, z, 0.6 + r() * 0.5, H(0x4c9450), { y, leaves: 28 }),
+        7,
+      );
+      strew(
+        150,
+        0.12,
+        0.82,
+        (x, z, y) => clear(x, z, -5) && M.tuft(x, z, 1.4 + r() * 1.6, 5, H(0x5ca448), { y, tip: H(0xc8e878) }),
+        4,
+      );
+      strew(
+        70,
+        0.15,
+        0.82,
+        (x, z, y) => clear(x, z, -5) && K.flower(M, x, z, any([H(0xff9cd0), H(0xc8a8ff), H(0xffe070), H(0xffffff)]), y),
+        4,
+      );
     },
-    frost: (M, i, { f, trunk, beam, r, lit, K }) => {
+    frost: (M, i, { f, strew, trunk, beam, r, lit, K }) => {
       const snow = [1.3, 1.38, 1.52],
         ice = [0.74, 1.12, 1.4],
         blue = H(0x5c9cd0),
@@ -934,8 +1002,36 @@ const B3_MORE = (() => {
         trunk(x + 7.4, z, 1.6);
         trunk(x - 7.4, z, 1.6);
       }
+      const clear = (x, z, w) =>
+        Math.hypot(x - px, z - pz) < POND[2] + w ||
+        [IGLOO, SPRING, HOOP, [IGLOO[0] - 12, IGLOO[1] + 6]].some(
+          q => Math.hypot(x - i.x - q[0], z - i.z - q[1]) < 11 + w,
+        );
+      strew(
+        20,
+        0.28,
+        0.79,
+        (x, z, y) => {
+          if (clear(x, z, 3)) return;
+          K.pine(M, x, z, 0.8 + r() * 0.8, mix(H(0x9cc4cc), snow, 0.35 + r() * 0.65), { y, leaves: 15 });
+          trunk(x, z, 1);
+        },
+        9,
+      );
+      strew(30, 0.2, 0.84, (x, z, y) => {
+        if (clear(x, z, 1)) return;
+        const s = 1 + r() * 2.2;
+        M.ball(x, y - 0.2, z, s * 1.3, s * 0.6, s, snow, { seg: 9, rows: 4 });
+      });
+      strew(
+        10,
+        0.4,
+        0.8,
+        (x, z, y) =>
+          !clear(x, z, 1) && K.bush(M, x, z, 0.6 + r() * 0.3, H(0x5c9c78), { y, leaves: 20, dots: H(0xe84850) }),
+      );
     },
-    marsh: (M, i, { f, beam, r, lit, K, SEA }) => {
+    marsh: (M, i, { f, strew, trunk, beam, r, lit, K, SEA }) => {
       const at = (x, z) => [i.x + x, i.z + z],
         wood = H(0x9c7450),
         reed = H(0x7c9c48),
@@ -1143,6 +1239,89 @@ const B3_MORE = (() => {
       for (const w of PLAN.marsh.ways) for (let k = 1; k < w.length; k++) planks(w[k - 1], w[k]);
       planks([33, -20], [35, -24]);
       planks([-15, -62], [-16, -63]);
+      const dry = (x, z, w) => wet(x - i.x, z - i.z) < 0.02 && Math.hypot(x - i.x - HUT[0], z - i.z - HUT[1]) > 19 + w;
+      // willows: a crown, and what hangs from it
+      strew(
+        11,
+        0.3,
+        0.78,
+        (x, z, y) => {
+          if (!dry(x, z, 3)) return;
+          const s = 0.9 + r() * 0.35,
+            c = mix(H(0x7cac4c), H(0xa8c860), r());
+          if (K.leafy(M, x, z, s, c, { y, leaves: 80 }) === false) return;
+          for (let k = 0; k < 40; k++) {
+            const a = (k / 40) * TAU + r() * 0.2,
+              d = (4.4 + r() * 3.4) * s * 1.65,
+              h0 = y + (11 + r() * 2) * s * 1.65,
+              h1 = y + (2.6 + r() * 3) * s * 1.65,
+              X = x + Math.cos(a) * d,
+              Z = z + Math.sin(a) * d,
+              t = [-Math.sin(a) * 0.32, 0, Math.cos(a) * 0.32],
+              e = [Math.cos(a), 0.2, Math.sin(a)];
+            M.sides(
+              [
+                [X + t[0], h1, Z + t[2]],
+                [X - t[0], h1, Z - t[2]],
+                [X - t[0] * 2, h0, Z - t[2] * 2],
+                [X + t[0] * 2, h0, Z + t[2] * 2],
+              ],
+              mix(c, H(0xd0e088), r() * 0.5),
+              mul(c, 0.8),
+              { kind: 2, num: [1, 1, 0.2, 0.2], n: e },
+            );
+          }
+          trunk(x, z, 1.2);
+        },
+        11,
+      );
+      strew(
+        24,
+        0.2,
+        0.82,
+        (x, z, y) => {
+          if (!dry(x, z, 1)) return;
+          const s = 0.6 + r() * 1.3,
+            c = any([H(0xe07858), H(0xf0c868), H(0xa888d8)]);
+          M.lathe(
+            x,
+            z,
+            [
+              [0.4 * s, y],
+              [0.3 * s, y + 2.4 * s],
+            ],
+            7,
+            H(0xf0e8d8),
+          );
+          M.ball(x, y + 2.3 * s, z, 1.8 * s, 1.1 * s, 1.8 * s, k => mul(c, 0.85 + k * 0.4), {
+            seg: 10,
+            rows: 4,
+            half: true,
+          });
+        },
+        6,
+      );
+      strew(
+        120,
+        0.15,
+        0.82,
+        (x, z, y) => dry(x, z, 0) && M.tuft(x, z, 1.6 + r() * 1.8, 6, H(0x6c9440), { y, tip: H(0xc8d878) }),
+        4,
+      );
+      strew(
+        40,
+        0.2,
+        0.8,
+        (x, z, y) => dry(x, z, 0) && K.flower(M, x, z, any([H(0xffb0d0), H(0xfff4c0), H(0xb8a0ff)]), y),
+        4,
+      );
+      strew(
+        12,
+        0.3,
+        0.8,
+        (x, z, y) => dry(x, z, 1) && K.bush(M, x, z, 0.6 + r() * 0.4, H(0x5c8c40), { y, leaves: 30 }),
+        7,
+      );
     },
   };
   // is there something at a place, or a way to it? (w: how much room whoever asks wants)
@@ -1367,6 +1546,7 @@ const B3_MORE = (() => {
     });
   };
   return {
+    rise,
     build,
     lay,
     lampsOf,

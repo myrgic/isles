@@ -9,6 +9,23 @@ const LOCALS = (() => {
   const TAU = Math.PI * 2,
     // isle, at: from its middle; size; likes: what is in one's bag; do: in DO
     L = {
+      chips: {
+        name: "Chips",
+        isle: "hearth",
+        at: BOATS.WHO,
+        size: 14,
+        likes: ["i_apple", "w_crate", "d_pie"],
+        do: "yard",
+        first:
+          "Mind the wet paint. Mind the dry paint, it was wet a minute ago. I'm Chips. I build them, you sink them, that's the arrangement. The rowboat's yours, no charge. The rest you'll want to save up for.",
+        says: [
+          "A boat's just a tree that got ideas.",
+          "I don't measure twice. I measure once and I chew the rest off.",
+          "People ask what's the best boat. It's the one you're in. Think about it.",
+          "That one with the ribs showing? Been at it two years. She's shy.",
+          "You can tell a lot about somebody by their figurehead. Mostly you can tell what they spent.",
+        ],
+      },
       mudge: {
         name: "Mudge",
         isle: "marsh",
@@ -425,6 +442,7 @@ const LOCALS = (() => {
     SOUND.chime();
   };
   const DO = {
+    yard: { word: "Boats and paint", go: () => COUNTER.open(BOATS.shop()) },
     stones: { word: "Stack stones", go: (k, b) => (STONES.go(b), daily(k, b)) },
     arrows: { word: "Shoot some arrows", go: (k, b) => (ARCHERY.go(b), daily(k, b)) },
     chess: { word: "Play chess", go: (k, b) => (CHESS.come(), daily(k, b)) },
@@ -679,6 +697,8 @@ const LOCALS = (() => {
       g = q.gave !== MORE.today() && q.met && gift(k);
     o.act = Object.assign(["Talk to " + L[k].name, () => talk(k, b)], { on: b });
     if (q.met) o.fish = [DO[L[k].do].word, () => DO[L[k].do].go(k, b)];
+    // (whoever keeps a shop is come to for the shop)
+    if (q.met && k === "chips") [o.act, o.fish] = [Object.assign(o.fish, { on: b }), o.act];
     // (who has a boat offers to take one over first of all, and what else there is to do with them comes after it)
     if (L[k].ferry) {
       if (o.fish) o.also = Object.assign(o.fish, { on: b });
@@ -777,7 +797,7 @@ const LOCALS = (() => {
         B.set(k, b);
       }
       const l = Math.hypot(m.x - b.x, m.z - b.z);
-      if (l > 240) continue;
+      if (l > A.afar(420) + 20) continue;
       A.settle(b, dt);
       A.go(b, 0, 0, false, dt);
       b.want = X && X.b === b && X.kind === "statues" ? (X.look ? Math.atan2(m.x - b.x, m.z - b.z) : X.back) : l < 30 ? Math.atan2(m.x - b.x, m.z - b.z) : b.home + Math.sin(T * 0.17 + b.x) * 0.7; // prettier-ignore
@@ -877,8 +897,9 @@ const LOCALS = (() => {
     const eye = s.cam.eye,
       V = A.b3;
     for (const [k, b] of B) {
-      if (Math.hypot(eye[0] - b.x, eye[2] - b.z) > 230) continue;
-      s.mons.push(A.bodyOf(b));
+      const far = A.afar(420);
+      if (Math.hypot(eye[0] - b.x, eye[2] - b.z) > far) continue;
+      s.mons.push(Object.assign(A.bodyOf(b), { far }));
       const at = (u, v) => [
         b.x + Math.cos(b.home) * u + Math.sin(b.home) * v,
         b.z - Math.sin(b.home) * u + Math.cos(b.home) * v,
@@ -1000,6 +1021,7 @@ const LOCALS = (() => {
     on: i => Object.keys(L).filter(k => L[k].isle === i),
     met: k => !!of(k).met,
     bodies: B,
+    who: k => B.get(k),
     get state() {
       return X;
     },
