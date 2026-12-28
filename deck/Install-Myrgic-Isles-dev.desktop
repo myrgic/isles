@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install Myrgic Isles dev
+Comment=From https://myrgic.com/isles/deck/
+Exec=bash -c 'set -o pipefail; curl -fsSL https://myrgic.com/isles/deck/install.sh | bash -s -- --window --dev || { echo The installer could not be fetched. Is the Deck online?; read; }'
+Icon=steamdeck-gaming-return
+Terminal=true

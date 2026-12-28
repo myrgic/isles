@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Myrgic Isles on Steam Deck</title>
+<meta name="description" content="Put Myrgic Isles into Gaming Mode on a Steam Deck: one file to run, no password.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="canonical" href="https://myrgic.com/isles/deck/">
+<link rel="icon" href="../play/icon-192.png">
+<meta property="og:title" content="Myrgic Isles on Steam Deck"><meta property="og:image" content="https://myrgic.com/isles/deck/wide.png">
+<meta name="theme-color" content="#0b7391">
+<style>
+@font-face{font-family:Isles;font-weight:500;font-display:swap;src:url(../media/isles-500.woff2) format("woff2")}
+@font-face{font-family:Isles;font-weight:800;font-display:swap;src:url(../media/isles-800.woff2) format("woff2")}
+:root{color-scheme:light;--ink:#173349;--sun:#ffc62e;--floor:#0a1d38;--deep:#0c2f52;--pale:#cfe9f2}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--floor);color:#fff;font:500 19px/1.55 Isles,ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif}
+h1,h2,p,ol,ul,pre{margin:0}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.08;font-weight:800;text-wrap:balance;text-shadow:0 2px 0 #173349,0 0 18px #173349}
+h2{font-size:26px;line-height:1.2;font-weight:800}
+a{color:inherit;text-underline-offset:4px}
+:focus-visible{outline:4px solid #8af0ff;outline-offset:4px}
+header{background:var(--deep) url(hero.png) 70% 50%/cover;padding:30px 0 34px}
+.wrap{width:min(860px,100% - 40px);margin-inline:auto}
+header img{display:block;width:170px;height:auto;margin-bottom:18px}
+header p{margin-top:10px;font-weight:800;text-shadow:0 1px 0 #173349,0 0 12px #173349,0 0 4px #173349}
+main{padding:34px 0 60px;display:grid;gap:44px}
+section{display:grid;gap:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:60px;padding:10px 32px;border:0;border-radius:99px;background:var(--sun);color:var(--ink);font:800 21px/1.2 Isles,ui-rounded,system-ui,sans-serif;text-decoration:none;cursor:pointer;box-shadow:0 5px 0 #00000050}
+.btn:hover{background:#ffd35c}
+.btn.small{min-height:48px;padding:6px 24px;font-size:17px}
+ol{padding:0;list-style:none;counter-reset:n;display:grid;gap:22px}
+ol>li{counter-increment:n;position:relative;padding-left:58px;display:grid;gap:10px;justify-items:start}
+ol>li::before{content:counter(n);position:absolute;left:0;top:-4px;width:40px;height:40px;border-radius:50%;background:#fff;color:var(--ink);font-weight:800;display:grid;place-items:center}
+ul{padding-left:22px;display:grid;gap:8px}
+.note{background:var(--deep);border-radius:16px;padding:12px 18px}
+.line{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+code,pre{font-family:"Hack",ui-monospace,monospace;font-size:16px}
+.line code{background:#04101f;border-radius:12px;padding:12px 16px;overflow-wrap:anywhere;user-select:all}
+summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center}
+summary::before{content:"▸";margin-right:10px}details[open] summary::before{content:"▾"}
+pre{background:#04101f;border-radius:12px;padding:16px;overflow:auto;max-height:60vh;font-size:14px;line-height:1.45}
+kbd{font:inherit;font-weight:800;background:#ffffff24;border-radius:8px;padding:1px 9px}
+body:not(.fox) .fox-only{display:none}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<a href="../"><img src="../media/logo.svg" alt="Myrgic Isles" width="170"></a>
+<h1>Play it on your Steam Deck</h1>
+<p>One file puts it into Gaming Mode. No password needed.</p>
+</div></header>
+<main class="wrap">
+
+<section aria-label="Install">
+<ol>
+<li><span>In Desktop Mode, get the installer.</span>
+<a class="btn" href="Install-Myrgic-Isles.desktop" download>Download</a></li>
+<li><span>Open your <b>Downloads</b> folder and double-click <b>Install-Myrgic-Isles</b>. If the Deck asks whether to run it, say yes.</span>
+<p class="note fox-only"><b>You're in Firefox</b>, which adds <b>.download</b> to the file's name. Right-click the file, choose Rename, and take that ending off first. <kbd>Steam</kbd> + <kbd>X</kbd> opens the keyboard.</p></li>
+<li><span>Wait until it says <b>Myrgic Isles is ready</b>. If the Deck has no Chrome yet, it gets it first, and that takes a few minutes.</span></li>
+<li><span>Go back to Gaming Mode with the icon on the desktop. The game is in your Library, under <b>Non-Steam</b>.</span></li>
+</ol>
+</section>
+
+<section>
+<h2>The first time you play</h2>
+<ul>
+<li>Before you press Play, open the controller settings (the little gamepad), then the layout's templates, and pick <b>Gamepad with Mouse Trackpad</b>. The sticks and buttons play, and the right trackpad is a mouse.</li>
+<li>In the game, go to Settings, then Controller, and pick <b>Xbox</b>. Otherwise yes and back are the wrong way round.</li>
+<li>To quit, press <kbd>Steam</kbd> and choose Exit game.</li>
+</ul>
+</section>
+
+<section>
+<h2>Or paste one line</h2>
+<p>Open <b>Konsole</b> from the app menu, right-click in it to paste this, and press Enter.</p>
+<div class="line"><code id="cmd">curl -fsSL https://myrgic.com/isles/deck/install.sh | bash</code><button class="btn small" id="copy">Copy</button></div>
+</section>
+
+<section>
+<h2>Playing in the browser on the desktop</h2>
+<p>There the Deck turns its sticks and buttons into a mouse and keys, and the game hears both at once. Hold the <kbd>☰</kbd> button, at the upper right, for a few seconds to switch to plain gamepad controls. Hold it again to go back. In Gaming Mode you don't need this.</p>
+</section>
+
+<section>
+<h2>The dev build</h2>
+<p>The newest there is, and now and then broken. It goes in beside the game as an entry of its own, with its own saves.</p>
+<div class="line"><a class="btn small" href="Install-Myrgic-Isles-dev.desktop" download>Download the dev installer</a></div>
+</section>
+
+<section>
+<h2>What it does</h2>
+<ul>
+<li>Gets Google Chrome from Flathub, unless it's there, and lets it see the Deck's controls.</li>
+<li>Puts a small starter in your home folder and hands it to SteamOS's own Add to Steam. Your other games are left alone.</li>
+<li>Running it again does no harm.</li>
+</ul>
+<details><summary>Read the script</summary><pre id="script" tabindex="0">It is at https://myrgic.com/isles/deck/install.sh</pre></details>
+<details><summary>Take it away again</summary>
+<p>In Steam, open the game, then the gear, Manage, and remove the non-Steam game. Then, in Konsole:</p>
+<p class="line"><code>curl -fsSL https://myrgic.com/isles/deck/install.sh | bash -s -- --remove</code></p>
+<p>Chrome and your saved isles stay.</p></details>
+</section>
+</main>
+<script>
+if (/Firefox/.test(navigator.userAgent)) document.body.classList.add("fox");
+document.getElementById("copy").onclick = async e => {
+  const c = document.getElementById("cmd"), b = e.currentTarget;
+  try { await navigator.clipboard.writeText(c.textContent); b.textContent = "Copied"; }
+  catch { getSelection().selectAllChildren(c); b.textContent = "Marked: press Ctrl+C"; }
+  setTimeout(() => (b.textContent = "Copy"), 4000);
+};
+document.querySelector("details").addEventListener("toggle", async () => {
+  try { const r = await fetch("install.sh"); if (r.ok) document.getElementById("script").textContent = await r.text(); } catch {}
+}, { once: true });
+</script>
+</body>
+</html>
