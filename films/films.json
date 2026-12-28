@@ -39,6 +39,27 @@
     },
     {
      "src": "news/2026-12-27-isles-0-12-1/company-at-sea.mp4"
+    },
+    {
+     "kind": "video",
+     "src": "films/0-12-1/sail-race-cddae5ee6994.mp4",
+     "alt": "Four sloops lie side by side at a line. Their coloured sails fill, and they set off together past the first buoys, a small sailor with purple hair at the wheel of the nearest one",
+     "poster": "films/0-12-1/sail-race-9e3818371409.webp",
+     "title": "Race the penguins",
+     "text": "Sail up to the two tall flags off the boatyard in anything but the rowboat. Once round Hearth Isle, by eight buoys. The penguins bring the same sort of boat as yours. With friends over, you race each other.",
+     "seconds": 14.6,
+     "captions": [
+      [
+       0,
+       2.6,
+       "Four of a kind, and off they go."
+      ],
+      [
+       2.6,
+       14.6,
+       "Once round Hearth Isle, by eight buoys."
+      ]
+     ]
     }
    ]
   }
