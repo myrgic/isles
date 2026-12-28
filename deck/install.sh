@@ -47,16 +47,20 @@ STEAM="$HOME/.local/share/Steam"
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 stop() { printf '\n\033[1;31mThat did not work:\033[0m %s\n' "$*"; exit 1; }
 
+case "$HOME" in *[[:space:]]*) stop "your home folder has a space in its name, and I can't deal with that." ;; esac
 [ "$(id -u)" != 0 ] || stop "please run this as yourself, without sudo."
 
-# Reads Steam's list of added games, and only reads it. Prints "<Steam user's folder> <the entry's number>" for each entry that starts START.
+# Looks up the entry that starts START in Steam's list of added games, and only reads it. In the account that is signed in, or was last; in all there are, if that can't be told.
+# Prints "<that account's folder><tab><the entry's number>". Gives back 3 if a list is there and can't be read.
 find_entry() {
-  python3 -I - "$START" "$STEAM"/userdata/*/config/shortcuts.vdf <<'PY'
-import os, struct, sys
-want = sys.argv[1].encode()
+  python3 -I - "$START" "$STEAM" <<'PY'
+import glob, os, re, struct, sys
+want, steam = sys.argv[1].encode(), sys.argv[2]
 
-def read(b, i):
+def read(b, i, deep=0):
     """One map of Steam's binary format from i on; gives it and where it ends."""
+    if deep > 20:
+        raise ValueError("too deep")
     out = {}
     while True:
         kind = b[i]; i += 1
@@ -64,7 +68,7 @@ def read(b, i):
             return out, i
         end = b.index(0, i); key = b[i:end].decode("utf-8", "replace").lower(); i = end + 1
         if kind == 0:
-            out[key], i = read(b, i)
+            out[key], i = read(b, i, deep + 1)
         elif kind == 1:
             end = b.index(0, i); out[key] = b[i:end]; i = end + 1
         elif kind == 2:
@@ -72,43 +76,63 @@ def read(b, i):
         else:
             raise ValueError("a kind I don't know: %d" % kind)
 
-for path in sys.argv[2:]:
-    try:
-        with open(path, "rb") as f:
-            games = read(f.read(), 0)[0].get("shortcuts", {})
-    except (OSError, ValueError, IndexError, struct.error):
+mine = None
+try:
+    with open(steam + "/config/loginusers.vdf", encoding="utf-8", errors="replace") as f:
+        for who, about in re.findall(r'"(\d{17})"\s*\{([^{}]*)\}', f.read()):
+            if re.search(r'"mostrecent"\s*"1"', about, re.I):
+                mine = str(int(who) - 76561197960265728)
+except OSError:
+    pass
+bad = False
+for folder in sorted(glob.glob(glob.escape(steam) + "/userdata/*/config")):
+    if mine and os.path.basename(os.path.dirname(folder)) != mine:
         continue
-    for g in games.values():
-        exe, opts = g.get("exe", b""), g.get("launchoptions", b"")
-        if want in exe or want in opts:
-            print(os.path.dirname(path), g.get("appid", 0))
+    try:
+        with open(folder + "/shortcuts.vdf", "rb") as f:
+            b = f.read()
+        for g in (read(b, 0)[0]["shortcuts"] if b else {}).values():
+            if want in g.get("exe", b"") or want in g.get("launchoptions", b""):
+                print(folder, g.get("appid", 0), sep="\t")
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, IndexError, KeyError, TypeError, AttributeError, struct.error):
+        bad = True
+sys.exit(3 if bad else 0)
 PY
 }
 
-pictures() { # "<folder> <number>" lines on stdin; "put" or "drop"
-  local folder n suffix from
-  while read -r folder n; do
+# "<folder><tab><number>" on stdin; "put" or "drop". A picture somebody chose themselves is never touched.
+pictures() {
+  local folder n suffix from all=0
+  while IFS=$'\t' read -r folder n; do
     [ -n "$n" ] && [ "$n" != 0 ] || continue
-    while read -r suffix from; do
-      if [ "$1" = drop ]; then rm -f "$folder/grid/$n$suffix"
-      else mkdir -p "$folder/grid" && cp "$HERE/art/$from" "$folder/grid/$n$suffix"; fi
+    while IFS=: read -r suffix from; do
+      local ours="$HERE/art/$from" there="$folder/grid/$n$suffix"
+      if [ "$1" = drop ]; then
+        cmp -s "$ours" "$there.png" && rm -f "$there.png"
+      elif ! compgen -G "$there.*" >/dev/null; then
+        mkdir -p "$folder/grid" && cp "$ours" "$there.png" 2>/dev/null || all=1
+      fi
     done <<'LIST'
-p.png tall.png
-.png wide.png
-_hero.png hero.png
-_logo.png logo.png
+p:tall.png
+:wide.png
+_hero:hero.png
+_logo:logo.png
 LIST
   done
+  return $all
 }
 
 if [ -n "$REMOVE" ]; then
-  find_entry | pictures drop
-  rm -f "$START" "$ENTRY"
+  # (the numbers were written down when it was put in, for the entry may be gone from Steam by now)
+  { cat "$HERE/$ID.steam" 2>/dev/null; find_entry; } | sort -u | pictures drop
+  rm -f "$START" "$ENTRY" "$HERE/$ID.steam" "$HERE/$ID.asked"
   [ -e "$HERE/play.sh" ] || [ -e "$HERE/dev.sh" ] || rm -rf "${HERE:?}/art" "$HERE/icon.png"
   rmdir "$HERE" 2>/dev/null
-  say "$NAME is taken away."
-  echo "One thing is left for you: in Steam, open $NAME, then the gear, Manage, and remove the non-Steam game."
-  echo "Chrome and your saved isles stay where they are."
+  say "The starter and pictures of $NAME are taken away."
+  echo "One thing is for you to do, if it is still in your Steam library: open $NAME there, then the gear, Manage, and remove the non-Steam game."
+  echo "Chrome, its permission to see the Deck's controls and your saved isles stay as they are."
   exit 0
 fi
 
@@ -149,23 +173,36 @@ chmod +x "$ENTRY"
 echo "Written to $HERE"
 
 say "3 of 4  Steam"
-found=$(find_entry)
+found=$(find_entry); unread=$?
+ASKED="$HERE/$ID.asked" # (there while Steam has been asked and hasn't listed it yet, so that nobody asks twice)
 if [ -n "$found" ]; then
   echo "$NAME is in Steam already."
 else
-  command -v steamos-add-to-steam >/dev/null || stop "this system has no \"Add to Steam\". In Steam, choose Games, Add a Non-Steam Game, and pick $START"
-  pgrep -x steam >/dev/null || stop "Steam isn't running. Start it from the desktop, wait until its window is there, and run this again."
-  echo "Asking Steam to add it. If Steam opens a window about it, say yes there."
-  steamos-add-to-steam "$ENTRY" >/dev/null 2>&1 </dev/null &
-  for _ in $(seq "${ISLES_WAIT:-30}"); do
+  if [ -n "$(find "$ASKED" -mmin -10 2>/dev/null)" ] || { [ "$unread" != 0 ] && [ -e "$ASKED" ]; }; then
+    echo "Steam was asked before. Waiting for it, and not asking twice."
+  else
+    command -v steamos-add-to-steam >/dev/null || stop "this system has no \"Add to Steam\". In Steam, choose Games, Add a Non-Steam Game, and pick $START"
+    pgrep -x steam >/dev/null || stop "Steam isn't running. Start it from the desktop, wait until its window is there, and run this again."
+    echo "Asking Steam to add it. If Steam opens a window about it, say yes there."
+    touch "$ASKED"
+    steamos-add-to-steam "$ENTRY" >/dev/null 2>&1 </dev/null &
+  fi
+  if [ "$unread" != 0 ]; then
+    say "Look in your Steam library, under Non-Steam."
+    echo "Steam was asked to add $NAME, but I can't read its list to see whether it did. If it isn't there, add it by hand: Games, Add a Non-Steam Game, and pick $START"
+    exit 1
+  fi
+  for _ in $(seq "${ISLES_WAIT:-45}"); do
     sleep 1; found=$(find_entry); [ -n "$found" ] && break
   done
-  [ -n "$found" ] || stop "Steam hasn't listed $NAME yet. Look in your Steam library under Non-Steam. If it is there, all is well. If not, run this again."
+  [ -n "$found" ] || stop "Steam hasn't listed $NAME yet. If a window of Steam's is waiting for you, say yes there. Then run this again in a minute: it looks first whether it is there."
   echo "Added."
 fi
+rm -f "$ASKED"
+printf '%s\n' "$found" >>"$HERE/$ID.steam" && sort -u -o "$HERE/$ID.steam" "$HERE/$ID.steam"
 
 say "4 of 4  Pictures"
-if printf '%s\n' "$found" | pictures put 2>/dev/null; then echo "Done."; else echo "They didn't go in. The game works without them."; fi
+if printf '%s\n' "$found" | pictures put; then echo "Done."; else echo "Not all of them went in. The game works without them."; fi
 
 say "$NAME is ready."
 echo "Go back to Gaming Mode (the icon on the desktop)."

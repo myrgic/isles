@@ -75,7 +75,7 @@ body:not(.fox) .fox-only{display:none}
 <section>
 <h2>Or paste one line</h2>
 <p>Open <b>Konsole</b> from the app menu, right-click in it to paste this, and press Enter.</p>
-<div class="line"><code id="cmd">curl -fsSL https://myrgic.com/isles/deck/install.sh | bash</code><button class="btn small" id="copy">Copy</button></div>
+<div class="line"><code id="cmd">curl -fsSL https://myrgic.com/isles/deck/install.sh | bash</code><button class="btn small" id="copy" aria-live="polite">Copy</button></div>
 </section>
 
 <section>
@@ -93,14 +93,15 @@ body:not(.fox) .fox-only{display:none}
 <h2>What it does</h2>
 <ul>
 <li>Gets Google Chrome from Flathub, unless it's there, and lets it see the Deck's controls.</li>
-<li>Puts a small starter in your home folder and hands it to SteamOS's own Add to Steam. Your other games are left alone.</li>
+<li>Puts a small starter in your home folder and hands it to SteamOS's own Add to Steam. Your other games, and pictures you chose yourself, are left alone.</li>
 <li>Running it again does no harm.</li>
 </ul>
 <details><summary>Read the script</summary><pre id="script" tabindex="0">It is at https://myrgic.com/isles/deck/install.sh</pre></details>
 <details><summary>Take it away again</summary>
-<p>In Steam, open the game, then the gear, Manage, and remove the non-Steam game. Then, in Konsole:</p>
+<p>In Konsole:</p>
 <p class="line"><code>curl -fsSL https://myrgic.com/isles/deck/install.sh | bash -s -- --remove</code></p>
-<p>Chrome and your saved isles stay.</p></details>
+<p>For the dev build, put <code>--remove --dev</code> at the end. Then, in Steam, open the game, then the gear, Manage, and remove the non-Steam game.</p>
+<p>Chrome, its permission to see the Deck's controls and your saved isles stay.</p></details>
 </section>
 </main>
 <script>
