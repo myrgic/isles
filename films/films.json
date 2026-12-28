@@ -72,6 +72,32 @@
     },
     {
      "kind": "video",
+     "src": "films/0-12-1/islands-anew-50e16e8ee7b4.mp4",
+     "alt": "From the air while a day goes by: a ring of sand and palms about a lagoon, snowy cliffs, groves and red cliffs with a big lamp at sunset, a glowing reef at night, and an island with a bay and a landing stage in the morning",
+     "poster": "films/0-12-1/islands-anew-3b449f1e64be.webp",
+     "title": "A day over the islands",
+     "text": "Every island is built from an idea of its own: a lagoon to sail into, a hollow in a glacier, groves up to the big lamp, a reef that glows after dark. Hearth Isle has a bay now, and the fire is just up the sand.",
+     "seconds": 17,
+     "captions": [
+      [
+       0,
+       10.2,
+       "Every island has an idea of its own now."
+      ],
+      [
+       10.2,
+       13.6,
+       "Go to Lantern Reef after dark."
+      ],
+      [
+       13.6,
+       17,
+       "And home has a bay."
+      ]
+     ]
+    },
+    {
+     "kind": "video",
      "src": "films/0-12-1/company-at-sea-a01c59256434.mp4",
      "alt": "At dusk a great ship with three masts sails beside a smaller boat crewed by penguins. Her guns go off one after another, and fireworks open over the water",
      "poster": "films/0-12-1/company-at-sea-fe60b881351c.webp",
