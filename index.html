@@ -108,6 +108,7 @@ section{padding-block:clamp(38px,4.8vw,70px)}main{padding-block:clamp(20px,3vw,4
 .know dt{font-weight:800;font-size:20px;margin-bottom:4px}.know dd{color:#d5e6f2}
 .newsh{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 30px}.newsh p{color:var(--pale)}
 #items{list-style:none;padding:0;margin-top:30px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}#items li{background:#fff;color:var(--ink);border-radius:26px;overflow:hidden;box-shadow:0 6px 0 #17334950}#items img{aspect-ratio:16/9;object-fit:cover;background:#12a3bf}#items div{padding:16px 20px 22px}#items time{font-size:14.5px;color:#4b6a7f;font-weight:800}#items h3{font-size:20px;margin:4px 0 6px;text-wrap:balance}#items p{font-size:15.5px;line-height:1.5;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+#items video{display:block;width:100%;aspect-ratio:16/9;background:#0a1d38}#items .reel{list-style:none;margin:0;padding:12px 20px 0;display:flex;gap:12px;overflow-x:auto}#items .reel li{all:unset;flex:none;width:132px}#items .reel button{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;font:800 14px/1.3 Isles,sans-serif;color:var(--ink);padding-bottom:4px}#items .reel img{display:block;width:100%;border-radius:12px;margin-bottom:6px;box-sizing:border-box;border:3px solid #fff}#items .reel [aria-current=true] img{border-color:var(--sun)}#items .reel button:focus-visible{outline:3px solid #12a3bf;border-radius:14px}
 #items li.notice p{display:block;overflow:visible;margin-bottom:.6em}@media(min-width:601px){#items li.notice{grid-column:span 2}#items:has(li.notice) li:first-child p{-webkit-line-clamp:18}}
 #items li:first-child{grid-column:span 2;grid-row:span 2}#items li:first-child h3{font-size:28px}#items li:first-child p{font-size:17px;-webkit-line-clamp:7}
 
@@ -254,16 +255,25 @@ const FOLK=[
  ["duke","The Duke","“My cane is purely decorative. As am I.”"],
  ["wingnut","Wingnut","“If it wobbles, that’s a feature. If it falls off, that’s a boat.”"],
  ["cog","Cog","“I keep a list of everything nice that happens here. It’s a long list.”"]];
-// the news is the game's own: what the version that lies at play/ has under What's new, its release first; and the notices, which come without a version (news/notices.json, made by tools/notices.js where the game is made)
+// the news is the game's own: what the version that lies at play/ has under What's new, its release first; the notices, which come without a version (news/notices.json, made by tools/notices.js where the game is made); and the films of the version that were made after it (films/films.json, by tools/live-films.js there: the whole list for that version, where one that came with it is only named)
 const day=d=>new Date(d).toLocaleDateString("en",{day:"numeric",month:"long"});
-const news=async()=>{const get=async f=>{const r=await fetch(f,{cache:"no-cache"});if(!r.ok)throw r.status;return r.json()},[P,N,T]=await Promise.all([get("play/pack/pack.json"),get("play/pack/text/news.json"),get("news/notices.json").then(T=>T.data.filter(n=>n.id&&n.title&&n.date&&Array.isArray(n.text))).catch(()=>[])]);
+const lies=(n,p)=>n.notice||p.startsWith("films/")?p:"play/pack/"+p;
+// the films of a version: one screen, and a picture of each to choose from. No film is fetched before somebody presses play
+const reel=(n,F)=>{const v=document.createElement("video"),L=document.createElement("ol"),T=v.addTextTrack("captions","English","en");v.controls=true;v.playsInline=true;v.preload="none";T.mode="showing";L.className="reel";
+  const pick=(i,go)=>{const m=F[i];v.poster=lies(n,m.poster);v.src=lies(n,m.src);v.setAttribute("aria-label",m.alt||m.title);for(const c of[...T.cues||[]])T.removeCue(c);for(const[a,b,t,up]of m.captions||[])T.addCue(Object.assign(new VTTCue(a,b,t),up==="top"&&{snapToLines:false,line:5}));[...L.querySelectorAll("button")].forEach((b,k)=>b.setAttribute("aria-current",k===i));if(go)v.play().catch(()=>{})};
+  L.append(...F.map((m,i)=>{const l=document.createElement("li"),b=document.createElement("button"),p=new Image();p.alt="";p.loading="lazy";p.src=lies(n,m.poster);b.type="button";b.append(p,m.title);b.onclick=()=>pick(i,true);l.append(b);return l}));pick(0);return F.length>1?[v,L]:[v]};
+const news=async()=>{const get=async f=>{const r=await fetch(f,{cache:"no-cache"});if(!r.ok)throw r.status;return r.json()},[P,N,T,F]=await Promise.all([get("play/pack/pack.json"),get("play/pack/text/news.json"),get("news/notices.json").then(T=>T.data.filter(n=>n.id&&n.title&&n.date&&Array.isArray(n.text))).catch(()=>[]),get("films/films.json").then(J=>J.data).catch(()=>[])]);
+  // (with anything wrong in the list, the version keeps the films it came with)
+  try{for(const n of N.data){const r=n.release&&F.find(r=>r.release===n.release);if(!r)continue;const M=r.media.map(m=>m.title?{kind:"video",...m}:n.media.find(o=>o.src===m.src));if(M.length&&M.every(m=>m&&m.src&&m.poster&&(m.captions||[]).every(([a,b,t])=>new VTTCue(a,b,t))))n.media=M}}catch(e){}
+ 
   $("ver").textContent=P.version;const L=[...T.map(n=>({...n,notice:1})),...N.data].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0),top=L.find(n=>n.release===P.version)||L[0],six=[top,...L.filter(n=>n!==top&&(n.notice||(n.media||[]).length))];let room=8;/* (cells beside the first: a notice takes two) */six.splice(1,99,...six.slice(1).filter(n=>room>0&&(room-=n.notice?2:1)>=0));
   $("items").replaceChildren(...six.map(n=>{const li=document.createElement("li"),b=document.createElement("div"),el=(t,x)=>{const e=document.createElement(t);e.textContent=x;return e},m=(n.media||[])[0],pic=m&&(m.poster||(m.kind==="image"?m.src:""));
-    if(pic){const i=document.createElement("img");i.loading="lazy";i.alt=m.alt||"";i.src=(n.notice?"":"play/pack/")+pic;li.append(i)}
+    const films=n===top&&n.release?n.media.filter(m=>m.kind==="video"&&m.title&&m.poster):[];
+    if(films.length)li.append(...reel(n,films));else if(pic){const i=document.createElement("img");i.loading="lazy";i.alt=m.alt||"";i.src=lies(n,pic);li.append(i)}
     const t=el("time",day(n.date));t.dateTime=n.date;b.append(t,el("h3",n.title),...n.notice?n.text.map(x=>el("p",x)):[el("p",(n.text||[]).join(" "))]);li.append(b);if(n.notice)li.className="notice";li.id="new-"+six.indexOf(n);return li}));
   // the first of them in the picture at the top as well, each leading to the whole of it
   $("feed").replaceChildren(...six.slice(0,5).map((n,k)=>{const el=(t,x)=>{const e=document.createElement(t);if(x)e.textContent=x;return e},li=el("li"),a=el("a"),s=el("span"),i=el("img"),t=el("time",day(n.date)),m=(n.media||[])[0],pic=m&&(m.poster||(m.kind==="image"?m.src:""));
-    a.href="#new-"+k;t.dateTime=n.date;i.alt="";i.src=pic?(n.notice?"":"play/pack/")+pic:"media/isle-hearth.webp";s.append(t,el("b",n.title));a.append(i,s);li.append(a);return li}));
+    a.href="#new-"+k;t.dateTime=n.date;i.alt="";i.src=pic?lies(n,pic):"media/isle-hearth.webp";s.append(t,el("b",n.title));a.append(i,s);li.append(a);return li}));
   $("fresh").hidden=false};
 news().catch(()=>$("news").remove());
 
