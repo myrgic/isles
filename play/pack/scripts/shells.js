@@ -15,7 +15,7 @@ const SHELLS = (() => {
     tide = -1;
   };
   const wash = () => {
-    const now = Math.floor(Date.now() / TIDE);
+    const now = Math.floor(CLOCK.now() / TIDE);
     if (now === tide && H.S.beach) return;
     tide = now;
     const S = H.S;
@@ -77,7 +77,7 @@ const SHELLS = (() => {
       m = A.st.me;
     return Math.hypot(c.x - m.x, c.z - m.z) < 10 ? ["Look in the chest", look] : null;
   };
-  const day = () => new Date().toDateString();
+  const day = () => CLOCK.today().toDateString();
   const look = () => {
     wash();
     const c = chest(),

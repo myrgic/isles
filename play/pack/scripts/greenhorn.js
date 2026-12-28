@@ -430,7 +430,7 @@ const GREENHORN = (() => {
         const [x, z] = B3_ISLES.from(i, [u, -19]);
         return B3_ISLES.h(x, z) > SEA + 2;
       };
-      let u = i.r * 0.8,
+      let u = i.lay ? i.quay : i.r * 0.8,
         v = i.r * 1.1;
       while (u < i.end + 30 && ![-13, 0, 13].every(a => [-8, -22].every(b => wet(i, u + a, b)))) u++;
       while (v > 0 && !dry(v)) v--;

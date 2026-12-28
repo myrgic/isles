@@ -28,7 +28,7 @@ const KEEPERS = (() => {
     if (!S.team.length) {
       const L = BUGDATA.first,
         m = CRITTERS.make(L[[...who].reduce((a, c) => a + c.charCodeAt(0), 0) % L.length], 5);
-      m.from = { on: Date.now(), at: "hearth", how: "first" };
+      m.from = { on: CLOCK.now(), at: "hearth", how: "first" };
       S.team.push(m);
       S.seen[m.k] = S.got[m.k] = 1;
     }
@@ -53,7 +53,7 @@ const KEEPERS = (() => {
     called = m => (m.s ? "a shiny " + kind(m).name : DUEL.a1(kind(m).name)) + ", level " + m.lv;
   const now = who => {
     const q = on.get(who);
-    if (q && (Date.now() - q.t > IDLE || !q.bout.sound())) on.delete(who);
+    if (q && (CLOCK.now() - q.t > IDLE || !q.bout.sound())) on.delete(who);
     return on.get(who) || null;
   };
   // (names come out of packs and saves: a line is a line, and none of them can look like something on offer)
@@ -106,7 +106,7 @@ const KEEPERS = (() => {
       r = q.bout.over,
       name = H.name(who);
     if (r === "caught") {
-      m.from = { on: Date.now(), at: q.at, how: "caught" };
+      m.from = { on: CLOCK.now(), at: q.at, how: "caught" };
       (S.team.length < DUEL.TEAM ? S.team : S.box).push(m);
       S.got[m.k] = 1;
       LOG.write("critter", name + " caught " + called(m) + ".", { who, kind: m.k, level: m.lv });
@@ -126,7 +126,7 @@ const KEEPERS = (() => {
     if (!options(who, b).some(q => q.do === todo))
       return { ok: false, text: "That can't be done now.\n" + look(who, b) };
     const S = book(who),
-      begin = (o, more) => on.set(who, Object.assign({ bout: RECORD.begin(o), t: Date.now(), at: H.at(b) }, more));
+      begin = (o, more) => on.set(who, Object.assign({ bout: RECORD.begin(o), t: CLOCK.now(), at: H.at(b) }, more));
     let out = [];
     if (a === "catch") {
       const { w: q } = about(b).find(q => q.n === +w),
@@ -170,7 +170,7 @@ const KEEPERS = (() => {
     } else {
       const q = now(who);
       out = q.bout.act(todo);
-      q.t = Date.now();
+      q.t = CLOCK.now();
       if (q.bout.over) ended(who, q);
     }
     H.keep();

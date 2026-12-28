@@ -6,7 +6,7 @@ const SLOTS = (() => {
     MOST = 12,
     MARK = "isles.mark",
     // (what lies beside a save and is its own. The door's key and the eidolons' keys and links aren't in the save, which people pass on)
-    BESIDE = ["isles.name", "isles.key", "isles.minds", "isles.links", "isles.constellation", MARK],
+    BESIDE = ["isles.name", "isles.key", "isles.minds", "isles.links", "isles.constellation", "isles.songs", MARK],
     IDS = Array.from({ length: MOST }, (_, i) => i + 1),
     at = (k, id = on) => (id > 1 ? k + "." + id : k),
     get = k => {

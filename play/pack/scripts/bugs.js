@@ -1078,7 +1078,7 @@ const BUGS = (() => {
       m = o.mon,
       fresh = !B.again && !S.got[m.k];
     if (!B.again) {
-      m.from = { on: Date.now(), at: H.g.isle.id, how: "caught" };
+      m.from = { on: CLOCK.now(), at: H.g.isle.id, how: "caught" };
       DEX.note("caught", m);
       (S.team.length < TEAM ? S.team : S.box).push(m);
     }
@@ -1225,7 +1225,19 @@ const BUGS = (() => {
         : a === "go";
 
   // the record of the last battle that came to its end, or null
-  let lately = null;
+  let lately = null,
+    run = null;
+  // the last few are kept, newest first, to be watched again. (Down the Long Stair one follows the other: of those, the last)
+  const keeps = (o, how) => {
+    if (!lately || !lately.did.some(d => ["move", "jar"].includes(d[0]))) return;
+    const S = mine(),
+      L = S.bouts || (S.bouts = []);
+    if (o.hp && o.hp === run) L.shift();
+    run = o.hp || null;
+    L.unshift({ t: CLOCK.now(), how, r: lately });
+    L.length = Math.min(L.length, CRITTERS.BOUTS);
+    H.keep();
+  };
   // ---- all of a battle. o: {wild: a bug, or foe: one of BUGDATA.table with its team, like: the island}
   function* fight(o) {
     if (o.wild) DEX.see(o.wild, 1);
@@ -1233,6 +1245,7 @@ const BUGS = (() => {
     const r = yield* bout(o);
     lately = B.tape && B.tape.close();
     B.tape = null;
+    keeps(o, r);
     if (o.wild && (r === "won" || r === "gone")) DEX.note(r === "won" ? "beat" : "gone", o.wild);
     return r;
   }
@@ -1242,7 +1255,7 @@ const BUGS = (() => {
     B.wild = !!o.wild;
     B.team = o.team || (peer ? peer.mine : S.team.slice(0, TEAM));
     B.peer = !!peer;
-    B.dice = peer ? peer.dice : o.dice || 1 + Math.floor(Math.random() * 4e9);
+    B.dice = peer ? peer.dice : o.dice || CHANCE.of("battle").whole();
     B.more = o.more || (H.tea ? H.tea() : 1);
     // (o.hp: how they are after what came before, on the Long Stair)
     B.hp = o.hp || new Map();
@@ -1561,7 +1574,7 @@ const BUGS = (() => {
       yield* tell(D[L[i].mon.k].say, 0.7);
       if ((yield* ask("Is it to be " + nm(L[i].mon) + "?", [{ t: "Yes, this one" }], "Let me see them again")) === 0) {
         const m = L[i].mon;
-        m.from = { on: Date.now(), at: "hearth", how: "first" };
+        m.from = { on: CLOCK.now(), at: "hearth", how: "first" };
         S.team.push(m);
         for (const q of L) DEX.see(q.mon);
         DEX.note("first", m);
@@ -1952,10 +1965,11 @@ const BUGS = (() => {
         const F = L.filter(k => (D[k].deep || 0) <= n),
           // (the rarer ones are less rare, further down)
           w = k => D[k].often ** (1 / (1 + n * 0.05));
-        let r = Math.random() * F.reduce((a, k) => a + w(k), 0);
+        const die = CHANCE.of("the Long Stair");
+        let r = die.roll() * F.reduce((a, k) => a + w(k), 0);
         const k = F.find(k => (r -= w(k)) <= 0) || F[0],
           end = yield* fight({
-            wild: make(k, Math.min(40, 13 + n), Math.random() < lucky(k) * (1 + n * 0.05)),
+            wild: make(k, Math.min(40, 13 + n), die.likely(lucky(k) * (1 + n * 0.05))),
             hp,
             tough: 1 + Math.max(0, n - 27) * 0.06,
             say: "Step " + n + ". " + a1(D[k].name) + " was on its way up.",
@@ -1995,7 +2009,7 @@ const BUGS = (() => {
       B.then = () => done(n, purse);
     });
   };
-  // ---- a battle that is over, watched again out of its record (record.js): the same critters, the same dice, and what was chosen then. Nothing comes of it: nobody learns, nobody is caught, nothing is written down. done(how it ended: as ever, "cut" where the record goes no further, or "stop" when whoever watched had seen enough). What stands in the way of it, in words, or ""
+  // ---- a battle that is over, watched again out of its record (record.js): the same critters, the same dice, and what was chosen then. Nothing comes of it: nobody learns, nobody is caught, nothing is written down. then(): once the island is back. done(how it ended: as ever, "cut" where the record goes no further, or "stop" when whoever watched had seen enough). What stands in the way of it, in words, or ""
   const again = (record, o = {}) => {
     const r = RECORD.open(record, o);
     if (r.why) return r.why;
@@ -2009,6 +2023,7 @@ const BUGS = (() => {
       wild ? [own] : crowd(who),
       function* () {
         B.again = { did: r.did, done: o.done };
+        B.then = o.then;
         const box = $("bugask");
         box.replaceChildren(
           Object.assign(el("button", "back", el("b", "", "Stop watching")), { onclick: () => (B.again.stop = true) }),
@@ -2050,7 +2065,11 @@ const BUGS = (() => {
     if (!mine().team.length) return begin(() => face1(o, done));
     const me = giant(H.S.me, -0.17, 176, 58, (A.being(H.S.me).size * 12.4) | 0);
     enter("patch", H.like(), [me], function* () {
-      const r = yield* fight({ wild: make(o.k, o.lv, Math.random() < lucky(o.k)), tough: o.tough, say: o.say });
+      const r = yield* fight({
+        wild: make(o.k, o.lv, CHANCE.of("critter").likely(lucky(o.k))),
+        tough: o.tough,
+        say: o.say,
+      });
       if (r === "won") yield* gains(true, B.foe.mon, 0.2);
       B.then = () => done(r);
     });
@@ -2269,15 +2288,18 @@ const BUGS = (() => {
     // (what is put out about here draws some of them, and right up to it: lures.js)
     const drawn = LURES.about(st.props, m),
       often = k => D[k].often * LURES.times(drawn, D[k].t);
-    let r = Math.random() * L.reduce((a, k) => a + often(k), 0),
-      k = L.find(k => (r -= often(k)) <= 0) || L[0];
-    if (!k) return;
+    if (!L.length) return;
+    // (who comes, whether it is a rare one and how strong, all thrown at once: where it turns up takes as many tries as it takes, and is no matter)
+    const die = CHANCE.of("critter");
+    let r = die.roll() * L.reduce((a, k) => a + often(k), 0);
+    const k = L.find(k => (r -= often(k)) <= 0) || L[0],
+      s = die.likely(lucky(k)) ? 1 : 0,
+      lv = Math.round(G[0] + die.roll() * (G[1] - G[0]));
     for (let n = 0; n < 12; n++) {
       const a = rnd(0, TAU),
         d = rnd(24, 95),
         by = LURES.spot(drawn, D[k].t),
         [x, z] = by || [m.x + Math.sin(a) * d, m.z + Math.cos(a) * d],
-        s = Math.random() < lucky(k) ? 1 : 0,
         b = A.being(skin({ k, s }), x, z, A.kindOf(k).hi * D[k].big * 0.42);
       // (nobody appears under one's nose)
       if (by && Math.hypot(x - m.x, z - m.z) < 11) continue;
@@ -2286,7 +2308,7 @@ const BUGS = (() => {
       b.yaw = b.want = rnd(0, TAU);
       if (H.rang) H.rang();
       if (s) SOUND.chime();
-      wild.push({ n: ++count, k, s, b, x, z, t: 0, next: 1, go: 0, hop: 0, lv: Math.round(rnd(...G)), like: i.id });
+      wild.push({ n: ++count, k, s, b, x, z, t: 0, next: 1, go: 0, hop: 0, lv, like: i.id });
       return;
     }
   };

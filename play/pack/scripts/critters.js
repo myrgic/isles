@@ -12,6 +12,8 @@ const CRITTERS = (() => {
     NAME = 14,
     // how much of the log is kept (dex.js)
     LINES = 200,
+    // and how many battles are kept, to be watched again
+    BOUTS = 6,
     // (an id is also an act's in pet.js, which holds it to the same)
     ID = /^[\w-]{1,24}$/,
     // what a pack brings has the pack's name in front, so that no two packs mean another thing by one word, and none can take the place of ours
@@ -101,6 +103,11 @@ const CRITTERS = (() => {
       for (const n of ["of", "x", "at", "i"]) if (typeof e[n] !== "string") delete e[n];
       if (!whole(e.lv, 1, 1e4)) delete e.lv;
     }
+    // (whether one can be played is for record.js to say, each time)
+    S.bouts = (Array.isArray(S.bouts) ? S.bouts : [])
+      .filter(e => obj(e) && real(e.t, 0, 1e14) && typeof e.how === "string" && obj(e.r))
+      .slice(0, BOUTS);
+    if (!S.bouts.length) delete S.bouts;
     const chase = v => obj(v) && typeof v.k === "string" && Number.isFinite(v.n);
     if (S.run && !(chase(S.run) && has(KINDS, S.run.k))) {
       // (whom I am after out of a pack that isn't here waits as well)
@@ -352,6 +359,7 @@ const CRITTERS = (() => {
     MOVE,
     NAME,
     LINES,
+    BOUTS,
     ID,
     newId,
     can,

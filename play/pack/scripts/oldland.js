@@ -564,13 +564,13 @@ const OLDLAND = (() => {
     I.falls = I.falls.map(q => Object.assign({}, q, { at: to(q.at), to: to(q.to), w: q.w * 2 }));
   }
   // The nine others lie as shores.js says, each in its own way
-  for (const [id, N] of Object.entries(SHORES.ALL)) {
-    const I = LAND[id],
-      line = L => L.map(N.at),
+  // (I: what is known of it besides, k: how much larger it is than it was)
+  const shaped = (id, I, N, k) => {
+    const line = L => L.map(N.at),
       raw = (u, v, flat, s = N.s(u, v)) => N.y(u, v, s, { flat });
     I.core0 = I.core;
-    I.core *= PLAN.K;
-    I.r = Math.round(I.r * PLAN.K);
+    I.core *= k;
+    I.r = Math.round(I.r * k);
     I.reach = I.r * 1.62;
     I.cell = 5;
     I.shape = N;
@@ -594,7 +594,20 @@ const OLDLAND = (() => {
     I.spans = (N.spans || []).map(q => Object.assign({}, q, { from: N.at(q.from), to: N.at(q.to) }));
     I.falls = (N.falls || []).map(q => Object.assign({}, q, { at: N.at(q.at), to: N.at(q.to) }));
     Object.assign(GROWS_MORE, { [id]: N.grow });
-  }
+    return (LAND[id] = I);
+  };
+  for (const [id, N] of Object.entries(SHORES.ALL)) shaped(id, LAND[id], N, PLAN.K);
+  // An island out of a pack that lies like one of SHORES.LENT. id: the island's; the land is made once, and again only if it is to lie like another one
+  const lay = (id, N) => {
+    if (LAND[id] && LAND[id].shape === N) return LAND[id];
+    for (const m of [nets, shores]) m.delete(id);
+    flat.set(id, () => 0);
+    const I = shaped(id, { r: N.r, core: N.r, rock: N.rock, green: N.green }, N, 1);
+    GROWS[id] = N.look;
+    I.blocks = N.blocks || 0;
+    I.lush = !!N.lush;
+    return I;
+  };
   // (what land.js tells of those that were there before: how they lay, and how far out a place is)
   const flat = new Map(),
     out = new Map();
@@ -1373,6 +1386,7 @@ const OLDLAND = (() => {
     LAND,
     FOOT,
     // an island that was there before: its ground as it was, and how far out a place is
+    lay,
     before: (id, f, o) => (flat.set(id, f), out.set(id, o)),
     h,
     drawn,

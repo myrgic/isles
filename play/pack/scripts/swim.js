@@ -261,7 +261,7 @@ const SWIM = (() => {
   // ---- the chests. Where they lie follows from the hour, one off each island, out where it is deep
   const mine = () => H.S.sunk || (H.S.sunk = { tide: 0, got: [], have: {} });
   const wash = () => {
-    const now = Math.floor(Date.now() / TIDE);
+    const now = Math.floor(CLOCK.now() / TIDE);
     // (not while one is being opened)
     if (now === tide || open) return;
     tide = now;
@@ -386,11 +386,12 @@ const SWIM = (() => {
       have = LIST().filter(l => q.have[l.id]),
       not = LIST().filter(l => !q.have[l.id]);
     // (mostly something that hasn't been found yet, till all of it has)
+    const die = CHANCE.of("chest");
     open = {
       s,
       t: 0,
-      n: 4 + ((Math.random() * 5) | 0),
-      what: H.pick(not.length && (!have.length || Math.random() < 0.85) ? not : have),
+      n: 4 + Math.floor(die.roll() * 5),
+      what: die.one(not.length && (!have.length || die.likely(0.85)) ? not : have),
     };
     ajar.set(s.id, 0);
     SOUND.door();

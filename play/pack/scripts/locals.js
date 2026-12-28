@@ -359,7 +359,26 @@ const LOCALS = (() => {
           "The dark is only the day with its cover closed.",
         ],
       },
+      fennel: {
+        name: "Fennel",
+        isle: "marsh",
+        at: FOLK_AT.marsh[2],
+        size: 15,
+        likes: ["i_shroom", "i_lotus", "d_tea"],
+        do: "guide",
+        first:
+          "Don't move! …Ah. You're a person. I had you down as a shrub. Fennel. I'm cataloguing everything that lives here. Is that a camera? Oh, we're going to get on.",
+        says: [
+          "One eye for the paper, one for the marsh. You'd be surprised what gets done.",
+          "Two thousand and six kinds of moss so far. Two thousand and five. That one was my lunch.",
+          "Large, and in the middle. A dot in a corner could be anything. It usually turns out to be Bjorn.",
+          "People ask if I change colour. Only when somebody bends the pages.",
+          "The trick with animals is to be more boring than they expect.",
+          "Everything here has a name. Some of them just haven't been told yet.",
+        ],
+      },
     },
+    // (fennel: the guide.js of this folder)
     OLD = { mossy: "Mossy", nettle: "Nettle", raccoon: "Madam Tuppence", bill: "Captain Bill" };
   let H = null,
     A = null,
@@ -511,6 +530,10 @@ const LOCALS = (() => {
         say(b, H.fresh(["There was a lighthouse that was afraid of the dark. So it kept a light on. So nobody else had to be.", "A moth fell in love with the moon, and went the long way round, and that is why there is a tide.", "Two islands had not spoken for years. Then somebody rowed across for a cup of sugar. The end. It's my favourite.", "Once there was a tower that wanted to see the sea. It took one step a year. Go and ask Rook how it ends.", "A child planted a shell and watered it. Everybody laughed. Listen, though. Put your ear to the ground."])); // prettier-ignore
         daily(k, b);
       },
+    },
+    guide: {
+      word: "Show your pictures",
+      go: (k, b) => (say(b, GUIDE.sell(b)), daily(k, b)),
     },
     listen: { word: "Ask about Storm", go: (k, b) => (STORM.listen(k, b), daily(k, b)) },
     dash: {
@@ -794,11 +817,31 @@ const LOCALS = (() => {
         b.work = [Math.sin(b.home) * 8, Math.cos(b.home) * 8];
         b.live = {};
         b.lives = i.id;
+        b.stand = [b.x, b.z];
         B.set(k, b);
       }
       const l = Math.hypot(m.x - b.x, m.z - b.z);
       if (l > A.afar(420) + 20) continue;
+      // (off to play along with somebody, jam.js; and home again when that is over)
+      if (JAM.holds(b)) {
+        JAM.live(b, dt);
+        b.strays = true;
+        continue;
+      }
       A.settle(b, dt);
+      if (b.strays) {
+        const [x, z] = b.stand,
+          q = Math.hypot(x - b.x, z - b.z) > 1.5 && !TREK.there(b) && TREK.next(b, x, z, 1.2, dt);
+        b.home1 = (b.home1 || 0) + dt;
+        // (nobody sees him: then he is there. Or he can't find the way)
+        if (l > 200 || b.home1 > 40) [b.x, b.z] = b.stand;
+        else if (q) {
+          A.go(b, q[0] - b.x, q[1] - b.z, false, dt);
+          continue;
+        }
+        TREK.forget(b);
+        b.strays = b.home1 = 0;
+      }
       A.go(b, 0, 0, false, dt);
       b.want = X && X.b === b && X.kind === "statues" ? (X.look ? Math.atan2(m.x - b.x, m.z - b.z) : X.back) : l < 30 ? Math.atan2(m.x - b.x, m.z - b.z) : b.home + Math.sin(T * 0.17 + b.x) * 0.7; // prettier-ignore
       b.yaw += A.turn(b.want - b.yaw) * Math.min(1, dt * (X && X.b === b ? 11 : 3));

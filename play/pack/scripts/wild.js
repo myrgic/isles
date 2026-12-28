@@ -420,6 +420,13 @@ const WILD = (() => {
     scene,
     call: () => (podIn = -1),
     rockets,
+    // where they are just now, for a picture: [x, y, z] of each (guide.js)
+    birds: () =>
+      H.g.tod === "night"
+        ? []
+        : gulls.map(g => [g.i.x + Math.cos(g.a) * g.r, g.y + Math.sin(T * 0.4 + g.ph) * 3, g.i.z + Math.sin(g.a) * g.r * 0.8]), // prettier-ignore
+    dolphins: () =>
+      pod ? pod.L.filter(d => !d.out && d.t > 0.1 && d.t < 1.1).map(d => [d.x, 2 + 6 * Math.sin((d.t / 1.15) * Math.PI), d.z]) : [], // prettier-ignore
     get pod() {
       return pod;
     },

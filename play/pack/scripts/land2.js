@@ -461,7 +461,7 @@ PLAN.gold = {
 PLAN.SPREAD = 1.5; // (how much wider Hearth became, once: for old saves, isles.js)
 // where those who live on the islands stand (locals.js), from the middle of each, plainly by x and z: nothing grows there
 const FOLK_AT = {
-  marsh: [[2, 62], [-62, -48]],
+  marsh: [[2, 62], [-62, -48], [46, 26]],
   frost: [[22, 30], [-40, 72]],
   ember: [[22, 100], [-14, -99]],
   lantern: [[4, 40], [-76, 67], [58, -34]],
@@ -1347,7 +1347,12 @@ const B3_MORE = (() => {
   };
   const spotOn = (i, [u, v]) =>
       PLAN[i.id] && PLAN[i.id].uv ? [i.x + i.dx * u + i.dz * v, i.z + i.dz * u - i.dx * v] : [i.x + u, i.z + v],
-    lines = i => (PLAN[i.id] ? PLAN[i.id].ways.map(L => L.map(p => spotOn(i, p))) : []),
+    lines = i =>
+      PLAN[i.id]
+        ? PLAN[i.id].ways.map(L => L.map(p => spotOn(i, p)))
+        : i.lay
+          ? i.lay.streets.map(L => L.map(p => i.lay.at(p)).map(([x, z]) => [i.x + x, i.z + z]))
+          : [],
     // how far a place is from a line
     off = (x, z, [a, b], [c, d]) => {
       const l = (c - a) ** 2 + (d - b) ** 2,
@@ -1402,6 +1407,7 @@ const B3_MORE = (() => {
   };
   // where the lamps along the ways of an island stand: known before its ground is drawn, which is bright under them at night
   const lampsOf = (i, f) => {
+    if (i.lay) return i.lay.lamps.map(p => i.lay.at(p)).map(([x, z]) => [i.x + x, i.z + z]);
     if (PLAN[i.id] && PLAN[i.id].lamps) return PLAN[i.id].lamps; // (they are on its map: grid.js)
     const out = [];
     let n = 0;

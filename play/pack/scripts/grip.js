@@ -385,7 +385,7 @@ const GRIP = (() => {
         // (what is said anew with every picture is let go of when it no longer is)
         const k = q.still ? q.k * (1 - ease(clamp((q.t - 0.06) / (q.till - 0.06)))) : q.k * hump(q.t, Math.min(0.16, q.till * 0.4), q.till * 0.65, q.till), // prettier-ignore
           at = typeof q.at === "function" ? q.at(q.t) : q.at;
-        h[q.side] = at.own ? { own: at.own, k, bow: 0 } : { at, k }; // (who sits on it does not bend for it)
+        h[q.side] = at.own ? { own: at.own, k, bow: 0, plays: at.plays } : { at, k }; // (who sits on it does not bend for it)
       }
     }
     held = held.filter(q => q.t < q.till);

@@ -563,6 +563,47 @@ const BAG = (() => {
         "log",
         L.map(e => el("li", "", el("time", "", [when(e.t), DEX.place(e)].filter(Boolean).join(" · ")), DEX.words(e))),
       ),
+    // the last battles, to be watched again. (One may be from before the rules changed, or have somebody in it out of a pack that has gone: then it says so)
+    HOW = {
+      won: "You won against ",
+      lost: "You lost to ",
+      caught: "You caught ",
+      gone: "It got away: ",
+      left: "Broken off: ",
+    },
+    bouts = () => {
+      const S = mine().bouts || [];
+      if (!S.length) return [];
+      return [
+        el("h3", "", "Watch again"),
+        el("p", "", "Your last battles, just as they went. Watching one changes nothing."),
+        el(
+          "div",
+          "bouts",
+          S.map(e => {
+            const r = RECORD.open(e.r),
+              foes = r.others || [],
+              // (of one that can't be played nothing is known for certain, so only when it was)
+              says = r.why
+                ? "A battle, " + when(e.t)
+                : (Object.hasOwn(HOW, e.how) ? HOW[e.how] : "Against ") +
+                  (r.wild ? "a wild " + K.bugs[foes[0].k].name : r.name || (r.who ? H.called(r.who) : "somebody")),
+              b = press(
+                "bout",
+                () => {
+                  const why = H.still() || BUGS.again(e.r, { then: () => H.show("bugs") });
+                  if (why) H.toast(why, "Not now");
+                  else document.getElementById("book").close();
+                },
+                foes.length ? picture(K.skin(foes[0]), 56) : null,
+                el("span", "", el("b", "", says), el("small", "", r.why || when(e.t))),
+              );
+            b.disabled = !!r.why;
+            return b;
+          }),
+        ),
+      ];
+    },
     story = m => {
       const L = DEX.log(m);
       return L.length ? [el("h3", "", "Its story so far"), lines(L)] : [];
@@ -818,6 +859,8 @@ const BAG = (() => {
       if (side === "log") {
         const L = DEX.log();
         p.append(
+          ...bouts(),
+          ...(mine().bouts ? [el("h3", "", "What happened")] : []),
           L.length
             ? lines(L)
             : el("p", "", "Nothing yet. Whatever happens to your critters from now on is written down here."),

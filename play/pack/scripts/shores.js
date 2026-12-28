@@ -349,7 +349,8 @@ const SHORES = (() => {
   }
 
   // ---- from there to the island's own measure, x and z
-  for (const [id, S] of Object.entries(ALL)) {
+  // (id: what it is called here; S: one of the tables above)
+  const settle = (id, S) => {
     const dx = sin(S.dock),
       dz = cos(S.dock);
     S.id = id;
@@ -367,7 +368,9 @@ const SHORES = (() => {
             : sheer(s)
           : high.call(S, u, v, s, q);
     }
-  }
+    return S;
+  };
+  for (const [id, S] of Object.entries(ALL)) settle(id, S);
 
   // ---- the plan (land2.js) as it is on these: some speak of it as [u, v], some as [x, z]
   const plan = (PLAN, FOLK) => {
@@ -388,10 +391,41 @@ const SHORES = (() => {
     }
   };
 
+  // ---- lands that aren't the nine's: an island out of a pack names one (`lay`, made.js), and lies like that instead of in a round. Each is in the folder of whoever lives there (residents/NAME/land.js), a table like those above, and besides:
+  //   r, top   how far out it reaches, and how high it is; rock, blocks, look: the colour of its rock, how many worn blocks stand against its cliffs, and {leaf, tip, dots} of what grows there
+  //   level    [[u, v, how far round], ...]: what has to be level; house: [u, v], where one stands if there is one
+  //   clear    [[u, v, how far round], ...]: where nothing grows besides; built, the same: where nothing can be put down, because something stands there; streets: [[[u, v], ...], ...]: trodden ways, coloured like a path; lamps: [[u, v], ...]
+  //   wet      [[[u, v], ...], ...]: brooks and pools inland, along their middle: there the sea is looked for in small squares; still: 1 if no wave gets there
+  //   lamp     {post, light: [colours in turn], tall}, if they aren't to look like ours
+  //   dress(M, i, tools)  what is built there
+  const LENT = {};
+  const lend = (id, S) => {
+    LENT[id] = settle(id, S);
+    S.kept = [...S.level, ...(S.clear || []), ...(S.lamps || []).map(q => [...q, 3])];
+  };
+  // is there something at a place of such an island, or a way to it?
+  const held = (S, x, z, w) => {
+    const [u, v] = S.uv(x, z);
+    return S.kept.some(q => hypot(u - q[0], v - q[1]) < q[2] + w) || S.streets.some(L => line(u, v, L) < 5 + w * 0.6);
+  };
+  // is there room to put something down: dry, level, and neither on a way nor in anything built?
+  const free = (S, x, z, w) => {
+    const [u, v] = S.uv(x, z),
+      y = (u, v) => S.y(u, v, S.s(u, v), {}),
+      h = y(u, v);
+    return (
+      S.s(u, v) > 12 &&
+      h > 2 &&
+      [[w, 0], [-w, 0], [0, w], [0, -w]].every(([a, b]) => abs(y(u + a, v + b) - h) < w * 0.35) &&
+      ![...S.level, ...(S.built || []), ...(S.lamps || []).map(q => [...q, 2])].some(q => hypot(u - q[0], v - q[1]) < q[2] + w) &&
+      !S.streets.some(L => line(u, v, L) < 5 + w)
+    ); // prettier-ignore
+  };
+
   // ---- what each is made of, besides rock and trees. {f: how high, block: a worn stone (oldland.js), K: colours and plants, r}
   const dress = (M, i, { f, block, K, r, lit, beam, trunk, rock, moss, off }) => {
     const { mul, mix, hex } = b3,
-      S = ALL[i.id],
+      S = i.lay || ALL[i.id],
       at = (u, v) => {
         const [x, z] = S.at([u, v]);
         return [i.x + x, i.z + z];
@@ -400,7 +434,18 @@ const SHORES = (() => {
         const [x, z] = at(u, v);
         block(M, x, f(x, z) - sink, z, a, b, h + sink, yaw, lean, mul(col, (0.92 + r() * 0.2) * tone), moss, r);
       };
-    for (const [u, v, a, b, h, yaw, lean] of S.great) put(u, v, a, b, h, yaw + S.dock, lean);
+    for (const [u, v, a, b, h, yaw, lean] of S.great || []) put(u, v, a, b, h, yaw + S.dock, lean);
+    if (S.dress) S.dress(M, i, { f, at, put, K, r, lit, beam, trunk, off });
+    // (the lamps along the ways of a lent one: those of ours are put up by land2.js)
+    if (i.lay)
+      (S.lamps || []).forEach(([u, v], k) => {
+        const [x, z] = at(u, v),
+          y = f(x, z),
+          { post = 0x6a4a38, light = [0xffd890], tall = 15 } = S.lamp || {};
+        if (!B3_MORE.POSTS.some(p => p[0] === x && p[1] === z)) B3_MORE.POSTS.push([x, z]);
+        beam([x, y - 0.5, z], [x, y + tall, z], 0.5, 0.36, hex(post), 0, 6);
+        M.ball(x, y + tall + 1, z, 1.35, 1.55, 1.35, hex(light[k % light.length]), { kind: 1.5, seg: 8, rows: 5 });
+      });
     if (i.id === "ember") {
       // columns, six-sided, broken off at every height: one goes up them like stairs
       for (const [cu, cv, n, far] of [
@@ -574,5 +619,5 @@ const SHORES = (() => {
         }
     }
   };
-  return { ALL, plan, dress, line, noise, sm };
+  return { ALL, LENT, lend, held, free, plan, dress, line, noise, sm, beach, sheer };
 })();

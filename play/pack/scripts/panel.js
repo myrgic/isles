@@ -432,6 +432,15 @@ const PANEL = (() => {
       home: true,
       run: ([n]) => "You have " + H.shells(whole(n, 1, 100000, "HOW MANY")) + " now.",
     });
+    command("chance", {
+      use: "[SEED]",
+      say: "the number that the critters, fish and finds to come follow from. With a number, they come as they did by that one",
+      home: true,
+      run: ([n]) => {
+        if (n !== undefined) CHANCE.begin(whole(n, 0, 4294967295, "SEED"));
+        return "The seed is " + CHANCE.seed + ".";
+      },
+    });
     command("hour", {
       use: "day | eve | dusk | night | real",
       say: "makes it that time of day, till you say real or load the page again",

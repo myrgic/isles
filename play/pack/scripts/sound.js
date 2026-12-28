@@ -49,7 +49,8 @@ const SOUND = (() => {
     f.connect(to);
     return f;
   };
-  let calm = false, // (a film with a sound of its own is on: reel.js)
+  let band1 = 0, // (somebody plays, so loud: the sea makes room. jam.js)
+    calm = false, // (a film with a sound of its own is on: reel.js)
     deep = false; // (his head is under water)
   const loud = () => (calm || (behind && !mix.back) ? 0 : 0.95 * level),
     evened = n => {
@@ -65,7 +66,7 @@ const SOUND = (() => {
     n.wet = filter(c, "lowpass", deep ? 620 : 20000, 0.5, press);
     n.all = gain(c, loud(), n.wet);
     n.near = gain(c, mix.fx, n.all);
-    n.air = gain(c, mix.air, n.all);
+    n.air = gain(c, mix.air * (1 - 0.55 * band1), n.all);
     n.say = gain(c, mix.say, n.all);
     n.ui = gain(c, mix.ui, n.all);
     evened(n);
@@ -79,6 +80,7 @@ const SOUND = (() => {
     d.connect(n.music);
     n.echo = d;
     SCORE.build(c, n.music);
+    BAND.build(c, n.near);
     const run = (buf, type, hz, q) => {
       const s = c.createBufferSource(),
         g = gain(c, 0, n.air),
@@ -664,7 +666,7 @@ const SOUND = (() => {
       const w = puff(260, 0.8, 0.42, 0.2, "bandpass");
       if (w) w.frequency.exponentialRampToValueAtTime(130, C.currentTime + 0.4);
     }
-    if (!played) music(dt);
+    if (!played && !JAM.loud) music(dt);
   };
   const wake = () => {
     if (C) {
@@ -704,7 +706,7 @@ const SOUND = (() => {
     to(N.all, loud());
     to(N.music, 0.5 * tune);
     to(N.near, mix.fx);
-    to(N.air, mix.air);
+    to(N.air, mix.air * (1 - 0.55 * band1));
     to(N.say, mix.say);
     to(N.ui, mix.ui);
     evened(N);
@@ -714,6 +716,11 @@ const SOUND = (() => {
   const hush = v => {
     calm = v;
     if (N) N.all.gain.setTargetAtTime(loud(), C.currentTime, v ? 0.05 : 0.3);
+  };
+  const band = v => {
+    if (Math.abs(v - band1) < 0.01 && (v || !band1)) return;
+    band1 = v;
+    if (N) N.air.gain.setTargetAtTime(mix.air * (1 - 0.55 * v), C.currentTime, 0.3);
   };
   const safe =
     (f, bus = "near") =>
@@ -781,6 +788,7 @@ const SOUND = (() => {
     hop: safe(hop),
     under,
     hush,
+    band,
     step: safe(step),
     // for a script: play into any context, and see what comes out
     into: c => {

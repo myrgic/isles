@@ -333,7 +333,7 @@ const DUEL = (() => {
 
   // ---- a whole battle in words. team: whoever's it is; wild: one critter, or foes: a team that plays by itself, and who they are.
   // {can(): what may be done now, each {do, say}; act(do): what came of it, line by line, or null if that can't be done; view(): how things stand; over: "" | won | lost | left | caught | gone}
-  const bout = ({ team, wild, foes, who = "The other side", on = "", roll = Math.random }) => {
+  const bout = ({ team, wild, foes, who = "The other side", on = "", roll = CHANCE.of("battle").roll }) => {
     const mine = team.slice(0, TEAM),
       L = wild ? [wild] : foes.slice(0, TEAM),
       hp = new Map(mine.map(m => [m, most(m)])),

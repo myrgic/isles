@@ -562,7 +562,7 @@ const PACKS = (() => {
     ]
       .flatMap(q => q.pack.islands.map(i => ({ ...i, id: "i_" + short(idOf(q) + ":" + (i && i.id)), ours: !!q.ours })))
       .filter(i => [i.x, i.z, i.r].every(Number.isFinite))
-      .map(({ id, x, z, r, ours }) => ({ id, x, z, r, ours }));
+      .map(({ id, x, z, r, lay, ours }) => ({ id, x, z, r, lay, ours }));
   };
 
   // ---- as the game begins, before what the save has of islands and characters is laid out: fish and visitors go with ours, and what made.js is to put with its own is given back. {isles, folk}

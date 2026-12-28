@@ -628,7 +628,7 @@ const SCORE = (() => {
   // where one is, as far as music goes: "flight", "sea", "sight", "" (ashore), or null (elsewhere: nothing at all)
   const where = () => {
     if (flying()) return "flight";
-    if (AWAY.on || REGATTA.on || CARDTABLE.on || BUGS.on || FIRESIDE.on || CHESS.on || SWIM.on) return null;
+    if (AWAY.on || REGATTA.on || CARDTABLE.on || BUGS.on || JAM.loud || CHESS.on || SWIM.on) return null;
     const o = H.g.aboard ? H.ship() : WYRM.up ? H.api.st.me : null;
     if (!o) return "";
     const q = nearest(o),

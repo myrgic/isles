@@ -185,9 +185,11 @@ const MADE = (() => {
     if (x === null || z === null) return null;
     for (const k in GROWS)
       if (q.grow && has(q.grow, k) && (k === "cabin" ? [1, 2, 3] : [1, 2]).includes(q.grow[k])) grow[k] = q.grow[k];
-    const map = MAPS.clean(q.map),
+    // (a land of its own, by its name: it brings how wide it is and which way its stage goes. A game that hasn't got it takes the rest)
+    const lay = has(SHORES.LENT, q.lay) ? SHORES.LENT[q.lay] : null,
+      map = lay ? null : MAPS.clean(q.map),
       room = DECOR.clean(q.room),
-      r = num(q.r, 30, WIDEST, 46);
+      r = lay ? lay.r : num(q.r, 30, WIDEST, 46);
     return {
       id: q.id,
       name: text(q.name, 20) || "An island",
@@ -196,12 +198,13 @@ const MADE = (() => {
       z: Math.round(z),
       r: map ? Math.min(r, MAPPED) : r,
       p: num(q.p, 0, 7, 1),
-      dock: num(q.dock, -7, 7, 0),
+      dock: lay ? lay.dock : num(q.dock, -7, 7, 0),
       look: q.look,
       hill: has(HILLS, q.hill) ? q.hill : K.hill,
       sand: ink(q.sand, K.sand),
       land: ink(q.land, K.land),
       grow,
+      ...(lay ? { lay: q.lay } : null),
       // (a raft at its landing stage that goes to Greenhorn Isle: greenhorn.js)
       ...(q.raft === 1 ? { raft: 1 } : null),
       ...(map ? { map } : null),
@@ -647,7 +650,8 @@ const MADE = (() => {
       } else if (I.room(p.x, p.z, i.r, others())) put(i, p.x, p.z);
       else {
         const to = I.free(i.r, i.x, i.z, others())[0];
-        if (to) put(i, ...to, I.berth({ x: to[0], z: to[1], r: i.r }, others()));
+        // (a land of its own lies the way it does)
+        if (to) put(i, ...to, i.lay ? i.dock : I.berth({ x: to[0], z: to[1], r: i.r }, others()));
       }
     }
     return L;

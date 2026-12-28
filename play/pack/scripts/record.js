@@ -1,4 +1,4 @@
-// The record of a critter battle: all it takes to have the very same one again. What happened is in it (who came, which dice, what was chosen) and nothing that follows from that, neither health nor who won: whoever wants to know plays it. It is only ever added to. No page, no clock and no picture; the one bit of chance is the seed, and only if none is given.
+// The record of a critter battle: all it takes to have the very same one again. What happened is in it (who came, which dice, what was chosen) and nothing that follows from that, neither health nor who won: whoever wants to know plays it. It is only ever added to. No page, no clock and no picture; the one bit of chance is the seed, and only if none is given (chance.js).
 //
 //   RECORD.begin({team, wild | foes, who, on, seed})   a battle as DUEL.bout gives it, with thrown dice, and record(): how it went so far, a copy; null if somebody in it isn't a sound critter (CRITTERS.sound), or if it went on for too long
 //   RECORD.play(record, {anyway})                      {ok, why, over, out: line by line, record}
@@ -16,16 +16,6 @@ const RECORD = (() => {
     LONG = 2000,
     obj = v => !!v && typeof v === "object" && !Array.isArray(v),
     whole = v => Number.isInteger(v) && v >= 0 && v < 2 ** 32;
-  // the dice: whole numbers all the way, so that they fall alike in every browser
-  const dice = seed => {
-    let s = seed >>> 0;
-    return () => {
-      s = (s + 0x6d2b79f5) >>> 0;
-      let t = Math.imul(s ^ (s >>> 15), s | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  };
   // of a critter, what a battle asks for: where it was caught and by whom is nobody else's business
   const KEPT = ["id", "k", "lv", "xp", "m", "s", "holds", "name"],
     copy = m => {
@@ -80,7 +70,7 @@ const RECORD = (() => {
     return h >>> 0;
   };
   const begin = ({ team, wild, foes, who = "The other side", on = "", seed }) => {
-    const n = whole(seed) ? seed : Math.floor(Math.random() * 2 ** 32),
+    const n = whole(seed) ? seed : CHANCE.of("battle").whole(),
       // (written down before anybody learns, eats or grows)
       mine = team.slice(0, DUEL.TEAM).map(copy),
       others = (wild ? [wild] : foes.slice(0, DUEL.TEAM)).map(copy),
@@ -97,7 +87,7 @@ const RECORD = (() => {
         ...(wild ? { wild: others[0] } : { foes: others }),
       },
       did = [],
-      bout = DUEL.bout({ team, wild, foes, who, on, roll: dice(n) });
+      bout = DUEL.bout({ team, wild, foes, who, on, roll: CHANCE.dice(n) });
     return {
       can: bout.can,
       act: todo => {
@@ -252,5 +242,5 @@ const RECORD = (() => {
       ...q,
     };
   };
-  return { V, RULES, dice, begin, play, table, open };
+  return { V, RULES, begin, play, table, open };
 })();

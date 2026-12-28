@@ -55,13 +55,13 @@ const MORE = (() => {
     hop = 0,
     falls = [],
     shown = "";
-  const day = () => new Date().toDateString(),
+  const day = () => CLOCK.today().toDateString(),
     // the same all day (or all tide), and another for each k
     dice = (n, k = 0) => {
       const v = Math.sin(n * 12.9898 + k * 78.233 + 4.1) * 43758.5453;
       return v - Math.floor(v);
     },
-    today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
+    today = () => Math.floor((CLOCK.now() - CLOCK.today().getTimezoneOffset() * 6e4) / 864e5);
   const mine = () => {
     const S = H.S.more || (H.S.more = {});
     for (const k of ["pantry", "wear", "been"]) if (!S[k] || typeof S[k] !== "object") S[k] = {};
@@ -81,7 +81,7 @@ const MORE = (() => {
   };
   const buff = () => {
     const b = mine().buff;
-    return b && b.until > Date.now() ? b : null;
+    return b && b.until > CLOCK.now() ? b : null;
   };
   const has = k => {
     const b = H && buff();
@@ -90,7 +90,7 @@ const MORE = (() => {
 
   // ---- what lies about, new with every tide
   const wash = () => {
-    const now = Math.floor(Date.now() / TIDE),
+    const now = Math.floor(CLOCK.now() / TIDE),
       S = mine();
     if (now === tide) return;
     tide = now;
@@ -387,7 +387,7 @@ const MORE = (() => {
       H.keep();
     }
     A.st.haste = has("feet") && !AWAY.on ? 1.3 : 1;
-    if (S.buff && S.buff.until <= Date.now()) {
+    if (S.buff && S.buff.until <= CLOCK.now()) {
       H.toast("The " + S.buff.name.toLowerCase() + " has worn off.", BUFFS[S.buff.k][0]);
       S.buff = null;
       H.keep();
@@ -577,7 +577,7 @@ const MORE = (() => {
       ];
   };
   const eat = (k, mins, name) => {
-    mine().buff = { k, until: Date.now() + mins * 6e4, name };
+    mine().buff = { k, until: CLOCK.now() + mins * 6e4, name };
     H.toast(BUFFS[k][1] + ", for " + mins + " minutes.", BUFFS[k][0]);
     H.keep();
   };

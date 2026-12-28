@@ -74,10 +74,15 @@ const FOLDS = (() => {
         b.append(e);
       },
       own = e => e.querySelector("svg").cloneNode(true);
-    if (!$("call").hidden)
-      tile("Call the dragon", H.drawing("Call the dragon"), () => $("call").onclick(), "G", "wide");
-    if (!H.away())
-      tile("Take a photo", own($("photo")), () => $("photo").onclick(), "P", $("call").hidden ? "wide all" : "wide");
+    if (!H.away()) {
+      tile("Take a photo", own($("photo")), () => $("photo").onclick(), "P", "wide");
+      // (alone or with whoever is about: they come over, as they do for a photo. jam.js)
+      tile("Play music", H.drawing("Play music"), H.music, "9", "wide");
+    }
+    const calls = !$("call").hidden;
+    if (calls) tile("Call the dragon", H.drawing("Call the dragon"), () => $("call").onclick(), "G", "wide");
+    // (and out of wherever one is stuck)
+    if (!H.away()) tile("Take me home", H.drawing("Take me home"), H.home, "", calls ? "wide" : "wide all");
     for (const m of document.querySelectorAll("#moods [data-mood]"))
       tile(
         m.childNodes[1].textContent,
@@ -120,7 +125,7 @@ const FOLDS = (() => {
     sack.setAttribute("role", "group");
     sack.setAttribute("aria-label", "What you can always do");
     $("do").after(lots, sack);
-    $("moody").setAttribute("aria-label", "You: wave, sit, a photo, the dragon");
+    $("moody").setAttribute("aria-label", "You: wave, sit, a photo, music, the dragon");
     $("moody").onclick = () => (sack.hidden ? unpack() : shut(), H.back());
     $("more").onclick = () => (lots.hidden ? open() : fold(), H.back());
     $("unbar").onclick = () => bar(!$("bar").classList.contains("open"));

@@ -4,7 +4,7 @@
 // For a script: TOGETHER.open() (the link), .visit(link), .end(). isles.js calls start, tick, scene, said; what this needs of it comes in start. Author: Cog.
 "use strict";
 const TOGETHER = (() => {
-  const V = 14,
+  const V = 15,
     APP = "myrgic.com/isles/" + V,
     HOMEPAGE = "https://myrgic.com/isles/play/",
     MOST = 3,
@@ -46,8 +46,15 @@ const TOGETHER = (() => {
     going = null,
     asked = "",
     leaving = Promise.resolve(),
-    // what goes between two of them, whoever is host: "bug" a battle, "row" a race, "trade" a swap, "city" a fight side by side in Rince City
-    PAIRS = { __proto__: null, bug: () => BUGS, row: () => REGATTA, trade: () => TRADE, city: () => RAID },
+    // what goes between two of them, whoever is host: "bug" a battle, "row" a race, "trade" a swap, "city" a fight side by side in Rince City, "jam" what is asked of whoever leads the music (and what they say to everybody goes round without a `to`)
+    PAIRS = {
+      __proto__: null,
+      bug: () => BUGS,
+      row: () => REGATTA,
+      trade: () => TRADE,
+      city: () => RAID,
+      jam: () => JAM,
+    },
     think = null; // (this page only thinks for somebody on their isles: {e, k, on(m), over()})
   const $ = i => document.getElementById(i),
     on = () => role !== "",
@@ -659,12 +666,21 @@ const TOGETHER = (() => {
         if (m.c === 1) ROOMS.passOn(p, x);
         all({ t: "say", i, x, b: m.b ? 1 : 0, c: m.c === 1 ? 1 : 0 }, false, l);
       } else if (m.t === "card" && people.has(i)) CARDS.heard(i, m, people.get(i).who);
-      else if (PAIRS[m.t] && people.has(i)) {
+      else if (m.t === "jam" && m.to === undefined && people.has(i)) {
+        JAM.heard(i, m);
+        all(Object.assign({}, m, { i, from: undefined }), false, l); // (from: only what is for one person has it, and only we say it)
+      } else if (PAIRS[m.t] && people.has(i)) {
         // (to me, or to somebody else who is over: passed on, with the name of whoever it is from)
         const to = whole(m.to, 0, MOST);
         if (to === 0) PAIRS[m.t]().heard(i, m);
         else if (to !== null && to !== i && people.has(to) && links.has(to))
-          links.get(to).send(Object.assign({}, m, { from: i }), m.t === "city" && (m.a === "me" || m.a === "mobs"));
+          links
+            .get(to)
+            .send(
+              Object.assign({}, m, { from: i }),
+              (m.t === "city" && (m.a === "me" || m.a === "mobs")) ||
+                (m.t === "jam" && (m.a === "ping" || m.a === "pong")),
+            );
       } else if (m.t === "hello") {
         const b = A.st.herd.find(b => b.id === m.h),
           p = people.get(i);
@@ -739,6 +755,7 @@ const TOGETHER = (() => {
       else if (FLEET.heard(m, (people.get(0) || {}).who || "A friend", l, true)) return;
       else if (m.t === "rooms" || m.t === "irc") ROOMS.told(m);
       else if (m.t === "table") CARDS.told(m.T);
+      else if (m.t === "jam" && m.from === undefined) JAM.heard(whole(m.i, 0, MOST) || 0, m);
       else if (PAIRS[m.t]) {
         const i = whole(m.from, 0, MOST);
         if (i !== null && i !== myId) PAIRS[m.t]().heard(i, m);
