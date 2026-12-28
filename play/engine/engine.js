@@ -4356,7 +4356,35 @@ const inBook=(d,k)=>{const at=document.activeElement,mine=at&&at!==d&&d.contains
 const theirs=g=>{if(g.mapping==="standard")return g;const hat=g.axes.length>9&&g.axes[9]<=1.01?Math.round((g.axes[9]+1)*3.5):-1,on=(...L)=>({pressed:L.includes(hat),value:0});return{id:g.id,axes:g.axes,buttons:[...[...g.buttons].slice(0,12),on(7,0,1),on(3,4,5),on(5,6,7),on(1,2,3)]}};
 const held1=gp.down,bookNow=()=>document.querySelector("#studio")||document.querySelector("dialog[open]");
 const padDown=(k,b,book)=>{document.dispatchEvent(new CustomEvent("padded",{detail:k}));if(book){inBook(book,k);return []}return(G&&G.pad&&G.pad(k))||PADKEY[k]||[]};
-const padded=dt=>{const all=navigator.getGamepads?[...navigator.getGamepads()].filter(g=>g&&g.connected&&(g.mapping==="standard"||/057e|nintendo|pro controller|joy-?con/i.test(g.id)&&g.buttons.length>=12&&g.axes.length>=4)):[],g=all.length?theirs(all.find(g=>g.mapping==="standard")||all[0]):null;
+// Steam gives a controller's sticks and buttons to the desktop as a mouse and keys (a Steam Deck's before all), and the browser hears both. What a stick or a button does as a controller counts, and what Steam makes of the same one at the same moment is passed over: ECHOES says what comes from which, as Steam's desktop layout has it. A mouse and keys of their own go on working beside it, for what is passed over is only what comes while that very stick or button is in use, and only with a controller of Valve's, as Steam's own is one too
+const ECHOES={Enter:[0],Escape:[1,9],Space:[3],Tab:[8],ControlLeft:[4],AltLeft:[5],ArrowUp:[12],ArrowDown:[13],ArrowLeft:[14],ArrowRight:[15],look:[],left:[7,11],right:[6]};
+const echo={at:{},late:new Map(),gone:new Set(),passed:new Set(),downs:new Set(),open:new Set()},hush=e=>{e.preventDefault();e.stopImmediatePropagation()};
+const pads1=()=>navigator.getGamepads?[...navigator.getGamepads()].filter(g=>g&&g.connected&&(g.mapping==="standard"||/057e|nintendo|pro controller|joy-?con/i.test(g.id)&&g.buttons.length>=12&&g.axes.length>=4)):[];
+// (when each was last in use. Says whether there is one of Valve's)
+const hear=()=>{const L=pads1().filter(g=>/28de|valve|steam/i.test(g.id)),t=performance.now();for(const g of L)for(const k in ECHOES){const i=/^Arrow/.test(k)?0:k==="look"?2:-1;if(ECHOES[k].some(b=>g.buttons[b]&&(g.buttons[b].pressed||g.buttons[b].value>.25))||i>=0&&Math.hypot(g.axes[i],g.axes[i+1])>=.18)echo.at[k]=t}return L.length>0};
+const echoed=k=>hear()&&performance.now()-(echo.at[k]??-1e9)<150;
+// The key often comes a little before the browser has looked at the controller. So those that do something at once wait for as long as that takes, and then either were an echo or are pressed after all. Not where one writes, and not what is for the browser itself
+const WAIT=60,WAITS=/^(Arrow|Enter|Escape|Space)/;
+const after=(e,up)=>{const at=e.target.isConnected?e.target:document.body,o={code:e.code,key:e.key,shiftKey:e.shiftKey,bubbles:true,cancelable:true};document.body.classList.remove("padded");
+  if(at.dispatchEvent(new KeyboardEvent("keydown",o))){const d=e.code==="Escape"&&(at.closest("dialog[open]")||document.querySelector("dialog[open]"));if(d&&d.dispatchEvent(new Event("cancel",{cancelable:true})))d.close();if(/^(Enter|Space)$/.test(e.code)&&at.matches("button,a[href],summary"))at.click();
+    // (what the browser would have scrolled by itself)
+    if(/^Arrow(Up|Down)$/.test(e.code))for(let n=at;n&&n!==document.body;n=n.parentElement)if(n.scrollHeight>n.clientHeight+1&&/auto|scroll/.test(getComputedStyle(n).overflowY)){n.scrollTop+=e.code==="ArrowUp"?-40:40;break}}
+  if(up)setTimeout(()=>at.dispatchEvent(new KeyboardEvent("keyup",o)),40);else echo.passed.add(e.code)};
+addEventListener("keydown",e=>{const c=e.code;if(!e.isTrusted||!(c in ECHOES))return;if(!e.repeat)echo.gone.delete(c);if(echo.late.has(c))return hush(e);
+  // (one that was let through before the stick was in use is let go of, for else it would be held for good. And one that is still held once the stick has rested is a key of its own)
+  if(echoed(c)){echo.gone.add(c);hush(e);if(echo.passed.delete(c))e.target.dispatchEvent(new KeyboardEvent("keyup",{code:c,key:e.key,bubbles:true}));return}echo.gone.delete(c);
+  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||!WAITS.test(c)||!hear()||c!=="Escape"&&e.target.closest("input,select,textarea,video,[contenteditable]")){echo.passed.add(c);return}
+  hush(e);const w={up:false};echo.late.set(c,w);w.timer=setTimeout(()=>{echo.late.delete(c);if(!echoed(c))after(e,w.up);else if(!w.up)echo.gone.add(c)},WAIT)},true);
+addEventListener("keyup",e=>{if(!e.isTrusted)return;echo.passed.delete(e.code);const w=echo.late.get(e.code);if(w)w.up=true;if(echo.gone.delete(e.code)||w)hush(e)},true);
+addEventListener("blur",()=>{for(const w of echo.late.values())clearTimeout(w.timer);echo.late.clear();echo.gone.clear();echo.passed.clear();echo.downs.clear();echo.open.clear()});
+// (a press that came before the controller did is taken back when it is let go: by then it is known)
+for(const type of ["pointermove","pointerdown","pointerup","mousedown","mouseup","click","dblclick","auxclick","contextmenu"])addEventListener(type,e=>{if(!e.isTrusted)return;if(e.pointerType&&e.pointerType!=="mouse"){if(type==="pointerdown")echo.downs.clear();return}
+  if(type==="pointermove"){if(echoed("look"))hush(e);return}
+  if(type==="click"&&!e.detail)return;const b=type==="contextmenu"?2:e.button,k={0:"left",2:"right"}[b],D=echo.downs;if(!k)return;
+  /* (a second button pressed beside one that is held sends no pointerdown, only a mousedown) */
+  const down=/down$/.test(type);if(down)D.delete(b);const mine=D.has(b)||/^(pointerdown|mousedown|pointerup|click|contextmenu)$/.test(type)&&echoed(k);if(mine){D.add(b);hush(e)}
+  if(type==="pointerdown"&&!mine)echo.open.add(b);if(type==="pointerup"&&echo.open.delete(b)&&mine)e.target.dispatchEvent(new PointerEvent("pointercancel",{pointerId:e.pointerId,pointerType:"mouse",isPrimary:true,bubbles:true}))},{capture:true,passive:false});
+const padded=dt=>{hear();const all=pads1(),g=all.length?theirs(all.find(g=>g.mapping==="standard")||all[0]):null;
   if(!g){if(steers){steers=false;stick.x=stick.y=0;stick.hard=false}for(const L of held1.values())for(const k of L)padKey("keyup",k);held1.clear();gp.again=null;gp.id="";return}
   if(gp.id!==g.id){gp.id=g.id;if(G&&G.padMet)G.padMet(g.id)}
   const dead=(x,y)=>{const l=Math.hypot(x,y);return l<.18?[0,0,0]:[x/l*Math.min(1,(l-.18)/.72),y/l*Math.min(1,(l-.18)/.72),l]},[x,y,l]=dead(g.axes[0],g.axes[1]),[u,v]=dead(g.axes[2],g.axes[3]),book=bookNow(),steps=!!book||!!(G&&G.padSteps&&G.padSteps());

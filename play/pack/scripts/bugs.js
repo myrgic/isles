@@ -739,9 +739,8 @@ const BUGS = (() => {
     };
 
   // ---- a turn
-  // chance, where it decides something. Two who play each other from two pages roll the same dice in the same order, so that nothing but what each of them chooses has to be sent
+  // chance, where it decides something: from a seed, so that a battle can be had again (record.js). Two who play each other from two pages roll the same dice in the same order, so that nothing but what each of them chooses has to be sent
   const roll = () => {
-    if (!B.dice) return Math.random();
     B.dice = (Math.imul(B.dice ^ (B.dice >>> 15), 2246822519) + 1013904223) >>> 0;
     const x = B.dice ^ (B.dice >>> 13);
     return (x >>> 0) / 4294967296;
@@ -844,7 +843,7 @@ const BUGS = (() => {
     s.k = 1;
     s.down = 0;
     s.b.live = {};
-    if (!mine().seen[s.mon.k]) DEX.see(s.mon);
+    if (!B.again && !mine().seen[s.mon.k]) DEX.see(s.mon);
     if (how === "jar") {
       // (tipped out of a jar that came down with it)
       yield* over(0.4, t => {
@@ -871,7 +870,7 @@ const BUGS = (() => {
         burst(at(s), [1, 0.9, 0.4], 16, { s: 2, v: 18, g: -10, r: 1.2, l: 1 });
         SOUND.prize();
       }
-      DEX.note("level", m);
+      if (!B.again) DEX.note("level", m);
       yield* tell(nm(m) + " is level " + m.lv + "!");
       yield* learns(m);
       if (D[m.k].grows && m.lv >= D[m.k].grows[1]) yield* grows(m);
@@ -879,29 +878,29 @@ const BUGS = (() => {
   }
   // what is learnt from it
   function* gains(won, foe, share) {
-    const more = H.tea ? H.tea() : 1;
     for (const m of B.team) {
       const s = B.me.mon === m ? B.me : null,
-        n = DUEL.worth(foe.lv, B.wild, B.used.has(m), share, more);
+        n = DUEL.worth(foe.lv, B.wild, B.used.has(m), share, B.more);
       if (s) {
         on(s, { d: 38, turn: -0.4 });
         yield* tell(nm(m) + " learnt something from that. +" + n);
       }
       yield* earns(m, n, s);
     }
-    H.keep();
+    if (!B.again) H.keep();
   }
   function* learns(m) {
     for (const [lv, v] of D[m.k].learns)
       if (lv === m.lv && !m.m.includes(v)) {
         if (m.m.length < 4) m.m.push(v);
         else {
-          const i = yield* ask(
-            nm(m) + " could learn " + MV[v].name + " (" + MV[v].say.toLowerCase() + "). Instead of what?",
-            m.m.map(q => ({ t: MV[q].name, n: MV[q].t, sub: MV[q].say })),
-            "Stay as it is",
-          );
-          if (i < 0) continue;
+          const q = yield* chosen(["learn"], function* () {
+            const L = m.m.map(q => ({ t: MV[q].name, n: MV[q].t, sub: MV[q].say })),
+              t = nm(m) + " could learn " + MV[v].name + " (" + MV[v].say.toLowerCase() + "). Instead of what?";
+            return ["learn", yield* ask(t, L, "Stay as it is")];
+          });
+          const i = q ? q[1] : -1;
+          if (!(i >= 0 && i < m.m.length)) continue;
           m.m[i] = v;
         }
         yield* tell(nm(m) + " learnt " + MV[v].name + ".");
@@ -945,9 +944,11 @@ const BUGS = (() => {
     });
     B.lamp = null;
     on(s, { d: 46, turn: 0.35 });
-    DEX.note("grew", m, { x: was });
-    H.log("Your " + was + " grew into " + a1(D[to].name).replace("A", "a") + ".");
-    H.wish(was + ", now " + a1(D[to].name).replace("A", "a"));
+    if (!B.again) {
+      DEX.note("grew", m, { x: was });
+      H.log("Your " + was + " grew into " + a1(D[to].name).replace("A", "a") + ".");
+      H.wish(was + ", now " + a1(D[to].name).replace("A", "a"));
+    }
     yield* tell(was + " is " + a1(D[to].name).replace("A", "a") + " now: " + D[to].title + "!", 0.8);
     for (const v of can(to, m.lv)) if (!m.m.includes(v) && m.m.length < 4) m.m.push(v);
     yield* learns(m);
@@ -957,17 +958,17 @@ const BUGS = (() => {
   function* nibbles(s) {
     const q = DUEL.bite(s);
     if (!q) return;
-    H.keep();
+    if (!B.again) H.keep();
     on(s, { d: 34 });
     burst(heart(s), [1, 0.9, 0.5], 14, { s: 2, v: 14, g: -10, r: 1.1, l: 0.9 });
     SOUND.pop();
     yield* tell(nm(s.mon) + " eats the " + SNACKS.name(q.food) + " it was holding.", -0.2);
     q.swallow();
     yield* tell(q.says, -0.2);
-    if (SNACKS.learns(s.mon, q.food)) yield* tell("There is nothing it likes better!", -0.2);
+    if (!B.again && SNACKS.learns(s.mon, q.food)) yield* tell("There is nothing it likes better!", -0.2);
   }
-  // something to eat for the wild one: it stays where it is, and the jar holds better. True if it was put down
-  function* feeds(o) {
+  // something to eat for the wild one: which, or null
+  function* treat(o) {
     const L = SNACKS.got(),
       known = DEX.of(o.mon.k).likes,
       i = yield* ask(
@@ -978,9 +979,11 @@ const BUGS = (() => {
         })),
         "Back",
       );
-    if (i < 0) return false;
-    const f = L[i][0];
-    MORE.add(f, -1);
+    return i < 0 ? null : L[i][0];
+  }
+  // it is put down: the wild one stays where it is, and the jar holds better
+  function* feeds(o, f) {
+    if (!B.again) MORE.add(f, -1);
     o.fed = SNACKS.jar(o.mon.k, f);
     on(o, { d: 40, turn: -0.4 });
     yield* tell("Down comes the " + SNACKS.name(f) + ", as big as a house.", -0.2);
@@ -995,16 +998,12 @@ const BUGS = (() => {
           ? " forgets that you are there. There is nothing it likes better!"
           : " eats, and has no time for anything else."),
     );
-    SNACKS.learns(o.mon, f);
-    return true;
+    if (!B.again) SNACKS.learns(o.mon, f);
   }
 
-  // ---- the jar: it comes down out of the sky, and the nearer the ring is to the bug when you say so the better it holds
-  function* jar() {
+  // ---- the jar: it comes down out of the sky, and the nearer the ring is to the bug when you say so the better it holds. aims: how well it was put down, as DUEL.holds takes it; jar: what comes of that
+  function* aims() {
     const o = B.foe;
-    on(o, { d: 56, turn: -0.5, up: 5 });
-    act(B.giants[0], "think", 9);
-    yield* tell("Up goes the jar. Wait for the ring to close…", -0.4);
     let q = 0,
       hit = null;
     const box = $("bugask"),
@@ -1028,14 +1027,24 @@ const BUGS = (() => {
     box.replaceChildren();
     B.ring = null;
     q = hit === null ? 1 : hit;
-    const from = B.jar.p;
+    return ["aim", q < 0.12 ? 1.5 : q < 0.35 ? 1.15 : 0.8];
+  }
+  function* jar() {
+    const o = B.foe;
+    on(o, { d: 56, turn: -0.5, up: 5 });
+    act(B.giants[0], "think", 9);
+    yield* tell("Up goes the jar. Wait for the ring to close…", -0.4);
+    B.jar = { p: add(at(o), [0, 21, 0]), k: 1 };
+    const aim = yield* chosen(["aim"], aims);
+    if (!aim) return null;
+    const well = aim[1],
+      from = B.jar.p;
     yield* over(0.2, t => (B.jar = { p: mix(from, at(o), t * t), k: 1 }));
     B.shake = 0.8;
     SOUND.clink();
     burst(at(o), [0.86, 0.76, 0.6], 12, { s: 4, r: 2, g: 6, v: 16, l: 0.7 });
-    yield* tell(q < 0.12 ? "Perfect!" : q < 0.35 ? "Nicely placed." : "A bit crooked…", -0.2);
-    const p = DUEL.holds(o, B.me.mon.lv, q < 0.12 ? 1.5 : q < 0.35 ? 1.15 : 0.8),
-      got = Math.random() < p,
+    yield* tell(well > 1.4 ? "Perfect!" : well > 1 ? "Nicely placed." : "A bit crooked…", -0.2);
+    const got = roll() < DUEL.holds(o, B.me.mon.lv, well),
       n = got ? 3 : 1 + Math.floor(Math.random() * 2);
     for (let i = 0; i < n; i++) {
       yield* wait(0.35);
@@ -1064,18 +1073,21 @@ const BUGS = (() => {
       );
       return false;
     }
+    // (one that is only watched again is caught already)
     const S = mine(),
       m = o.mon,
-      fresh = !S.got[m.k];
-    m.from = { on: Date.now(), at: H.g.isle.id, how: "caught" };
-    DEX.note("caught", m);
-    (S.team.length < TEAM ? S.team : S.box).push(m);
+      fresh = !B.again && !S.got[m.k];
+    if (!B.again) {
+      m.from = { on: Date.now(), at: H.g.isle.id, how: "caught" };
+      DEX.note("caught", m);
+      (S.team.length < TEAM ? S.team : S.box).push(m);
+    }
     burst(add(at(o), [0, 16, 0]), [1, 0.9, 0.5], 24, { s: 14, v: 30, r: 1.4, l: 1.1 });
     SOUND.prize();
     act(B.giants[0], "cheer", 5);
     look([27, 6, 22], add(heart(o), [-3, 9, 0]), 42, { pace: 2.4 });
     yield* tell("Got it! " + D[m.k].name + ", the " + D[m.k].title + ".", 0.8);
-    if (m.s) {
+    if (m.s && !B.again) {
       H.log("Caught a shiny " + D[m.k].name + ".");
       H.wish("A shiny " + D[m.k].name);
       yield* tell("There may not be another " + D[m.k].name + " in these colours. Anywhere.", 1);
@@ -1085,12 +1097,14 @@ const BUGS = (() => {
       H.wish(D[m.k].name + ", caught");
       yield* tell(D[m.k].say, 1);
     }
-    yield* tell(
-      S.team.includes(m)
-        ? nm(m) + " comes along with you."
-        : nm(m) + " moves in at home: your four are full. Your bag has them all.",
-    );
-    H.keep();
+    if (!B.again) {
+      yield* tell(
+        S.team.includes(m)
+          ? nm(m) + " comes along with you."
+          : nm(m) + " moves in at home: your four are full. Your bag has them all.",
+      );
+      H.keep();
+    }
     o.hid = true;
     B.jar = null;
     return true;
@@ -1126,12 +1140,6 @@ const BUGS = (() => {
     yield* tell("Off you go, " + nm(B.me.mon) + "!", -0.4);
     yield* arrives(B.me, "jar");
     yield* shows(DUEL.greets(B.me, B.foe));
-  }
-  function* sends(must) {
-    const i = yield* whom(must);
-    if (i < 0) return false;
-    yield* goesIn(i);
-    return true;
   }
   // the same on the other side, where somebody else has chosen
   function* theirs(i, who) {
@@ -1184,10 +1192,47 @@ const BUGS = (() => {
     );
   };
 
+  // what whoever plays has chosen: asked for, and written down; or read, when a battle is watched again. Null: there is no more of it
+  // kinds: what may come here
+  function* chosen(kinds, asks) {
+    if (B.again) {
+      const L = B.again.did;
+      // (long enough to see how things stand)
+      yield* wait(0.35);
+      return L.length && kinds.includes(L[0][0]) ? L.shift() : null;
+    }
+    const d = yield* asks();
+    if (B.tape) B.tape.did(d);
+    return d;
+  }
+  // whether that can be done as things stand. (A record may come from anywhere)
+  const can1 = ([a, w], foe) =>
+    a === "move"
+      ? B.me.mon.m.includes(w)
+      : a === "swap" || a === "next"
+        ? B.team[w] !== B.me.mon && B.hp.get(B.team[w]) > 0
+        : a === "snack"
+          ? B.wild && !foe.fed
+          : a === "jar"
+            ? B.wild
+            : a === "go";
+  // and what the other one chose, on another page
+  const can2 = ([a, w]) =>
+    a === "move"
+      ? B.foe.mon.m.includes(w)
+      : a === "swap" || a === "next"
+        ? !!B.foes[w] && B.foes[w] !== B.foe.mon && B.fhp.get(B.foes[w]) > 0
+        : a === "go";
+
+  // the record of the last battle that came to its end, or null
+  let lately = null;
   // ---- all of a battle. o: {wild: a bug, or foe: one of BUGDATA.table with its team, like: the island}
   function* fight(o) {
     if (o.wild) DEX.see(o.wild, 1);
+    lately = null;
     const r = yield* bout(o);
+    lately = B.tape && B.tape.close();
+    B.tape = null;
     if (o.wild && (r === "won" || r === "gone")) DEX.note(r === "won" ? "beat" : "gone", o.wild);
     return r;
   }
@@ -1195,8 +1240,10 @@ const BUGS = (() => {
     const S = mine();
     const peer = o.foe && o.foe.peer;
     B.wild = !!o.wild;
-    B.team = peer ? peer.mine : S.team.slice(0, TEAM);
-    B.dice = peer ? peer.dice : 0;
+    B.team = o.team || (peer ? peer.mine : S.team.slice(0, TEAM));
+    B.peer = !!peer;
+    B.dice = peer ? peer.dice : o.dice || 1 + Math.floor(Math.random() * 4e9);
+    B.more = o.more || (H.tea ? H.tea() : 1);
     // (o.hp: how they are after what came before, on the Long Stair)
     B.hp = o.hp || new Map();
     // (somebody caught on the stair may have joined them since)
@@ -1209,6 +1256,19 @@ const BUGS = (() => {
     const L = o.wild ? [o.wild] : o.foe.team;
     B.foes = L;
     B.fhp = new Map(L.map(m => [m, most(m)]));
+    if (!B.again)
+      B.tape = RECORD.table({
+        team: B.team,
+        ...(o.wild ? { wild: o.wild } : { foes: L, who: o.foe.who, name: o.foe.name || "" }),
+        at: B.kind,
+        like: B.set.like,
+        on: B.where,
+        hp: B.team.map(m => B.hp.get(m)),
+        tough: o.tough,
+        more: B.more,
+        seed: B.dice,
+        first: peer ? peer.first : undefined,
+      });
     const them = o.foe ? o.foe.name || H.cap(H.name(o.foe.who)) : "";
     B.me = side(B.team[lead], false);
     B.me.hp = B.me.sees = B.hp.get(B.team[lead]);
@@ -1259,69 +1319,76 @@ const BUGS = (() => {
       usual();
       const me = B.me,
         foe = B.foe;
-      let todo = null;
-      while (!todo) {
-        const main = [
-            { t: "Fight", pic: "Fight", cls: "big" },
-            {
-              t: "Bugs",
-              pic: "Bugs",
-              sub: B.team.filter(m => B.hp.get(m) > 0 || m === me.mon).length + " ready",
-              off: B.team.length < 2,
-            },
-            B.wild
-              ? {
-                  t: "Jar",
-                  pic: "Jar",
-                  sub: Math.round(DUEL.holds(foe, me.mon.lv, 1.15) * 100) + "%, put down well",
-                }
-              : { t: "Look closer", pic: "Look", sub: "Who beats whom" },
-            { t: B.wild ? "Tiptoe off" : "Give up", pic: "Leave" },
-            // (once: then it has had enough)
-            ...(B.wild && !foe.fed && SNACKS.got().length
-              ? [{ t: "Snack", pic: "Snack", sub: "It stays for that" }]
-              : []),
-          ],
-          k = yield* ask("What will " + nm(me.mon) + " do?", main);
-        if (k === 0) {
-          const i = yield* ask(
-            "Which one?",
-            me.mon.m.map(m => ({ t: MV[m].name, move: m, me, foe })),
-            "Back",
-          );
-          if (i >= 0) todo = ["move", me.mon.m[i]];
-        } else if (k === 1) {
-          B.hp.set(me.mon, me.hp);
-          if (peer) {
+      const todo = yield* chosen(["move", "swap", "jar", "snack", "go"], function* () {
+        for (;;) {
+          const main = [
+              { t: "Fight", pic: "Fight", cls: "big" },
+              {
+                t: "Bugs",
+                pic: "Bugs",
+                sub: B.team.filter(m => B.hp.get(m) > 0 || m === me.mon).length + " ready",
+                off: B.team.length < 2,
+              },
+              B.wild
+                ? {
+                    t: "Jar",
+                    pic: "Jar",
+                    sub: Math.round(DUEL.holds(foe, me.mon.lv, 1.15) * 100) + "%, put down well",
+                  }
+                : { t: "Look closer", pic: "Look", sub: "Who beats whom" },
+              { t: B.wild ? "Tiptoe off" : "Give up", pic: "Leave" },
+              // (once: then it has had enough)
+              ...(B.wild && !foe.fed && SNACKS.got().length
+                ? [{ t: "Snack", pic: "Snack", sub: "It stays for that" }]
+                : []),
+            ],
+            k = yield* ask("What will " + nm(me.mon) + " do?", main);
+          if (k === 0) {
+            const i = yield* ask(
+              "Which one?",
+              me.mon.m.map(m => ({ t: MV[m].name, move: m, me, foe })),
+              "Back",
+            );
+            if (i >= 0) return ["move", me.mon.m[i]];
+          } else if (k === 1) {
+            B.hp.set(me.mon, me.hp);
             const i = yield* whom(false);
-            if (i >= 0) todo = ["swap", i];
-          } else if (yield* sends(false)) todo = ["swap"];
-        } else if (k === 2) {
-          if (B.wild) todo = ["jar"];
-          else {
-            on(foe, { d: 28, turn: 0.35 });
-            yield* tell(nm(foe.mon) + ", the " + D[foe.mon.k].title + ". " + D[foe.mon.k].say, 0.2);
-            chart(true);
-            yield* ask("", [], "Back");
-            chart(false);
-            usual();
-          }
-        } else if (k === 4) {
-          if (yield* feeds(foe)) todo = ["snack"];
-        } else if (
-          !B.wild ||
-          // (the way back has the thumb and the key, so pressing twice changes nothing)
-          (yield* ask("Are you sure?", [{ t: "Yes, tiptoe off" }], "Keep fighting", { first: 1 })) === 0
-        )
-          todo = ["go"];
-      }
+            if (i >= 0) return ["swap", i];
+          } else if (k === 2) {
+            if (B.wild) return ["jar"];
+            else {
+              on(foe, { d: 28, turn: 0.35 });
+              yield* tell(nm(foe.mon) + ", the " + D[foe.mon.k].title + ". " + D[foe.mon.k].say, 0.2);
+              chart(true);
+              yield* ask("", [], "Back");
+              chart(false);
+              usual();
+            }
+          } else if (k === 4) {
+            const f = yield* treat(foe);
+            if (f) return ["snack", f];
+          } else if (
+            !B.wild ||
+            // (the way back has the thumb and the key, so pressing twice changes nothing)
+            (yield* ask("Are you sure?", [{ t: "Yes, tiptoe off" }], "Keep fighting", { first: 1 })) === 0
+          )
+            return ["go"];
+        }
+      });
+      // (a record that ends in the middle, or goes another way than the rules do)
+      if (!todo || !can1(todo, foe)) return "cut";
       // (somebody on another page chooses as well, and neither sees what before both have)
       let fdo = null;
       if (peer) {
         peer.tell("do", turn, todo);
         if (todo[0] !== "go") {
           on(foe, { d: 40, pace: 1.6 });
-          fdo = yield* hears("do", turn++, peer, them);
+          const q = yield* chosen(["they"], function* () {
+            return ["they", ...((yield* hears("do", turn++, peer, them)) || ["gone"])];
+          });
+          if (!q) return "cut";
+          if (q[1] !== "gone") fdo = q.slice(1);
+          if (B.again && fdo && !can2(fdo)) return "cut";
           if (!fdo || fdo[0] === "go") {
             yield* tell(fdo ? them + " calls it a day." : them + " had to go.", 0.5);
             return fdo ? "won" : "left";
@@ -1332,6 +1399,8 @@ const BUGS = (() => {
         yield* tell(B.wild ? "You tiptoe off. The ground shakes a little." : "You call it a day. No hard feelings.");
         return "left";
       }
+      if (!peer && todo[0] === "swap") yield* goesIn(todo[1]);
+      if (todo[0] === "snack") yield* feeds(foe, todo[1]);
       if (peer) {
         // who is taken back is taken back first
         B.fhp.set(foe.mon, foe.hp);
@@ -1340,14 +1409,16 @@ const BUGS = (() => {
           else if (q === 1 && fdo[0] === "swap") yield* theirs(fdo[1], them);
       }
       const mv = todo[0] === "move" && todo[1],
-        fm = peer ? fdo[0] === "move" && fdo[1] : todo[0] !== "snack" && DUEL.picks(foe, B.me, Math.random);
+        fm = peer ? fdo[0] === "move" && fdo[1] : todo[0] !== "snack" && DUEL.picks(foe, B.me, roll);
       if (todo[0] === "jar") {
         tries++;
-        if (yield* jar()) {
+        const got = yield* jar();
+        if (got === null) return "cut";
+        if (got) {
           yield* gains(true, foe.mon, 0.7);
           return "caught";
         }
-        if (tries > 1 && !foe.fed && Math.random() < 0.14) {
+        if (tries > 1 && !foe.fed && roll() < 0.14) {
           yield* over(0.8, t => (foe.off = [t * 60, t * t * 70, -t * 60]));
           foe.hid = true;
           yield* tell(nm(foe.mon) + " has had enough of jars, and is off.");
@@ -1376,9 +1447,14 @@ const BUGS = (() => {
         B.hp.set(B.me.mon, B.me.hp);
         if (peer) {
           if (!L.some(m => B.fhp.get(m) > 0)) return "won";
-          const i = yield* hears("next", falln++, peer, them);
-          if (!i) return "left";
-          yield* theirs(i[0], them);
+          const q = yield* chosen(["they"], function* () {
+            const i = yield* hears("next", falln++, peer, them);
+            return i ? ["they", "next", i[0]] : ["they", "gone"];
+          });
+          if (!q) return "cut";
+          if (q[1] === "gone") return "left";
+          if (q[1] !== "next" || !can2(q.slice(1))) return B.again ? "cut" : "left";
+          yield* theirs(q[2], them);
         } else {
           if (++idx >= L.length) return "won";
           yield* tell(them + " has " + (L.length - idx) + " more. Out comes " + nm(L[idx]) + "!", -0.2);
@@ -1391,9 +1467,12 @@ const BUGS = (() => {
       if (B.me.hp <= 0) {
         yield* falls(B.me);
         if (!B.team.some(m => B.hp.get(m) > 0)) return "lost";
-        const i = yield* whom(true);
-        if (peer) peer.tell("next", falln++, [i]);
-        yield* goesIn(i);
+        const q = yield* chosen(["next"], function* () {
+          return ["next", yield* whom(true)];
+        });
+        if (!q || !can1(q, foe)) return "cut";
+        if (peer) peer.tell("next", falln++, [q[1]]);
+        yield* goesIn(q[1]);
       }
     }
   }
@@ -1511,7 +1590,8 @@ const BUGS = (() => {
   // where it is held: told to the picture and to the rules alike, and said in a corner
   const ground = (kind, like, on) => {
     B.set.on = TABLETOP.has(on) ? on : TABLETOP.has(like) && kind !== "table" ? like : "";
-    B.land = BUGDATA.grounds[B.set.on || (kind === "table" ? "table" : like || "hearth")] || null;
+    B.where = B.set.on || (kind === "table" ? "table" : like || "hearth");
+    B.land = BUGDATA.grounds[B.where] || null;
     B.floor = TABLETOP.set(A.R, kind, B.set).floor;
     const e = $("bugland");
     e.replaceChildren();
@@ -1569,7 +1649,7 @@ const BUGS = (() => {
   const leave = () => {
     B.co = null;
     // (not after one with a friend: nothing is learnt from that)
-    if (B.used && !B.dice && H.sipped) H.sipped();
+    if (B.used && !B.peer && !B.again && H.sipped) H.sipped();
     enter.busy = true;
     wipe(true, () => {
       const then = B.then;
@@ -1914,6 +1994,56 @@ const BUGS = (() => {
       }
       B.then = () => done(n, purse);
     });
+  };
+  // ---- a battle that is over, watched again out of its record (record.js): the same critters, the same dice, and what was chosen then. Nothing comes of it: nobody learns, nobody is caught, nothing is written down. done(how it ended: as ever, "cut" where the record goes no further, or "stop" when whoever watched had seen enough). What stands in the way of it, in words, or ""
+  const again = (record, o = {}) => {
+    const r = RECORD.open(record, o);
+    if (r.why) return r.why;
+    if (B || enter.busy) return "There is a battle on the table already.";
+    const wild = !!r.wild,
+      who = Object.hasOwn(HD_MONS, r.who) && A.kindOf(r.who) ? r.who : "bear",
+      own = giant(H.S.me, -0.17, 176, 58, (A.being(H.S.me).size * 12.4) | 0);
+    enter(
+      r.at === "patch" ? "patch" : "table",
+      r.like,
+      wild ? [own] : crowd(who),
+      function* () {
+        B.again = { did: r.did, done: o.done };
+        const box = $("bugask");
+        box.replaceChildren(
+          Object.assign(el("button", "back", el("b", "", "Stop watching")), { onclick: () => (B.again.stop = true) }),
+        );
+        box.dataset.n = 0;
+        box.hidden = false;
+        const f = yield* bout({
+          team: r.team,
+          hp: new Map(r.team.map((m, i) => [m, r.hp[i]])),
+          tough: r.tough,
+          more: r.more,
+          dice: r.seed,
+          ...(wild
+            ? { wild: r.others[0], say: "It was " + a1(nm(r.others[0])) + "." }
+            : {
+                foe: {
+                  who,
+                  name: r.name,
+                  team: r.others,
+                  say: ["Again? Watch closely."],
+                  ...(r.first === undefined
+                    ? null
+                    : { peer: { mine: r.team, dice: r.seed, first: r.first, tell: () => {} } }),
+                },
+              }),
+        });
+        box.hidden = true;
+        yield* tell(f === "cut" ? "The record goes no further." : "And that is how it went.", 0.6);
+        const { done } = B.again;
+        B.again.done = null;
+        if (done) done(f);
+      },
+      r.on,
+    );
+    return "";
   };
   // ---- somebody in particular, out in the wild. o: {k, lv, tough, say}; done(how it ended)
   const face1 = (o, done) => {
@@ -2336,6 +2466,9 @@ const BUGS = (() => {
     challenge,
     descend,
     face1,
+    again,
+    // the record of the last battle that came to its end since the page was opened, or null
+    last: () => lately,
     skin,
     mine,
     begin,
@@ -2387,7 +2520,11 @@ const BUGS = (() => {
         card(B.foe);
         floats(d);
       }
-      if (B.co && B.co.next().done) leave();
+      if (B.co && B.again && B.again.stop) {
+        const { done } = B.again;
+        leave();
+        if (done) done("stop");
+      } else if (B.co && B.co.next().done) leave();
     },
     // (for whoever draws them otherwise)
     theirs: petOf,
@@ -2486,7 +2623,7 @@ const BUGS = (() => {
           }
         } else if (/^(KeyE|Enter|Space)$/.test(k) && !e.repeat) L[Math.max(0, i)].click();
         else if (/^(Escape|Backspace|KeyF|KeyC)$/.test(k) && back) back.click();
-      }
+      } else if (B.again && /^(Escape|Backspace|KeyF|KeyC)$/.test(k)) B.again.stop = true;
       e.preventDefault();
       return true;
     },

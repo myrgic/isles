@@ -1,4 +1,5 @@
-// Notices: what is told to whoever plays without a new version of the game. They lie beside the game on the public site, in ../news/notices.json, and are read each time a release starts; what they are and how one gets there: notices/README.md. Everything that comes with a version is NEWS, and stays as it is. Without a net, or with anything wrong in the file, there are none, and nobody is bothered about it. Author: Cog.
+// Notices: what is told to whoever plays without a new version of the game. They lie beside the game on the public site, in ../news/notices.json, and are read each time a release starts; what they are and how one gets there: notices/README.md. Everything that comes with a version is NEWS, and stays as it is. Without a net, or with anything wrong in the file, there are none, and nobody is bothered about it.
+// The films of a release may come later than the release, as they are made: ../films/films.json says which it has by now and in what order, and they take their place in its entry (tools/live-films.js; news/README.md, Films that come later). Author: Cog.
 "use strict";
 const NOTICES = (() => {
   const AT = "../",
@@ -22,14 +23,56 @@ const NOTICES = (() => {
         }));
       return { notice: true, id: n.id, title: n.title, by: n.by, date: n.date, prs: [], text: [...n.text], media };
     };
+  // the films of a release as they are by now: a list for the whole of its entry. One that came with the version is named by the path it has there, and stays as it came. Anything wrong, and the entry stays as it is: better the films it came with than half of the later ones
+  const film = (m, own) => {
+      if (!m) return null;
+      const had = own.find(o => o.src === m.src);
+      if (had) return had;
+      const at = p => typeof p === "string" && /^films\/\d+-\d+-\d+\/[a-z0-9-]+\.(webp|mp4)$/.test(p);
+      if (!at(m.src) || !/\.mp4$/.test(m.src) || !at(m.poster) || !/\.webp$/.test(m.poster)) return null;
+      if (!line(m.alt, 400) || !line(m.title, 120) || (m.text && !line(m.text, 1200))) return null;
+      if (!(m.seconds > 0 && m.seconds < 600) || !Array.isArray(m.captions)) return null;
+      if (!m.captions.every(c => Array.isArray(c) && c[0] >= 0 && c[1] > c[0] && c[1] < 600 && line(c[2], 200)))
+        return null;
+      return {
+        kind: "video",
+        src: AT + m.src,
+        poster: AT + m.poster,
+        alt: m.alt,
+        title: m.title,
+        text: m.text || "",
+        seconds: +m.seconds,
+        captions: m.captions.map(c => [+c[0], +c[1], c[2], ...(c[3] === "top" ? ["top"] : [])]),
+      };
+    },
+    later = J => {
+      if (!J || J.apiVersion !== "films.isles/v0" || !Array.isArray(J.data)) return;
+      for (const n of NEWS) {
+        const r = n.release && J.data.find(r => r && r.release === n.release);
+        if (!r || !Array.isArray(r.media) || !r.media.length || r.media.length > 30) continue;
+        const M = r.media.map(m => film(m, n.media));
+        if (M.every(Boolean)) n.media = M;
+      }
+    },
+    get = async f => {
+      const r = await fetch(AT + f, { cache: "no-cache", signal: AbortSignal.timeout(15000) });
+      if (!r.ok) throw r.status;
+      return r.json();
+    };
   let L = [],
     here = false, // (they have come, or won't)
+    filmed = false, // (the same for the films, which nothing else waits for)
     just = null; // (the isles of somebody who began before that)
   const told = S => (Array.isArray(S.told) ? S.told : []);
   return {
     get list() {
       return L;
     },
+    get filmed() {
+      return filmed;
+    },
+    // (tools/live-films.js asks this, too, before it sends a list)
+    later,
     // have they come, or is it known that there are none?
     get here() {
       return here;
@@ -52,14 +95,16 @@ const NOTICES = (() => {
       S.told = L.map(n => n.id);
       if (!here) just = S;
     },
-    media: src => (src.startsWith(AT + "news/") ? src : ENGINE.media(src)),
+    media: src => (src.startsWith(AT) ? src : ENGINE.media(src)),
     // for a release alone: nothing lies beside any other build
     async fetch() {
       if (!(ENGINE.pack.build || {}).release || !/^https?:$/.test(location.protocol)) return false;
+      get("films/films.json")
+        .then(later)
+        .catch(() => {})
+        .then(() => (filmed = true));
       try {
-        const r = await fetch(AT + "news/notices.json", { cache: "no-cache", signal: AbortSignal.timeout(15000) });
-        if (!r.ok) return false;
-        const J = await r.json();
+        const J = await get("news/notices.json");
         if (J.apiVersion !== "notices.isles/v0" || !Array.isArray(J.data)) return false;
         L = J.data.slice(0, MOST).map(clean).filter(Boolean);
         return L.length > 0;

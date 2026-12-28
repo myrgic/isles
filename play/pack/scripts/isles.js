@@ -4747,6 +4747,7 @@ const ISLES = (() => {
       );
     },
     past: p => PANEL.log(p),
+    plotroom: p => PLOTROOM.page(p),
     figures: p => FIGURE.page(p),
     news: p => {
       // (by the clock of whoever reads it)
@@ -5421,11 +5422,13 @@ const ISLES = (() => {
                                     ? "Eidolons"
                                     : t === "past"
                                       ? "Log"
-                                      : t === "figures"
-                                        ? "Figures"
-                                        : t === "share"
-                                          ? SHARE.title()
-                                          : "Settings";
+                                      : t === "plotroom"
+                                        ? "Plotting room"
+                                        : t === "figures"
+                                          ? "Figures"
+                                          : t === "share"
+                                            ? SHARE.title()
+                                            : "Settings";
     tabs.replaceChildren(
       ...(TABS[t] || MAKE[t] || BAGS[t] || MEET[t]
         ? Object.entries([TABS, MAKE, BAGS, MEET].find(q => q[t])).map(([k, word]) => {
@@ -7771,6 +7774,7 @@ const ISLES = (() => {
         }
       },
     });
+    PLOTROOM.start({ el, show, version: v.short });
     PANEL.start({
       api: A,
       g,
@@ -7780,8 +7784,22 @@ const ISLES = (() => {
       be,
       version: v.short,
       away: () => N.visiting(),
+      // (where one plays with others, nobody is faster for having Developer mode on)
+      fair: () => N.visiting() || TAG.on || SEEK.on || (AWAY.on && N.people.size > 0),
       busy: () =>
-        adrift() || CARDTABLE.on || BUGS.on || REGATTA.on || CARRY.on || FIRESIDE.on || CHESS.on || BOARD.on || SEEK.on,
+        adrift() ||
+        CARDTABLE.on ||
+        BUGS.on ||
+        REGATTA.on ||
+        CARRY.on ||
+        FIRESIDE.on ||
+        CHESS.on ||
+        BOARD.on ||
+        SEEK.on ||
+        TAG.on ||
+        ARCHERY.on ||
+        SURF.on ||
+        SLED.on,
       names: () => Object.fromEntries(Object.entries(W.names).filter(q => !W.npc.includes(q[0]))),
       here: () => (AWAY.on ? AWAY.name : (I.at(A.st.me.x, A.st.me.z, 1.7) || { name: "the sea" }).name),
       go: id => maker.go(id),

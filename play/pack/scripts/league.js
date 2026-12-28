@@ -121,25 +121,6 @@ const LEAGUE = (() => {
       "h_propeller",
       [
         [
-          "slowbrow",
-          "Slow",
-          [
-            ["snoozle", 20],
-            ["hermite", 21],
-          ],
-          ["Is it my turn? Is it ever not.", "Good game. Was it long? Felt long."],
-        ],
-        [
-          "cog",
-          "Cog",
-          [
-            ["boltweevil", 21],
-            ["zipper", 21],
-            ["cicadoodle", 22],
-          ],
-          ["I have simulated this 4,000 times.", "That was number 4,001."],
-        ],
-        [
           "wingnut",
           "Wingnut",
           [
@@ -300,6 +281,12 @@ const LEAGUE = (() => {
     ["lampsy", 33],
   ];
   CUPS[6][4][1][3] = ["*it has been sitting there for some time*", "*it was never sitting there*"];
+  // (whoever has a folder of their own says there which cup they come for. Within a cup the strongest are last)
+  for (const [id, q] of Object.entries(RESIDENTS.each("cup"))) {
+    const L = CUPS.find(c => c[0] === q.in)[4],
+      n = L.findIndex(r => r[2][0][1] > q.team[0][1]);
+    L.splice(n < 0 ? L.length : n, 0, [id, WORDS.names[id], q.team, q.say]);
+  }
   let H = null,
     A = null;
   const mine = () => H.S.cups || (H.S.cups = {}),

@@ -116,7 +116,7 @@ const ABYSS = (() => {
     },
     statues: (M, y) => {
       for (let k = 0; k < 5; k++) {
-        const a = (k / 5) * TAU,
+        const a = (k / WHO.length) * TAU,
           x = Math.sin(a) * 23,
           z = Math.cos(a) * 23;
         M.lathe(x, z, [[8, y(x, z) - 1.5], [8, y(x, z) + 1.6], [6.6, y(x, z) + 1.8], [6.6, y(x, z) + 3.4], [0.1, y(x, z) + 3.5]], 8, q => old(q, 0.9), { flat: true }); // prettier-ignore
@@ -548,8 +548,13 @@ const ABYSS = (() => {
         );
       return greys.get(n);
     };
-  const WHO = ["duke", "rince", "slowbrow", "bobobson", "vroku"],
-    POSES = ["think", "wave", "sit", "flex", "cheer"];
+  const WHO = [
+    ["duke", "think"],
+    ["rince", "wave"],
+    ["bobobson", "flex"],
+    ["vroku", "cheer"],
+  ];
+  for (const [id, [n, act]] of Object.entries(RESIDENTS.each("statue"))) WHO.splice(n, 0, [id, act]);
   const scene = (s, o) => {
     const on = SWIM.on;
     if (!on || AWAY.on) return;
@@ -601,13 +606,13 @@ const ABYSS = (() => {
         }
       }
       if (q.kind === "statues")
-        WHO.forEach((n, k) => {
+        WHO.forEach(([n, act], k) => {
           const a = (k / 5) * TAU,
             p = at(Math.sin(a) * 23, Math.cos(a) * 23),
             K = A.kindOf(n),
             z = 27 / K.hi,
             t = thing("s" + k, n, V.trs([p[0], p[1] + 3.4, p[2]], a + Math.PI, [z, z, z]));
-          t.pose = monPose(n, { ph: 0, amp: 0, run: 0, t: 0, id: 0, yaw: 0, still: 1, act: POSES[k], actK: 1 });
+          t.pose = monPose(n, { ph: 0, amp: 0, run: 0, t: 0, id: 0, yaw: 0, still: 1, act, actK: 1 });
           t.pal = grey(n);
           t.palKey = "stone:" + n;
         });

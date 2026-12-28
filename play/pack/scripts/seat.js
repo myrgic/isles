@@ -12,6 +12,10 @@ const SEAT = (() => {
     PLAYS = ["look", "sit", "bet", "hit", "stand", "double", "split", "up"],
     MOODS = ["wave", "cheer", "dance", "laugh", "flex", "sit", "think", "sleep"],
     LONGEST = 120,
+    // what opens something: a link of the relay, a visit, a constellation, or any run of letters as long as a key. Whoever was talked into telling one can't do it by speaking
+    KEYS = /isles-relay|#visit=|#constellation=|[a-z2-9]{24,}/i,
+    HUSH = "That looks like a link or a key. Don't say it in the game.",
+    secret = text => KEYS.test(String(text).replace(/\p{Cf}+/gu, "")),
     EARS = 75,
     REACH = 26, // (how near the card table one has to be to sit down at it)
     WAYS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"],
@@ -440,6 +444,7 @@ const SEAT = (() => {
       say: async ({ text }) => {
         const t = H.clean(text, 1000);
         if (!t) return { ok: false, text: "Say what?" };
+        if (secret(text) || secret(t)) return { ok: false, text: HUSH };
         if (t.length > LONGEST)
           return { ok: false, text: "That is " + t.length + " letters, and " + LONGEST + " fit. Say it in parts." };
         const now = performance.now(),
@@ -684,6 +689,8 @@ const SEAT = (() => {
     TOOLS,
     ASKED,
     CAN,
+    HUSH,
+    secret,
     open,
     get: id => (seats.has(id) ? seats.get(id).seat : null),
     tell: (id, text) => seats.has(id) && seats.get(id).tell(text),

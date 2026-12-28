@@ -237,6 +237,7 @@ const PANEL = (() => {
     const el = H.el,
       root = el("aside", ""),
       x = el("button", "", "Close"),
+      room = el("button", "", "Plotting room"),
       f = el("form", ""),
       seg = el("div", "seg"),
       go = el("button", "", "Run");
@@ -245,6 +246,7 @@ const PANEL = (() => {
     root.onkeydown = mine;
     root.tabIndex = -1; // (a press on its bare parts leaves the keys with it too)
     x.onclick = shut;
+    room.onclick = () => H.show("plotroom");
     box = {
       root,
       seg,
@@ -281,7 +283,7 @@ const PANEL = (() => {
       send();
     };
     f.append(box.line, go);
-    root.append(el("header", "", el("b", "", H.version), x), box.facts, box.turns, seg, box.out, f);
+    root.append(el("header", "", el("b", "", H.version), room, x), box.facts, box.turns, seg, box.out, f);
     document.body.append(root);
     document.body.classList.add("deving");
     off = LOG.on(e => {
@@ -336,18 +338,20 @@ const PANEL = (() => {
   const part = pick => {
     const go = H.el("button", "", "Open the panel"),
       past = H.el("button", "", "See the log"),
+      room = H.el("button", "", "Plotting room"),
       about = H.el("p", "dim");
     const say = () => {
-      go.hidden = !DEV.on;
+      go.hidden = room.hidden = !DEV.on;
       about.textContent = DEV.on
-        ? "The button with the brackets opens the panel, and so does the key left of 1. What you change there stays in your save."
-        : "For trying things out: how the game runs, a few things to turn, and a console for commands.";
+        ? "The button with the brackets opens the panel, and so does the key left of 1. What you turn there lasts till the page is loaded again; shells and critters you give yourself stay in your save. It shows more and gives no say you hadn't before, over a friend's isles or over what goes into the game."
+        : "Opens the controls: how the game runs, a few things to turn, a console for commands, and the plotting room.";
     };
     go.onclick = () => {
       $("book").close();
       open();
     };
     past.onclick = () => H.show("past");
+    room.onclick = () => H.show("plotroom");
     say();
     return [
       about,
@@ -367,12 +371,13 @@ const PANEL = (() => {
           },
         ),
       ),
-      H.el("div", "row", go, past),
+      H.el("div", "row", go, room, past),
     ];
   };
 
   const start = h => {
     H = h;
+    SPEED.fair = H.fair;
     $("devopen").onclick = () => (box ? shut() : open());
     button();
     const whole = (t, lo, hi, what) => {
@@ -459,6 +464,7 @@ const PANEL = (() => {
     command("speed", {
       use: "[TIMES]",
       say: "how fast you go on foot, 1 being as fast as everybody. Till the page is loaded again",
+      home: true,
       run: ([n]) => {
         const v = Number(n);
         if (n !== undefined && !(v >= SPEED.least && v <= SPEED.most))
@@ -467,6 +473,7 @@ const PANEL = (() => {
       },
     });
     control("Speed", {
+      home: true,
       options: [
         ["0.5", "× 0.5"],
         ["1", "Usual"],

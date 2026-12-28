@@ -1,4 +1,4 @@
-// A new release, shown and not only told of: a card that says it is here, and its films, one after the other, with their sound. The films are the pictures of the entry in news/ that has a `release` (news/README.md). They are fetched when somebody presses play and not before; the one page that holds all of the game leaves them out. isles.js calls start and tick, and the page What's new calls show. Author: Cog.
+// A new release, shown and not only told of: a card that says it is here, and its films, one after the other, with their sound. The films are the pictures of the entry in news/ that has a `release` (news/README.md). Some may have come after the release (notices.js). They are fetched when somebody presses play and not before; the one page that holds all of the game leaves them out. isles.js calls start and tick, and the page What's new calls show. Author: Cog.
 "use strict";
 const REEL = (() => {
   const $ = i => document.getElementById(i),
@@ -42,7 +42,7 @@ const REEL = (() => {
       no = el("button", "skip", "Later"),
       row = el("div", "row", go, no);
     if (F.length) {
-      i.src = ENGINE.media(F[0].poster);
+      i.src = NOTICES.media(F[0].poster);
       i.alt = "";
       b.append(i);
       b.insertAdjacentHTML("beforeend", "<i>" + play + "</i>");
@@ -102,7 +102,7 @@ const REEL = (() => {
     word.hidden = true;
     const pick = (i, plays) => {
       const m = F[(k = i)],
-        src = ENGINE.media(m.src);
+        src = NOTICES.media(m.src);
       big.onclick = run;
       // (the button to go on with is beside it, and not on a screen that is full of it)
       if (!plays && document.fullscreenElement === v) document.exitFullscreen().catch(() => {});
@@ -114,7 +114,7 @@ const REEL = (() => {
         : "";
       v.removeAttribute("src");
       v.controls = false;
-      v.poster = ENGINE.media(m.poster);
+      v.poster = NOTICES.media(m.poster);
       v.setAttribute("aria-label", m.alt);
       for (const c of [...(words.cues || [])]) words.removeCue(c);
       for (const [a, b, t, at] of m.captions)
@@ -195,7 +195,7 @@ const REEL = (() => {
       ...F.map((m, i) => {
         const b = el("button", "", ""),
           p = new Image();
-        p.src = ENGINE.media(m.poster);
+        p.src = NOTICES.media(m.poster);
         p.alt = "";
         b.append(p, el("span", "", el("b", "", m.title), el("small", "", long(m.seconds))));
         b.onclick = () => {
@@ -228,7 +228,7 @@ const REEL = (() => {
       if (!H || H.busy()) wait = Math.max(wait, 1);
       else wait -= dt;
       const n = wait <= 0 ? due() : on && due(),
-        s = n ? n.release : "";
+        s = n ? n.release + " " + films(n).map(m => m.src) : ""; // (its films may come a moment after the card)
       $("reel").hidden = !n || H.busy();
       if (s === sign) return;
       sign = s;

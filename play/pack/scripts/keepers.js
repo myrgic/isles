@@ -14,7 +14,8 @@ const KEEPERS = (() => {
     ID = { test: v => typeof v === "string" && /^[\w-]{1,24}$/.test(v) && !(v in {}) };
   let H = null,
     n = 0;
-  const on = new Map(), // who is in the middle of what: {bout, wild, foe, t}
+  const lately = new Map(), // the record of the last battle of each, until the page is closed
+    on = new Map(), // who is in the middle of what: {bout, wild, foe, t}
     ids = new WeakMap(),
     nm = m => DUEL.nm(m),
     kind = m => BUGDATA.bugs[m.k];
@@ -99,6 +100,7 @@ const KEEPERS = (() => {
   };
   const ended = (who, q) => {
     on.delete(who);
+    lately.set(who, q.bout.record());
     const S = book(who),
       m = q.wild,
       r = q.bout.over,
@@ -124,7 +126,7 @@ const KEEPERS = (() => {
     if (!options(who, b).some(q => q.do === todo))
       return { ok: false, text: "That can't be done now.\n" + look(who, b) };
     const S = book(who),
-      begin = (o, more) => on.set(who, Object.assign({ bout: DUEL.bout(o), t: Date.now(), at: H.at(b) }, more));
+      begin = (o, more) => on.set(who, Object.assign({ bout: RECORD.begin(o), t: Date.now(), at: H.at(b) }, more));
     let out = [];
     if (a === "catch") {
       const { w: q } = about(b).find(q => q.n === +w),
@@ -182,5 +184,7 @@ const KEEPERS = (() => {
     book,
     // in the middle of a battle: its body should stay where it is
     busy: who => !!now(who),
+    // the record of the last battle it saw to the end (record.js), or null
+    last: who => lately.get(who) || null,
   };
 })();

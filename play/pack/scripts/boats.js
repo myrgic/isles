@@ -955,7 +955,7 @@ const BOATS = (() => {
       X.el = clamp(X.el + (e.clientY - down[1]) * 0.005, -0.6, 1.1);
       down = [e.clientX, e.clientY];
     }, true); // prettier-ignore
-    addEventListener("pointerup", () => (down = null), true);
+    for (const n of ["pointerup", "pointercancel"]) addEventListener(n, () => (down = null), true);
   };
   return {
     start, pier, pierAt, inTheWay, hues, called, trim, fire, guns, heard, paint, gear, glow, code, read, clean, has, shop, dress, done, eye, drive, tick, scene, goods, choose, slotTo, buy,

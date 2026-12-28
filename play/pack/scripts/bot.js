@@ -12,7 +12,6 @@ const BOT = (() => {
     IDLE = 180000, // (so long after the last command the sign goes)
     PAUSE = 2500, // (between two pictures, where they are few)
     NO = "isles.nobots",
-    KEYS = /isles-relay|#visit=|#constellation=|\b[a-z2-9]{24,}\b/i,
     str = description => ({ type: "string", description }),
     obj = (properties = {}, required = []) => ({ type: "object", properties, required, additionalProperties: false }),
     wait = ms => new Promise(ok => setTimeout(ok, ms)),
@@ -416,8 +415,7 @@ const BOT = (() => {
       }
       if (busy > 3) return no("One thing at a time.");
       // (a link is a key. Whoever was talked into telling it can't do it by speaking here)
-      if (name === "say" && KEYS.test(args.text))
-        return no("That looks like a link or a key. Don't say it in the game.");
+      if (name === "say" && SEAT.secret(args.text)) return no(SEAT.HUSH);
       busy++;
       try {
         act(true);

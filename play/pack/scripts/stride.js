@@ -97,7 +97,7 @@ const STRIDE = (() => {
       ...[...TOGETHER.people.values()].map(p => p.b && !p.place && p.b).filter(Boolean),
     ]) {
       if (b.wet) b.wet = Math.max(0, b.wet - dt * 0.13);
-      if (b.fly || b.rider || b.name === "cog" || (b === m && gone)) continue;
+      if (b.fly || b.rider || RESIDENTS.floats(b.name) || (b === m && gone)) continue;
       if (b !== m && Math.hypot(b.x - m.x, b.z - m.z) > REACH) continue;
       let q = side.get(b);
       if (!q) side.set(b, (q = { up: [false, false], air: 0 }));

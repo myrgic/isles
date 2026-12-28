@@ -295,6 +295,7 @@ const COUNTER = (() => {
     start.done = true;
     addEventListener("keydown", keys, true);
     addEventListener("pointerdown", e => (down = X && !e.target.closest("#counter") ? [e.clientX, e.clientY] : null), true); // prettier-ignore
+    addEventListener("pointercancel", () => (down = null), true);
     addEventListener(
       "pointerup",
       e => {

@@ -2,7 +2,7 @@
  "apiVersion": "pack.oracle-modeller/v0",
  "kind": "Pack",
  "name": "isles",
- "version": "0.12.1",
+ "version": "0.13.0",
  "type": "game",
  "engine": ">=0.2.0 <0.3.0",
  "description": "A sea full of islands, and room for yours.",
@@ -13,7 +13,7 @@
  },
  "build": {
   "release": true,
-  "commit": "ae52308"
+  "commit": "d16bd7d"
  },
  "files": [
   {
@@ -136,10 +136,10 @@
    "annotations": {}
   },
   {
-   "path": "news/2026-12-26-packs-with-friends/packs-with-friends.webp",
+   "path": "news/2026-12-27-a-plotting-room/a-plotting-room.webp",
    "mediaType": "image/webp",
-   "bytes": 13888,
-   "sha256": "da102f0d94c1a616e608e7bc52fecb0128fe7fd0b1120623d316f145618b1898",
+   "bytes": 30062,
+   "sha256": "bfe059ff407f02850f1d0bcc5ba201267734fd0d3787cd970e11169c79e122fc",
    "annotations": {}
   },
   {
@@ -273,20 +273,6 @@
    "mediaType": "image/webp",
    "bytes": 46938,
    "sha256": "1f34d1891dd3fc16817a08a7a057d041d2752f5d6eacae3dcba67ddf7ea9ddcb",
-   "annotations": {}
-  },
-  {
-   "path": "news/2026-12-27-furnish-the-houses/furnish-the-houses.mp4",
-   "mediaType": "video/mp4",
-   "bytes": 502491,
-   "sha256": "a7b5969a350198d6641381d852d52614d808f22ea100fb2ba9bf3ab5bfd33c9e",
-   "annotations": {}
-  },
-  {
-   "path": "news/2026-12-27-furnish-the-houses/furnish-the-houses.webp",
-   "mediaType": "image/webp",
-   "bytes": 29994,
-   "sha256": "d04a1ec102f56767eb7ac05c49d18176f979be6005220a7a1cddb833663e73e5",
    "annotations": {}
   },
   {
@@ -675,12 +661,103 @@
    "annotations": {}
   },
   {
+   "path": "news/2026-12-27-the-roadmap-up-to-date/the-roadmap-up-to-date.webp",
+   "mediaType": "image/webp",
+   "bytes": 52434,
+   "sha256": "57af4deb49a65b3d6ef81bd5b0606c768d5221a925c10b79b6da78f5b0e12a7f",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-28-isles-0-13/boatyard.mp4",
+   "mediaType": "video/mp4",
+   "bytes": 3110425,
+   "sha256": "2a9dd6070b8400dae5c6a8018d224e822e7afc9413f75c58216131ee996ce19d",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-28-isles-0-13/boatyard.webp",
+   "mediaType": "image/webp",
+   "bytes": 52072,
+   "sha256": "7f74b0e6d579c41aae75b2176f689e4733c9d92817e6eeb82cbdd826a1156d2a",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-28-isles-0-13/company-at-sea.mp4",
+   "mediaType": "video/mp4",
+   "bytes": 2836417,
+   "sha256": "a01c59256434d2c2a85aa59d51a8695b1212f610404504af83a83eea9e7d0302",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-28-isles-0-13/company-at-sea.webp",
+   "mediaType": "image/webp",
+   "bytes": 38744,
+   "sha256": "fe60b881351c8713aabf401e8ecba40b247b517d36b9665e585d9168402a9da9",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-28-isles-0-13/into-the-crown.mp4",
+   "mediaType": "video/mp4",
+   "bytes": 3140556,
+   "sha256": "852ee37bd59c8a50c78aef2cfb35c59b0b36b56ef6a8d1f30838d3f7fdba75ee",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-28-isles-0-13/into-the-crown.webp",
+   "mediaType": "image/webp",
+   "bytes": 38840,
+   "sha256": "c2996fe9a7c7315a9c4a2966fa317294d359427bb37be508bf87445f60c9feea",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-28-isles-0-13/islands-anew.mp4",
+   "mediaType": "video/mp4",
+   "bytes": 2351947,
+   "sha256": "50e16e8ee7b42f799e066951d3d92c312fa726ed42f514d5444b2897a8806121",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-28-isles-0-13/islands-anew.webp",
+   "mediaType": "image/webp",
+   "bytes": 57042,
+   "sha256": "3b449f1e64be7a728d483240401f5b04b3e59231def4259e107bee7b608da795",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-28-isles-0-13/on-a-steam-deck.webp",
+   "mediaType": "image/webp",
+   "bytes": 97822,
+   "sha256": "a8f28799f66da6ab9a4ab3b82318d879b536c839a96375d5030be43f8d44e453",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-28-isles-0-13/sail-race.mp4",
+   "mediaType": "video/mp4",
+   "bytes": 2608656,
+   "sha256": "cddae5ee69945e3906caabff0224e89e2b5d350b2ee1fcf553ec9b746b8b0c86",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-28-isles-0-13/sail-race.webp",
+   "mediaType": "image/webp",
+   "bytes": 81046,
+   "sha256": "9e38183714090c0996d83286902b191527a475428595d341978bc18ea6ca8e48",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-28-on-a-steam-deck/on-a-steam-deck.webp",
+   "mediaType": "image/webp",
+   "bytes": 97822,
+   "sha256": "a8f28799f66da6ab9a4ab3b82318d879b536c839a96375d5030be43f8d44e453",
+   "annotations": {}
+  },
+  {
    "path": "scripts/above.js",
    "mediaType": "text/javascript",
    "bytes": 45436,
    "sha256": "f18d4503cc6e2beddbdb74e7ed6ff81be5f40187d3746372fe749c2c85a5c5f1",
    "annotations": {
-    "order": 136
+    "order": 137
    }
   },
   {
@@ -698,7 +775,7 @@
    "bytes": 18210,
    "sha256": "5a0cd2dd7f5c53d70e521e62df1ec4633afe10545f0589ffa668ba35b11b3790",
    "annotations": {
-    "order": 119
+    "order": 120
    }
   },
   {
@@ -716,7 +793,7 @@
    "bytes": 15079,
    "sha256": "c084459f3d366aa18980dd6819247558b44d1158d19fd008b45d659f36dc217b",
    "annotations": {
-    "order": 165
+    "order": 167
    }
   },
   {
@@ -725,7 +802,7 @@
    "bytes": 3344,
    "sha256": "449c2836471d64c8a40d1ad7ddd58cebe05867f7c4a9372f3432b130c01c5e64",
    "annotations": {
-    "order": 169
+    "order": 171
    }
   },
   {
@@ -734,7 +811,7 @@
    "bytes": 8152,
    "sha256": "b72cf75ac7760e24d6b11360260d98e2eb89ea65c294caea95fa52a0bbe87066",
    "annotations": {
-    "order": 132
+    "order": 133
    }
   },
   {
@@ -743,7 +820,7 @@
    "bytes": 32607,
    "sha256": "d8ad750207d40a43b1e46a511a81ef6d21d335aba940105f3d68643f1b48a95f",
    "annotations": {
-    "order": 151
+    "order": 153
    }
   },
   {
@@ -752,7 +829,7 @@
    "bytes": 48337,
    "sha256": "4f7b0f520c1c564c0c854f08c2733c5df0b545ec17455ed0c246543aab09ef4c",
    "annotations": {
-    "order": 133
+    "order": 134
    }
   },
   {
@@ -767,28 +844,28 @@
   {
    "path": "scripts/boats.js",
    "mediaType": "text/javascript",
-   "bytes": 40773,
-   "sha256": "276177fbba0249fc22a0f872bdca9ee6296522f350c03e5e3d7da877fc731782",
+   "bytes": 40811,
+   "sha256": "0b0c6dbad283841d04cf16d9ff51c355b3a205e60f917daa4d07ca6e09498b08",
    "annotations": {
-    "order": 125
+    "order": 126
    }
   },
   {
    "path": "scripts/bot.js",
    "mediaType": "text/javascript",
-   "bytes": 22299,
-   "sha256": "33e52e9f5cb00068e20748c6b7d0462a915141705e66793c66302f8e32a69220",
+   "bytes": 22173,
+   "sha256": "4e458407f7110a48e5314bc0b0162fab623e6e216defaa5709066df96e1b0acc",
    "annotations": {
-    "order": 164
+    "order": 166
    }
   },
   {
    "path": "scripts/bugs.js",
    "mediaType": "text/javascript",
-   "bytes": 94641,
-   "sha256": "bb8c6e63e09abed273593622d8a19fc313a36b75e90c6dc591ef78d44651eff4",
+   "bytes": 100573,
+   "sha256": "e9cded49629c951edb30108e2c2287feb0c49f4dbc448797f7bc77bfea3e8b80",
    "annotations": {
-    "order": 105
+    "order": 106
    }
   },
   {
@@ -797,7 +874,7 @@
    "bytes": 16475,
    "sha256": "e0d4bf4a8bcfe0d61fd34793deee5e1215b220dd7e9a59d2324afacc2463e624",
    "annotations": {
-    "order": 137
+    "order": 138
    }
   },
   {
@@ -812,8 +889,8 @@
   {
    "path": "scripts/cardtable.js",
    "mediaType": "text/javascript",
-   "bytes": 48289,
-   "sha256": "67b3299a366cacf57566462204c22e5c10d9bf54cea6e27510a2b6b443d1c726",
+   "bytes": 48338,
+   "sha256": "460b442022b7a6c6e0038aaaa99599166c79f12e9711e809ca77562adf9515de",
    "annotations": {
     "order": 69
    }
@@ -824,7 +901,7 @@
    "bytes": 6100,
    "sha256": "ab994387642e4774e2592e91abc7b72121c3d5198cdaba2631e81f24e9fb2ee3",
    "annotations": {
-    "order": 135
+    "order": 136
    }
   },
   {
@@ -833,7 +910,7 @@
    "bytes": 8293,
    "sha256": "358bdb5891cca8ecfcf7a31140805e59f5f3dfa1c4cf2425f4a1e2ecc700949e",
    "annotations": {
-    "order": 152
+    "order": 154
    }
   },
   {
@@ -860,7 +937,7 @@
    "bytes": 30825,
    "sha256": "d206f725dc0b991da9b2003216e3c115de967a839f35ba182296b9cce416583e",
    "annotations": {
-    "order": 116
+    "order": 117
    }
   },
   {
@@ -869,7 +946,7 @@
    "bytes": 9300,
    "sha256": "e65501f887d1d1934a195452c0bb6c01a8e36d144498b0dbbf12189bb59ef3f2",
    "annotations": {
-    "order": 115
+    "order": 116
    }
   },
   {
@@ -887,7 +964,7 @@
    "bytes": 36764,
    "sha256": "3e7edd8826658e52b54d75a77e780564ba4c94cc50d5813d18c964369b3a0f52",
    "annotations": {
-    "order": 141
+    "order": 142
    }
   },
   {
@@ -905,16 +982,16 @@
    "bytes": 15952,
    "sha256": "cae82d34ec8a7321f126f6dd0decbcb259194e37b1b7b1d29931482d59801abd",
    "annotations": {
-    "order": 146
+    "order": 147
    }
   },
   {
    "path": "scripts/counter.js",
    "mediaType": "text/javascript",
-   "bytes": 15161,
-   "sha256": "f284c6c8083c1ca8d5bbd960eee9e88fb4acd32e9eae51345e4e36645d102612",
+   "bytes": 15227,
+   "sha256": "634989581aaada3f4d988cad4f608a156b2d2b88d80e5c3da9c204efadaa2491",
    "annotations": {
-    "order": 154
+    "order": 156
    }
   },
   {
@@ -974,10 +1051,10 @@
   {
    "path": "scripts/deep.js",
    "mediaType": "text/javascript",
-   "bytes": 29685,
-   "sha256": "1eda81fda613dbfa673c792eb99f62b51246830c2871d46ac2d9431b15792586",
+   "bytes": 29789,
+   "sha256": "331683ea0043cd456823941c64247a604c7d4c79f6175bba8400e17c1662973e",
    "annotations": {
-    "order": 114
+    "order": 115
    }
   },
   {
@@ -1004,7 +1081,7 @@
    "bytes": 8590,
    "sha256": "015e7b5ebb238041c0295c1114c16e49ecd174ff80289d1871ca6e27640c6b9e",
    "annotations": {
-    "order": 126
+    "order": 127
    }
   },
   {
@@ -1022,7 +1099,7 @@
    "bytes": 19179,
    "sha256": "d96dad985a4b42e6028f3bfd4fc6c2465699ffbfeb85678636f1cff6c75a3fa3",
    "annotations": {
-    "order": 162
+    "order": 164
    }
   },
   {
@@ -1031,7 +1108,7 @@
    "bytes": 6356,
    "sha256": "bbafda74bfa86f2c1b4c2d0da33de941655ebb5b3f823c4baa162cb40eeb1e1b",
    "annotations": {
-    "order": 168
+    "order": 170
    }
   },
   {
@@ -1040,7 +1117,7 @@
    "bytes": 23481,
    "sha256": "c3e39bc9dc5d7d237d30a3a921797af8f31e8461eae0139ce5aa32a68173efa6",
    "annotations": {
-    "order": 163
+    "order": 165
    }
   },
   {
@@ -1049,7 +1126,7 @@
    "bytes": 21876,
    "sha256": "b1ca7342e4e24df8768354de183b11588c53d9d9264c5bf4668c32830cf52fde",
    "annotations": {
-    "order": 130
+    "order": 131
    }
   },
   {
@@ -1058,7 +1135,7 @@
    "bytes": 8400,
    "sha256": "21c07649e6e3a932ac03e53015e759cc2f729b70579d911599ae43a0c8b18d46",
    "annotations": {
-    "order": 145
+    "order": 146
    }
   },
   {
@@ -1112,7 +1189,7 @@
    "bytes": 3766,
    "sha256": "5b021e799b150f6ea155cee5308d23bbaafadd48a896dcdfed28f8909310b926",
    "annotations": {
-    "order": 147
+    "order": 148
    }
   },
   {
@@ -1130,7 +1207,7 @@
    "bytes": 6157,
    "sha256": "4341e57e8e305bcd4b5646a0faa77f536ea7ee903f88adefc966cf7401448576",
    "annotations": {
-    "order": 124
+    "order": 125
    }
   },
   {
@@ -1139,7 +1216,7 @@
    "bytes": 83616,
    "sha256": "df18ab5ffaf6bd6daa6ad4f227a7af512e2922e0795c4988274490a12b722fa7",
    "annotations": {
-    "order": 110
+    "order": 111
    }
   },
   {
@@ -1148,7 +1225,7 @@
    "bytes": 24735,
    "sha256": "f6974569a5f31299cf179a835a7518b72144bbfef5d8c4adcd8e019aec4b63c9",
    "annotations": {
-    "order": 142
+    "order": 143
    }
   },
   {
@@ -1157,7 +1234,7 @@
    "bytes": 6578,
    "sha256": "9307abec23dca894bd704465f56cddb029027d4d52b85458a480f400c6dd2b14",
    "annotations": {
-    "order": 143
+    "order": 144
    }
   },
   {
@@ -1175,7 +1252,7 @@
    "bytes": 19335,
    "sha256": "3977c7e456c594afe9c05bb671a65c3150a47ecdb38ddaf940cc54eccf8701a2",
    "annotations": {
-    "order": 153
+    "order": 155
    }
   },
   {
@@ -1184,7 +1261,7 @@
    "bytes": 9969,
    "sha256": "b28a89cc23b4b481d8a930cc2fae6176110d4b6a19e8648f94b8f817d84bf7f9",
    "annotations": {
-    "order": 159
+    "order": 161
    }
   },
   {
@@ -1193,7 +1270,7 @@
    "bytes": 6222,
    "sha256": "e25f509cae01a700dc5a04521ff4a5a44b8b0debabe0b801d8c502d1c77bf5a8",
    "annotations": {
-    "order": 112
+    "order": 113
    }
   },
   {
@@ -1211,7 +1288,7 @@
    "bytes": 20536,
    "sha256": "de630cf18dc0d45f19c75545a8ec00e8e134f52dc2cace4ccdc4f927d44c0ef8",
    "annotations": {
-    "order": 161
+    "order": 163
    }
   },
   {
@@ -1235,19 +1312,19 @@
   {
    "path": "scripts/isles.js",
    "mediaType": "text/javascript",
-   "bytes": 286321,
-   "sha256": "9b76c59c7692a6e1b4f8f5b34e34ac89a9cc2a630fe5819ce8cafe0b7934bd54",
+   "bytes": 286850,
+   "sha256": "ae507caf37db481edd35045ed478784fec78f2dce5b308ad348db97ae290d3f4",
    "annotations": {
-    "order": 170
+    "order": 172
    }
   },
   {
    "path": "scripts/keepers.js",
    "mediaType": "text/javascript",
-   "bytes": 7950,
-   "sha256": "7b90b7826ed35eefc97a0604605183f9f23f985f6bc4bb18bd1a30ced4bfad5a",
+   "bytes": 8200,
+   "sha256": "9c58455e960b029b6daa2a9e1430d760f1c62774641c5c8f9704bbbf4baa8f08",
    "annotations": {
-    "order": 106
+    "order": 107
    }
   },
   {
@@ -1280,10 +1357,10 @@
   {
    "path": "scripts/league.js",
    "mediaType": "text/javascript",
-   "bytes": 11302,
-   "sha256": "343fb0faeb50b92de2a94d00e58b5fa4fd11bdbfe7c9988d2c44e2813a127408",
+   "bytes": 11188,
+   "sha256": "011735b748e1a29e767b8a10dd578b607276635be0d10e58ace3d94a7ce64227",
    "annotations": {
-    "order": 131
+    "order": 132
    }
   },
   {
@@ -1301,7 +1378,7 @@
    "bytes": 53938,
    "sha256": "24316dd702aade508c048abb2d597df2a8451c887fd1fb4bcb43c848b8d03080",
    "annotations": {
-    "order": 144
+    "order": 145
    }
   },
   {
@@ -1319,7 +1396,7 @@
    "bytes": 44255,
    "sha256": "318e4027dfbca6b72de3118e7f5e9020ff70ea4f9b1b5a5424ec4da0136bc881",
    "annotations": {
-    "order": 129
+    "order": 130
    }
   },
   {
@@ -1346,7 +1423,7 @@
    "bytes": 43982,
    "sha256": "e12f38710759726df65de30fe5e2e95c5b6937cf1109137add44471a7232e528",
    "annotations": {
-    "order": 108
+    "order": 109
    }
   },
   {
@@ -1400,7 +1477,7 @@
    "bytes": 23898,
    "sha256": "16acc071c26909438c72a8c067436a78e9bf91578b89e97b9becc50eda362965",
    "annotations": {
-    "order": 109
+    "order": 110
    }
   },
   {
@@ -1418,16 +1495,16 @@
    "bytes": 11960,
    "sha256": "5e5c58690673c6e5f036886651a3ff6dc0182527403c544fafebfa8b6aabbfd8",
    "annotations": {
-    "order": 158
+    "order": 160
    }
   },
   {
    "path": "scripts/mmo.js",
    "mediaType": "text/javascript",
-   "bytes": 65512,
-   "sha256": "c1444a329a5626ed7377754f6d9cce699348a8a956ce7c8e4a17ca66f98d4515",
+   "bytes": 65513,
+   "sha256": "b5936ce53d96520c3ce6024be67c5065fe4764bb98ba24c4b886f2d33e1a8bc9",
    "annotations": {
-    "order": 139
+    "order": 140
    }
   },
   {
@@ -1436,16 +1513,16 @@
    "bytes": 14376,
    "sha256": "1f8d6cd18042f9a4b04184311992402b81bfd02e765ebd3fdb063a0e2f2f8b47",
    "annotations": {
-    "order": 156
+    "order": 158
    }
   },
   {
    "path": "scripts/more.js",
    "mediaType": "text/javascript",
-   "bytes": 22004,
-   "sha256": "ad6b66c35c68d24faf591e6f38e3e175270b97cbdb94c8693dd5e531dbdd3e0c",
+   "bytes": 21999,
+   "sha256": "9484b7c4f9a8ece95d5479305ca8f6f2d79e6acaee382579acabed02e3dba9cf",
    "annotations": {
-    "order": 107
+    "order": 108
    }
   },
   {
@@ -1454,16 +1531,16 @@
    "bytes": 3192,
    "sha256": "6fad3bcd93d24cd574d098c47744baff890e6b7e9f12ae6174725b2199764177",
    "annotations": {
-    "order": 148
+    "order": 149
    }
   },
   {
    "path": "scripts/notices.js",
    "mediaType": "text/javascript",
-   "bytes": 3924,
-   "sha256": "ae7eb3abdfbc1be14146a2e91194439b0e79b7be1ae66d7ad0d561ef307bb0df",
+   "bytes": 6192,
+   "sha256": "4240e22fd7784b55c4f9754538601213b80c09a3417712f3246032c1eab1cc1d",
    "annotations": {
-    "order": 166
+    "order": 168
    }
   },
   {
@@ -1487,10 +1564,10 @@
   {
    "path": "scripts/panel.js",
    "mediaType": "text/javascript",
-   "bytes": 17771,
-   "sha256": "0ec25793034eeff2b86447d959df8dacefa8ec3056ed4cd6bcdd92659dfdf558",
+   "bytes": 18239,
+   "sha256": "10f6115e17c9033d579af58388532e4176bccc5e36c637c3f9a1aadc6afe7bc2",
    "annotations": {
-    "order": 150
+    "order": 151
    }
   },
   {
@@ -1499,7 +1576,7 @@
    "bytes": 28726,
    "sha256": "24e4304a5565f47064ee1257ef1b53e10152c92cb125ce7fbb9e0c96c3e39052",
    "annotations": {
-    "order": 111
+    "order": 112
    }
   },
   {
@@ -1508,7 +1585,7 @@
    "bytes": 10461,
    "sha256": "ea2569268360eb4769823f0561e868e4cdef3e3a84f95edb11c8011164f9b7ac",
    "annotations": {
-    "order": 134
+    "order": 135
    }
   },
   {
@@ -1517,7 +1594,7 @@
    "bytes": 5964,
    "sha256": "dbb86454ba0b91414a498c2af5fc92d2feb904d94d9dc56fdcbb6cf7ba122b63",
    "annotations": {
-    "order": 155
+    "order": 157
    }
   },
   {
@@ -1539,6 +1616,15 @@
    }
   },
   {
+   "path": "scripts/plotroom.js",
+   "mediaType": "text/javascript",
+   "bytes": 6978,
+   "sha256": "e4e153adaab1a1b79e0fa6d071812f583ec5122c40154077dd3bf077857d7822",
+   "annotations": {
+    "order": 152
+   }
+  },
+  {
    "path": "scripts/qr.js",
    "mediaType": "text/javascript",
    "bytes": 8314,
@@ -1553,16 +1639,25 @@
    "bytes": 7564,
    "sha256": "17805f2ec6968d40ba5d9fecbd6dd9ad58e9f2a3ac0c948fafcbb53f10cd3452",
    "annotations": {
-    "order": 140
+    "order": 141
+   }
+  },
+  {
+   "path": "scripts/record.js",
+   "mediaType": "text/javascript",
+   "bytes": 11534,
+   "sha256": "7622c8d31e9f5c1678eba32f15f7e0c46b4da99a01ccadf354c543485e42f042",
+   "annotations": {
+    "order": 104
    }
   },
   {
    "path": "scripts/reel.js",
    "mediaType": "text/javascript",
-   "bytes": 8960,
-   "sha256": "fd8676af2f087f1e508c7f8f02d1beb7883139f11d458bed1993638b0694bdc1",
+   "bytes": 9096,
+   "sha256": "779b277a776b4f6dba0efa3e4d568b361568e783797ffd906b668746e57ce916",
    "annotations": {
-    "order": 167
+    "order": 169
    }
   },
   {
@@ -1586,8 +1681,8 @@
   {
    "path": "scripts/residents.js",
    "mediaType": "text/javascript",
-   "bytes": 2260,
-   "sha256": "e7060ce38cf6617a26f405eca77dd3e61442852741a503f53699334ea8ec328c",
+   "bytes": 3223,
+   "sha256": "d41474a69d51eb618be830c2e20a741a672ae90129abfc280657972c8ebb9503",
    "annotations": {
     "order": 29
    }
@@ -1625,7 +1720,7 @@
    "bytes": 15520,
    "sha256": "d29803eb8672943b71c158f089353ca056092af034c4741f09966f7b88f9cb54",
    "annotations": {
-    "order": 128
+    "order": 129
    }
   },
   {
@@ -1649,10 +1744,10 @@
   {
    "path": "scripts/seat.js",
    "mediaType": "text/javascript",
-   "bytes": 30256,
-   "sha256": "b8dea4275c1ce2c8b649e0fdf0fdaf845d64759b77285a6e30d47f5ccc336220",
+   "bytes": 30736,
+   "sha256": "9e347dae6bdfd66afed8fd19d9f8b508333444ef8747f39b8b68b50ff43643ca",
    "annotations": {
-    "order": 160
+    "order": 162
    }
   },
   {
@@ -1715,7 +1810,7 @@
    "bytes": 17686,
    "sha256": "1fc08c374bb9ae03439d3dfd3d395863db0f989c0c3c73aa01d3e3c7a3512d2b",
    "annotations": {
-    "order": 122
+    "order": 123
    }
   },
   {
@@ -1748,8 +1843,8 @@
   {
    "path": "scripts/speed.js",
    "mediaType": "text/javascript",
-   "bytes": 1185,
-   "sha256": "7a7066e75ed970381fb176a035b9c40fec4729bb192ca22786ddaaa09982a83e",
+   "bytes": 1449,
+   "sha256": "fadd0555d3c1a50a827582aaa1a959eba519eef5b178c71a30e03cba24933e5d",
    "annotations": {
     "order": 32
    }
@@ -1760,7 +1855,7 @@
    "bytes": 9433,
    "sha256": "855706ebd266a82615b59d195296d35855207940d3b0d06f1fa5a2ee400154e2",
    "annotations": {
-    "order": 138
+    "order": 139
    }
   },
   {
@@ -1769,7 +1864,7 @@
    "bytes": 14362,
    "sha256": "835f94d066b4443bc6d86011b03ad4d6ba4e28839f513487ef2e0eaded4a41d7",
    "annotations": {
-    "order": 121
+    "order": 122
    }
   },
   {
@@ -1778,14 +1873,14 @@
    "bytes": 26198,
    "sha256": "d99cb2da4204c8eef032d05cc8d1858fd43c64d8fc5e52b1903c533e1684d00c",
    "annotations": {
-    "order": 113
+    "order": 114
    }
   },
   {
    "path": "scripts/stride.js",
    "mediaType": "text/javascript",
-   "bytes": 7945,
-   "sha256": "f2c49da6ac6c38ac6e29a4b665e689ce882485c5e065cf3135f0cbf4b2b630fb",
+   "bytes": 7953,
+   "sha256": "c5f37603d9206925b9186dc469c6283a3db2ad89421fced6ff4c4a9c901de00a",
    "annotations": {
     "order": 93
    }
@@ -1796,7 +1891,7 @@
    "bytes": 29458,
    "sha256": "a40cfe12dd950a487053c672f5c1e9c1909a3f8fa66ce0a8f8923e5fc7ada2fa",
    "annotations": {
-    "order": 123
+    "order": 124
    }
   },
   {
@@ -1805,7 +1900,7 @@
    "bytes": 20130,
    "sha256": "9b38743ae7d36761fc2ee9b2569bcf4b2a6f0d87aee82d3dac94d273271f6bdb",
    "annotations": {
-    "order": 120
+    "order": 121
    }
   },
   {
@@ -1814,7 +1909,7 @@
    "bytes": 39391,
    "sha256": "efab5e7acd5a6f039829f518edeeb841ce300debdf8b5b4f4e06c0e20f9389c3",
    "annotations": {
-    "order": 157
+    "order": 159
    }
   },
   {
@@ -1832,7 +1927,7 @@
    "bytes": 17374,
    "sha256": "b2f18014831d9df13469589ccc341308925966b5a86f99530adc4c021c911888",
    "annotations": {
-    "order": 118
+    "order": 119
    }
   },
   {
@@ -1877,7 +1972,7 @@
    "bytes": 22581,
    "sha256": "e574c60527e4837dbdadea89d7208fa84b81cb1056979ab2da636c8ab3d46bbe",
    "annotations": {
-    "order": 149
+    "order": 150
    }
   },
   {
@@ -1886,7 +1981,7 @@
    "bytes": 12039,
    "sha256": "1de17eb7e394d00a671ea8f9d43aaf5e741adf2c286f8ded59a6242143a286bc",
    "annotations": {
-    "order": 127
+    "order": 128
    }
   },
   {
@@ -1913,7 +2008,7 @@
    "bytes": 33877,
    "sha256": "b6cfbbb6104e6ad68c4d969b0a99982d1f00a2c4ec7a8866873a7558a5d885a6",
    "annotations": {
-    "order": 117
+    "order": 118
    }
   },
   {
@@ -1940,7 +2035,7 @@
    "bytes": 3937,
    "sha256": "083f5362a49a36339c100c5f0833976a47c92ad8e7dd3ea1b2f86acf3d2d0159",
    "annotations": {
-    "order": 104
+    "order": 105
    }
   },
   {
@@ -1964,8 +2059,8 @@
   {
    "path": "text/bugs.json",
    "mediaType": "application/json",
-   "bytes": 33035,
-   "sha256": "40ab2785466e90fe169ca134e69d66cd5e261aee15bebc1de4c86fb988bd4e78",
+   "bytes": 32713,
+   "sha256": "f1d24dc7e91e59353bb6c8b2cc48b98dad9f586828e22dde2f326fbdae88cf17",
    "annotations": {}
   },
   {
@@ -1999,15 +2094,15 @@
   {
    "path": "text/news.json",
    "mediaType": "application/json",
-   "bytes": 96195,
-   "sha256": "3f8745d25c0e1c8883e87e5b44f0a87a42f368756ebd9cd58adfc72beb4ff9f8",
+   "bytes": 101549,
+   "sha256": "f7cc1936ee70ca9f5e574766d0f3721f9168f4926b2024962d3c745f7656567b",
    "annotations": {}
   },
   {
    "path": "text/residents/cog.json",
    "mediaType": "application/json",
-   "bytes": 688,
-   "sha256": "0dbf5e29cbd058fe30d798a2c0fe357c413b9cc6d1b1f33e55c0ecf383461568",
+   "bytes": 1039,
+   "sha256": "16cf81ab2d28e1293fcf8822a0d18ca9df554100d85da4853487e15c80e4d3ff",
    "annotations": {}
   },
   {
@@ -2020,8 +2115,8 @@
   {
    "path": "text/residents/slow.json",
    "mediaType": "application/json",
-   "bytes": 256,
-   "sha256": "0508e9812f05416e7ed6541cbf4bee51ff31230b72f2b183a841673e39ae54a0",
+   "bytes": 1127,
+   "sha256": "379fa1627699a80598138912a13d2a45bb3f47a174d1628765076ef786132f7e",
    "annotations": {}
   },
   {
@@ -2034,15 +2129,15 @@
   {
    "path": "text/roadmap.json",
    "mediaType": "application/json",
-   "bytes": 12934,
-   "sha256": "062cfb2b357b86ab76653fe62ef4f2f06227faeced5eb4a9c2b0119d6b7aa425",
+   "bytes": 12941,
+   "sha256": "26304e3c3ab92a96451b5385d6cc4e6034c93f043febcbd7783c59ef78b32a50",
    "annotations": {}
   },
   {
    "path": "text/words.json",
    "mediaType": "application/json",
-   "bytes": 44663,
-   "sha256": "e5cbcc189c2c68b4fdf2868003af15786aded26f4622ac62c6b60197d4337003",
+   "bytes": 44128,
+   "sha256": "8a52da95ba3488f19651a46d14bd1c802ddee2495d85350837e6d81e9565beb3",
    "annotations": {}
   }
  ]

@@ -605,7 +605,7 @@ const MMO = (() => {
           wait: rnd(0, 4),
           goal: null,
           t: 0,
-          afk: n === "slowbrow",
+          afk: RESIDENTS.idle(n),
         };
       });
   };

@@ -230,7 +230,7 @@ const MORE = (() => {
   // ---- hats. Where one sits follows from the head it is for: as high as it is still two thirds as wide as it ever gets
   const FIT = new Map(),
     // (some would rather have it elsewhere: up, back, how large)
-    ODD = { slowbrow: [-9, 0, 1.8] },
+    ODD = RESIDENTS.each("hat"),
     fit = name => {
       let f = FIT.get(name);
       if (f !== undefined) return f;
