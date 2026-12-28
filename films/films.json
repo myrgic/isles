@@ -1,0 +1,46 @@
+{
+ "apiVersion": "films.isles/v0",
+ "kind": "Films",
+ "data": [
+  {
+   "release": "0.12.1",
+   "media": [
+    {
+     "kind": "video",
+     "src": "films/0-12-1/boatyard-2a9dd6070b84.mp4",
+     "alt": "In the evening light a sloop lies at a pier, and her paint, her sails and her figurehead change one after another, until lights hang in her rigging",
+     "poster": "films/0-12-1/boatyard-7f74b0e6d579.webp",
+     "title": "The boatyard",
+     "text": "Chips builds boats on the piers east of Hearth Isle. Save up shells for a skiff, a sloop, a brigantine and a galleon, and have each done up as you like. You see it on her before you pay.",
+     "seconds": 13.4,
+     "captions": [
+      [
+       0,
+       7.6,
+       "Chips builds boats, and does them up.",
+       "top"
+      ],
+      [
+       7.6,
+       13.4,
+       "You see it on her before you pay.",
+       "top"
+      ]
+     ]
+    },
+    {
+     "src": "news/2026-12-27-isles-0-12-1/nine-islands-none-like-another.mp4"
+    },
+    {
+     "src": "news/2026-12-27-isles-0-12-1/hearth-isle-built-anew.mp4"
+    },
+    {
+     "src": "news/2026-12-27-isles-0-12-1/the-lost-isles-have-grown.mp4"
+    },
+    {
+     "src": "news/2026-12-27-isles-0-12-1/company-at-sea.mp4"
+    }
+   ]
+  }
+ ]
+}
