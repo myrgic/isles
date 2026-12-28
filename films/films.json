@@ -29,18 +29,6 @@
      ]
     },
     {
-     "src": "news/2026-12-27-isles-0-12-1/nine-islands-none-like-another.mp4"
-    },
-    {
-     "src": "news/2026-12-27-isles-0-12-1/hearth-isle-built-anew.mp4"
-    },
-    {
-     "src": "news/2026-12-27-isles-0-12-1/the-lost-isles-have-grown.mp4"
-    },
-    {
-     "src": "news/2026-12-27-isles-0-12-1/company-at-sea.mp4"
-    },
-    {
      "kind": "video",
      "src": "films/0-12-1/sail-race-cddae5ee6994.mp4",
      "alt": "Four sloops lie side by side at a line. Their coloured sails fill, and they set off together past the first buoys, a small sailor with purple hair at the wheel of the nearest one",
@@ -60,6 +48,36 @@
        "Once round Hearth Isle, by eight buoys."
       ]
      ]
+    },
+    {
+     "kind": "video",
+     "src": "films/0-12-1/company-at-sea-a01c59256434.mp4",
+     "alt": "At dusk a great ship with three masts sails beside a smaller boat crewed by penguins. Her guns go off one after another, and fireworks open over the water",
+     "poster": "films/0-12-1/company-at-sea-fe60b881351c.webp",
+     "title": "Company at sea",
+     "text": "Penguins sail from island to island. Hail them: sometimes they have seen something adrift. The sloop, the brigantine and the galleon have guns, and all of them are loaded with fireworks.",
+     "seconds": 13.5,
+     "captions": [
+      [
+       0,
+       4.5,
+       "You're not the only one out there."
+      ],
+      [
+       4.5,
+       13.5,
+       "The guns work. It's always fireworks."
+      ]
+     ]
+    },
+    {
+     "src": "news/2026-12-27-isles-0-12-1/nine-islands-none-like-another.mp4"
+    },
+    {
+     "src": "news/2026-12-27-isles-0-12-1/hearth-isle-built-anew.mp4"
+    },
+    {
+     "src": "news/2026-12-27-isles-0-12-1/the-lost-isles-have-grown.mp4"
     }
    ]
   }
