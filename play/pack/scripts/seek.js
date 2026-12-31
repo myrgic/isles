@@ -91,7 +91,13 @@ const SEEK = (() => {
       return X;
     },
     offer: () =>
-      X ? (X.end ? null : ["Give up", () => end(false)]) : H.isle().id === "pine" ? ["Hide and seek", go] : null,
+      X
+        ? X.end
+          ? null
+          : ["Give up", () => (X.t < 0 ? stop() : end(false))]
+        : H.isle().id === "pine"
+          ? ["Hide and seek", go]
+          : null,
     tick: d => {
       T += d;
       if (!X) return;

@@ -2,7 +2,7 @@
  "apiVersion": "pack.oracle-modeller/v0",
  "kind": "Pack",
  "name": "isles",
- "version": "0.15.0",
+ "version": "0.15.1",
  "type": "game",
  "engine": ">=0.2.0 <0.3.0",
  "description": "A sea full of islands, and room for yours.",
@@ -14,7 +14,7 @@
  },
  "build": {
   "release": true,
-  "commit": "6b6e5d8"
+  "commit": "df5cdb9"
  },
  "files": [
   {
@@ -204,13 +204,6 @@
    "mediaType": "image/webp",
    "bytes": 58672,
    "sha256": "83b95ef8e38d18c9f80051c3c12af079827852a1210a2820bc2d3725ab3c9f5b",
-   "annotations": {}
-  },
-  {
-   "path": "news/2026-12-28-show-an-agent-s-link-as-a-qr-code/show-an-agent-s-link-as-a-qr-code.webp",
-   "mediaType": "image/webp",
-   "bytes": 37940,
-   "sha256": "84f11c076e57929600ab497aa639c8813ababdbbd0bc3483cbbc26d7008d683e",
    "annotations": {}
   },
   {
@@ -673,6 +666,20 @@
    "mediaType": "image/webp",
    "bytes": 46098,
    "sha256": "be78f7799bc34989d1f37fb20d4b736624bd2483dfc7c9fc5c671e2541029193",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-31-isles-0-15-1/walk-on.mp4",
+   "mediaType": "video/mp4",
+   "bytes": 3185392,
+   "sha256": "19f029ea370c9781e6e16624a97e2edd4f4a4bd23f6edafc7b33ab30237c453c",
+   "annotations": {}
+  },
+  {
+   "path": "news/2026-12-31-isles-0-15-1/walk-on.webp",
+   "mediaType": "image/webp",
+   "bytes": 34592,
+   "sha256": "1f07c2f0a64f38bd8a5cdafcd46b5a696daaedcf6071265f7420301f1e1e62c2",
    "annotations": {}
   },
   {
@@ -2064,8 +2071,8 @@
   {
    "path": "scripts/seek.js",
    "mediaType": "text/javascript",
-   "bytes": 6543,
-   "sha256": "e4045e7eb14073ed08cd95f87d008c906ddcb141a5783727a0dc24d37d7739aa",
+   "bytes": 6618,
+   "sha256": "e27bd7b8b2eecc7102395d6215ddb77ead2d408fa88050d3b555211d56e8e3cc",
    "annotations": {
     "order": 109
    }
@@ -2552,8 +2559,8 @@
   {
    "path": "text/news.json",
    "mediaType": "application/json",
-   "bytes": 121263,
-   "sha256": "ed0b7337f5086b979db5d37906717d99764ba549a29489a5170bd061300a626e",
+   "bytes": 121918,
+   "sha256": "5199a3afd29a18b488f8fcf3a9e9ac861546ca1882f1428294aac25888592cfa",
    "annotations": {}
   },
   {
