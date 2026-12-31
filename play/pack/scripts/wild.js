@@ -35,23 +35,123 @@ const WILD = (() => {
     I = h.isles;
     if (!gulls.length) flock();
   };
+  // Gulls live in flocks, each about one place: over an island's shore, a rock out at sea or a wreck, and there are most of them over a wreck. That is how one finds it.
+  // Each flies by itself: it has a way it goes and leans into its turns, beats its wings where it climbs and where it is slow, and sails with them held out for the rest. Now and then one lets itself fall on something it has seen in the water, or sits down on the rock for a while; and whoever comes near sends them up.
+  const SMALL = 0.21,
+    SPOTS = []; // {x, z, r: how wide they fly, y: how high, tops: where they can sit, n: how many}
   const flock = () => {
-    gulls.length = 0;
-    // two to an island, but none over the volcano, where the dragon lives
-    I.L.forEach((i, n) => {
-      if (i.id !== "ember")
-        for (let k = 0; k < 2; k++)
-          gulls.push({
-            i,
-            r: i.r * (0.62 + k * 0.42),
-            y: 31 + ((n * 7 + k * 5) % 13),
-            w: (k ? -1 : 1) * (0.16 + ((n * 3 + k) % 4) * 0.02),
-            a: n * 1.7 + k * 2.6,
-            ph: n + k,
-            amp: 0,
-            live: {},
-          });
+    SPOTS.length = gulls.length = 0;
+    // (none over the volcano, where the dragon lives)
+    for (const i of I.L) if (i.id !== "ember") SPOTS.push({ x: i.x, z: i.z, r: i.r * 0.95, y: 30, tops: [], n: 5 });
+    for (const q of MARKS.list) SPOTS.push({ x: q.x, z: q.z, r: q.r ? 170 : 46, y: q.high || 34 + (q.how === "needle" ? 30 : 0), tops: q.tops, n: q.gulls || (q.wreck ? 9 : 4) }); // prettier-ignore
+    SPOTS.sig = MARKS.list;
+    SPOTS.forEach((p, k) => {
+      for (let n = 0; n < p.n; n++) {
+        const a = n * 2.4 + k,
+          d = p.r * (0.5 + 0.5 * ((n * 0.37 + k * 0.21) % 1)),
+          sits = n < p.tops.length && n % 2 === 0 ? p.tops[n] : null;
+        gulls.push({
+          p,
+          n,
+          x: sits ? sits[0] : p.x + Math.cos(a) * d,
+          y: sits ? sits[1] : p.y + ((n * 7) % 5) * 4,
+          z: sits ? sits[2] : p.z + Math.sin(a) * d,
+          yaw: a + Math.PI / 2,
+          turn: 0, // how hard it is turning
+          v: sits ? 0 : 15,
+          up: 0,
+          round: n % 4 ? 1 : -1, // which way round it mostly goes
+          want: 15 + ((n * 5) % 7), // how fast it likes to go
+          low: ((n * 11) % 7) * 3,
+          sits,
+          t: 4 + ((n * 13) % 17),
+          fall: 0,
+          ph: n * 1.9 + k,
+          beat: n,
+          amp: 0,
+          tip: 0,
+          size: SMALL * (0.88 + ((n * 7) % 5) * 0.06),
+        });
+      }
     });
+  };
+  const soar = (g, dt, m) => {
+    const p = g.p;
+    g.t -= dt;
+    if (g.sits) {
+      // it looks about, and shuffles; off it goes when its time is up, or somebody comes
+      g.amp += (0 - g.amp) * Math.min(1, dt * 6);
+      if (Math.random() < dt * 0.35) g.yaw += rnd(1.2, -1.2);
+      const d = Math.hypot(m.x - g.x, m.z - g.z);
+      if (g.t < 0 || d < 48) {
+        g.sits = null;
+        g.v = 9;
+        g.up = 7;
+        g.t = rnd(40, 14);
+        if (d < 48)
+          for (const o of gulls) if (o.p === p && o.sits && Math.random() < 0.7) o.t = Math.min(o.t, rnd(0.7));
+      }
+      return;
+    }
+    const sea = I.SEA + SWELL.at(g.x, g.z);
+    let x, z, y;
+    if (g.goes) {
+      // down onto its perch
+      [x, y, z] = g.goes;
+      const d = Math.hypot(x - g.x, z - g.z);
+      if (d < 2.4 && Math.abs(y - g.y) < 3) {
+        (([g.x, g.y, g.z] = g.goes), (g.sits = g.goes), (g.goes = null), (g.v = g.up = g.turn = 0), (g.t = rnd(38, 9)));
+        return;
+      }
+      y += Math.min(9, d * 0.22);
+    } else if (g.fall) {
+      // it folds up and drops, takes what it saw and climbs out again
+      [x, z] = g.fall;
+      y = sea - 1;
+      if (g.y < sea + 0.9) {
+        splash(g.x, g.z, 7, 6);
+        RIPPLES.poke(g.x, g.z, 1.6, 0.5);
+        g.fall = 0;
+        g.up = 11;
+        g.v = 12;
+        g.t = rnd(40, 18);
+      }
+    } else {
+      // round about, further out and nearer in, and up and down as it likes
+      const a = Math.atan2(g.x - p.x, g.z - p.z) + g.round * (0.75 + 0.35 * Math.sin(T * 0.13 + g.ph)),
+        r = p.r * (0.72 + 0.34 * Math.sin(T * 0.11 + g.ph * 2.3));
+      x = p.x + Math.sin(a) * r;
+      z = p.z + Math.cos(a) * r;
+      y = p.y + g.low + 9 * Math.sin(T * 0.19 + g.ph) + 4 * Math.sin(T * 0.53 + g.ph * 3);
+      if (g.t < 0) {
+        g.t = rnd(26, 9);
+        const o = Math.random();
+        if (o < 0.3 && p.tops.length) {
+          const s = p.tops[(Math.random() * p.tops.length) | 0];
+          if (!gulls.some(q => q !== g && (q.sits === s || q.goes === s)) && Math.hypot(m.x - s[0], m.z - s[2]) > 70) g.goes = s; // prettier-ignore
+        } else if (o < 0.62) {
+          const [u, w] = [g.x + Math.sin(g.yaw) * 26, g.z + Math.cos(g.yaw) * 26];
+          if (I.h(u, w) < -6 && !MARKS.hit(u, w, 3)) g.fall = [u, w];
+        } else g.round *= -1;
+      }
+    }
+    const left = A.turn(Math.atan2(x - g.x, z - g.z) - g.yaw),
+      most = g.goes ? 2.4 : g.fall ? 1.6 : 0.85;
+    g.turn += (Math.max(-most, Math.min(most, left * 1.5)) - g.turn) * (1 - Math.exp(-dt * 2.6));
+    g.yaw += g.turn * dt;
+    const climb = Math.max(g.fall ? -34 : -9, Math.min(8, (y - g.y) * (g.fall ? 3 : 0.7)));
+    g.up += (climb - g.up) * (1 - Math.exp(-dt * (g.fall ? 3.4 : 1.5)));
+    // (down gives speed, up takes it)
+    const fast = g.goes ? 6 + Math.min(9, Math.hypot(x - g.x, z - g.z) * 0.3) : g.want - g.up * 0.7;
+    g.v += (Math.max(5, fast) - g.v) * (1 - Math.exp(-dt * 1.3));
+    g.x += Math.sin(g.yaw) * g.v * dt;
+    g.z += Math.cos(g.yaw) * g.v * dt;
+    g.y = Math.max(sea + (g.fall ? 0.5 : 5), g.y + g.up * dt);
+    // wings: hard where it climbs or lands, a few beats now and then, and else held out
+    const work = g.fall ? 0 : g.goes ? 0.85 : g.up > 1.6 ? 1 : Math.sin(T * 0.8 + g.ph * 2.1) > 0.62 ? 0.75 : 0.06;
+    g.amp += (work - g.amp) * (1 - Math.exp(-dt * 5));
+    g.beat += dt * (3 + 8.5 * g.amp + (g.goes ? 3 : 0));
+    g.tip += (Math.atan2(-g.up, g.v) * 0.8 - g.tip) * (1 - Math.exp(-dt * 5));
   };
   const splash = (x, z, n, up) => {
     for (let k = 0; k < n && drops.length < 160; k++) {
@@ -83,11 +183,11 @@ const WILD = (() => {
     T += dt;
     const m = A.st.me,
       o = H.g.aboard ? H.ship() : null;
-    for (const g of gulls) {
-      g.a += g.w * dt;
-      const flap = Math.sin(T * 0.5 + g.ph * 2.1) > 0.25;
-      g.amp += ((flap ? 1 : 0.08) - g.amp) * (1 - Math.exp(-dt * 3));
-      g.beat = (g.beat || 0) + dt * (flap ? 9 : 2);
+    if (SPOTS.sig !== MARKS.list) flock();
+    // (those whom nobody can see hang in the air till somebody can)
+    if (!AWAY.on) {
+      const e = A.st.free ? { x: A.st.free.eye[0], z: A.st.free.eye[2] } : m;
+      for (const g of gulls) if (Math.abs(g.p.x - e.x) < 1500 && Math.abs(g.p.z - e.z) < 1500) soar(g, dt, m);
     }
     if ((jump -= dt) < 0) {
       jump = rnd(9, 3.5);
@@ -325,20 +425,16 @@ const WILD = (() => {
       near = (x, z, d) => Math.hypot(x - m.x, z - m.z) < d;
     if (H.g.tod !== "night")
       gulls.forEach((g, n) => {
-        const x = g.i.x + Math.cos(g.a) * g.r,
-          z = g.i.z + Math.sin(g.a) * g.r * 0.8,
-          e = Math.sign(g.w);
         const e0 = s.cam.eye;
-        if (!near(x, z, A.afar(600)) || Math.hypot(x - e0[0], g.y - e0[1], z - e0[2]) < 48) return;
-        const y = g.y + Math.sin(T * 0.4 + g.ph) * 3;
+        if (!near(g.x, g.z, A.afar(1100)) || Math.hypot(g.x - e0[0], g.y - e0[1], g.z - e0[2]) < 14) return;
         s.mons.push(
           H.thing(
             "gull" + n,
             "gull",
-            V.trs([x, y, z], Math.atan2(-Math.sin(g.a) * e, Math.cos(g.a) * 0.8 * e), [0.42, 0.42, 0.42], 0, -0.3 * e),
+            V.trs([g.x, g.y, g.z], g.yaw, Array(3).fill(g.size), g.tip, g.turn * -0.75),
             null,
             {},
-            [g.beat % TAU, g.amp],
+            [g.beat % TAU, g.sits ? -1 : g.amp],
           ),
         );
       });
@@ -421,10 +517,7 @@ const WILD = (() => {
     call: () => (podIn = -1),
     rockets,
     // where they are just now, for a picture: [x, y, z] of each (guide.js)
-    birds: () =>
-      H.g.tod === "night"
-        ? []
-        : gulls.map(g => [g.i.x + Math.cos(g.a) * g.r, g.y + Math.sin(T * 0.4 + g.ph) * 3, g.i.z + Math.sin(g.a) * g.r * 0.8]), // prettier-ignore
+    birds: () => (H.g.tod === "night" ? [] : gulls.map(g => [g.x, g.y, g.z])),
     dolphins: () =>
       pod ? pod.L.filter(d => !d.out && d.t > 0.1 && d.t < 1.1).map(d => [d.x, 2 + 6 * Math.sin((d.t / 1.15) * Math.PI), d.z]) : [], // prettier-ignore
     get pod() {

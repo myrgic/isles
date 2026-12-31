@@ -383,7 +383,9 @@ const BOATS = (() => {
   const CLOTH = /^(sail|top|jib)/;
   const trim = (t, o) => {
     const F = FIT[o.kind];
-    if (!F || !F.sails.length) return t;
+    if (!F) return t;
+    // (no sails, but a lantern that hangs)
+    if (!F.sails.length) return RIG.trim(t, o, F.sails, true);
     // (on show at the yard they are down)
     const shown = (X && X.o === o) || (COUNTER.on && COUNTER.state.i >= 0 && o.look && SALE[o.kind] === o),
       v = Math.abs(o.v || 0),
@@ -395,7 +397,8 @@ const BOATS = (() => {
     o.set = clamp(o.set + (want ? dt * 0.75 : -dt * 0.42));
     o.way =
       (o.way || 0) +
-      (clamp((o.tr || 0) * 0.42, -0.42, 0.42) * Math.min(1, v / 20) - (o.way || 0)) * (1 - Math.exp(-dt * 2.2));
+      (clamp((o.tr || 0) * 0.42 + (shown ? 0 : RIG.brace(o)), -0.55, 0.55) * Math.min(1, v / 20) - (o.way || 0)) *
+        (1 - Math.exp(-dt * 2.2));
     HD_MONS[o.kind].rig.forEach((r, i) => {
       if (!CLOTH.test(r[0])) return;
       const jib = r[0] === "jib",
@@ -423,7 +426,7 @@ const BOATS = (() => {
         [p0, p1] = [at(m, P), at(M, P)];
       t.pose.L[i] = Object.assign({}, k, { m: M, o: k.o.map((q, j) => q + p0[j] - p1[j]) });
     });
-    return t;
+    return RIG.trim(t, o, F.sails, shown);
   };
   // Her guns, which are loaded with nothing but colour: one after another, all of one side, and it goes off high up over the water (the rockets are Wingnut's: wild.js). o.fired is how often she has, twice over, and one more for the right side: friends are told that, and see it
   const GUNS = {
@@ -535,6 +538,9 @@ const BOATS = (() => {
       const c = q("cloth");
       F.sails.forEach(([part, top, z, tall, wide, full], i) => {
         const g = add("em" + i, mark, V.mm(held(t, part), V.trs([0, top, z - 0.08], 0, [wide / 20, tall / 20, full / 20])), A.afar(900)); // prettier-ignore
+        const bend = g && RIG.cloth(o, i);
+        // (the picture on it bends as the sail does)
+        if (bend) g.pose = Object.assign({}, g.pose, { B: Float32Array.from(g.pose.L.flatMap(() => bend)) });
         if (g && c[3]) {
           g.pal = dyed(mark, c[0], { B: c[3][2], C: c[3][3] });
           g.palKey = mark + ":" + c[0];

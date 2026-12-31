@@ -45,6 +45,7 @@ const TRAFFIC = (() => {
   const clear = (x, z, r) =>
     H.isles.h(x, z) < -7 &&
     !BOATS.inTheWay(x, z, r) &&
+    !MARKS.any(x, z, r) &&
     H.isles.L.every(i => Math.hypot(i.x - x, i.z - z) > i.r * 0.9 + r);
   const next = q => {
     const L = H.isles.L.filter(i => !i.old && i !== q.isle && !list.some(o => o !== q && o.isle === i));
@@ -107,6 +108,8 @@ const TRAFFIC = (() => {
         z += (v / e) * w * 0.8 + (u / e) * s * w * 1.3;
       };
       for (const i of H.isles.L) if (i !== q.isle || l > i.r + 260) round(i.x, i.z, i.r * 1.15 + Q.long, 1.5);
+      for (const p of MARKS.list)
+        if (Math.hypot(p.x - o.x, p.z - o.z) < 500 + (p.r || 0)) round(p.x, p.z, (p.r || 75) + Q.long, 1.3);
       const home = H.isles.L[0];
       round(home.x + 470, home.z - 60, 210 + Q.long, 1.5);
       for (const p of list) if (p !== q) round(p.o.x, p.o.z, Q.long + H.ships[p.o.kind].long, 1);
@@ -205,8 +208,7 @@ const TRAFFIC = (() => {
   const hail = q => {
     q.said = T;
     if (over) TOGETHER.send({ t: "boats", n: q.n }); // (she goes easy for them as well)
-    const b = q.crew[0],
-      S = H.S.firsts;
+    const b = q.crew[0];
     SOUND.clink();
     // what they have seen: the nearest there is that nobody has had
     const L = (over ? [] : DRIFT.list).filter(p => DRIFT.left(p).length).sort((a, c) => dist(a, q.o) - dist(c, q.o)),
@@ -221,8 +223,7 @@ const TRAFFIC = (() => {
       H.say(b, H.fresh(["Gulls! Going round and round, " + way(i, p) + " of " + i.name + ". We didn't stop. We had soup on.", "Something's floating " + way(i, p) + " of " + i.name + ". Wasn't us. Might have been us."])); // prettier-ignore
     } else H.say(b, H.fresh(SAYS));
     for (const c of q.crew) A.strike(c, "wave");
-    if (!S["hailed" + q.n]) {
-      S["hailed" + q.n] = 1;
+    if (SAVE.first("hailed" + q.n)) {
       H.log(
         "Passed " +
           (q.name[0] === "T" ? q.name[0].toLowerCase() + q.name.slice(1) : "the " + q.name) +
@@ -262,7 +263,8 @@ const TRAFFIC = (() => {
     s.mons.push(t);
     BOATS.gear(s, out, t, o);
     if (dist(o, A.st.me) < 650) for (const b of q.crew) s.mons.push(Object.assign(A.bodyOf(b), { far: 600 }));
-    if (H.dark() && d < 700) for (const l of H.ships[o.kind].lamps) out.lamp(A.b3.at(t.M, l), 30, BOATS.glow(o), 0.5);
+    if (H.dark() && d < 700)
+      for (const l of H.ships[o.kind].lamps) out.lamp(A.b3.at(t.M, RIG.lamp(o, l)), 30, BOATS.glow(o), 0.5);
   };
   const scene = (s, out) => {
     if (AWAY.on || SWIM.under || INDOORS.inside) return;

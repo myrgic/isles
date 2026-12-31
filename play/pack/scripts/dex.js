@@ -26,7 +26,7 @@ const DEX = (() => {
     KINDS = CRITTERS.KINDS;
   let H = null;
   const mine = () => {
-      const S = H.S.bugs || (H.S.bugs = CRITTERS.heal());
+      const S = BUGS.mine();
       // (one that was put together by hand may lack them)
       if (!S.dex) S.dex = {};
       if (!S.log) S.log = [];
@@ -146,7 +146,7 @@ DEV.command("critter", {
   say: "one of that kind is yours",
   home: true,
   run: ([k, lv = "5", s]) => {
-    const S = ISLES.S.bugs || BUGS.mine(),
+    const S = BUGS.mine(),
       n = +lv;
     if (!Object.hasOwn(CRITTERS.KINDS, k || ""))
       throw new Error("There is no critter " + (k || "without a name") + ".");

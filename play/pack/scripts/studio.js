@@ -13,9 +13,9 @@ const STUDIO = (() => {
     n = 0,
     sun = [0.4, 0.8, 0.5];
   // ---- models. One for whoever stands there; one for each picture, gone again when it is taken
-  const figure = look => {
-    const r = SHAPES.check(FORMS.build(look));
-    if (r.problems) return null;
+  const figure = (look, kit = PARTED, fine) => {
+    const r = SHAPES.check(kit.build(look), fine);
+    if (r.problems) return ((figure.why = r.problems), null);
     const G = r.built,
       name = "studio_" + ++n;
     HD_MONS[name] = G.D;
@@ -77,9 +77,10 @@ const STUDIO = (() => {
   const forShot = (look, k) =>
     ["near", "head", "crown"].includes(SHOWN[k]) ? { ...look, part: { ...look.part, ...LESS, ...(SHOWN[k] === "near" ? { hat: "none", back: look.part.back === "none" ? "none" : "short" } : null) } } : look; // prettier-ignore
   const picture = (look, shot, px) => {
-    const f = figure(look);
+    const kit = X.kit,
+      f = figure(look, kit, kit.tile);
     if (!f) return "";
-    const [y, w, turn] = SHOT[shot](FORMS.measure(look)),
+    const [y, w, turn] = SHOT[shot](kit.measure(look)),
       now = [0, 40, 80, 120, 160].find(
         t => !A.monPose(f.name, { ph: 0, amp: 0, run: 0, t, id: 0, yaw: 0, fine: 1 }).shut,
       );
@@ -104,9 +105,16 @@ const STUDIO = (() => {
       }
     return (X.at = best || [0, 1400, 0]);
   };
-  const dressUp = () => {
-    const f = figure(X.look);
+  const dressUp = fine => {
+    const t0 = performance.now(),
+      f = figure(X.look, X.kit, fine);
+    X.due = 0;
+    X.since = 0;
+    X.cost = (performance.now() - t0) / 1000;
+    // (only what was made whole is known to be good: rough, it may hold where the whole one doesn't)
+    X.loose = !!fine;
     if (!f) return false;
+    if (!fine) X.good = structuredClone(X.look);
     const [x, z] = spot(),
       was = X.b,
       b = A.being(f.name, x, z, HIGH);
@@ -122,9 +130,11 @@ const STUDIO = (() => {
   const change = (f, step = true, big) => {
     const was = structuredClone(X.look);
     f(X.look);
-    X.look = FORMS.clean(X.look);
+    X.look = X.kit.clean(X.look);
     if (same(was, X.look)) return;
-    if (!dressUp()) {
+    // (a body that takes a while to make is made in `tick`: roughly while a hand is on it, and whole once it rests)
+    if (X.kit.rough) X.due = step ? 2 : Math.max(1, X.due);
+    else if (!dressUp()) {
       X.look = was;
       dressUp();
       return;
@@ -145,6 +155,7 @@ const STUDIO = (() => {
     X.past.push(X.held);
     X.held = null;
     X.next = [];
+    if (X.kit.rough) X.due = 2;
     buttons();
   };
   const walkBack = (from, to) => {
@@ -152,7 +163,8 @@ const STUDIO = (() => {
     if (!from.length) return;
     to.push(X.look);
     X.look = from.pop();
-    dressUp();
+    if (X.kit.rough) X.due = 2;
+    else dressUp();
     X.pop = 0.5;
     SOUND.tap();
     page();
@@ -439,7 +451,9 @@ const STUDIO = (() => {
   };
   const page = stay => {
     if (!ui) return;
-    const [, , parts, L] = PAGES[X.tab],
+    const PAGES = X.kit.pages,
+      PAGE = X.kit.page,
+      [, , parts, L] = PAGES[X.tab],
       top = stay ? ui.page.scrollTop : 0;
     X.tiles = [];
     ui.page.replaceChildren(
@@ -447,8 +461,8 @@ const STUDIO = (() => {
       ...(X.tab === "body" ? [walks()] : []),
       ...parts.map(partRow),
       ...[sizes(L)].filter(Boolean),
+      ...(X.tab === "body" ? [tallness()] : []),
     );
-    if (X.tab === "body") ui.page.append(strip("In the game", null, slider("tall", "How tall", X.q.tall, 8, 26, 1, v => (X.q.tall = v)))); // prettier-ignore
     ui.page.scrollTop = top;
     for (const b of ui.tabs.children) {
       const on = b.dataset.k === X.tab;
@@ -460,6 +474,12 @@ const STUDIO = (() => {
     X.near = null;
     buttons();
   };
+  const tallness = () =>
+    strip(
+      "In the game",
+      null,
+      slider("tall", "How tall", X.q.tall, 8, 26, 1, v => (X.q.tall = v)),
+    );
   const walks = () => {
     const g = el("div", "seg");
     for (const [k, t] of Object.entries(FORMS.WALKS)) {
@@ -504,7 +524,7 @@ const STUDIO = (() => {
       back: icon(DRAWN.back, () => (X.held ? settleSlide() : 0, walkBack(X.past, X.next)), "Undo"),
       on: icon(DRAWN.on, () => walkBack(X.next, X.past), "Do it again"),
       dice: icon(DRAWN.dice, () => {
-        change(o => Object.assign(o, FORMS.chance(Math.random, o, [...X.keep])), true, true);
+        change(o => Object.assign(o, X.kit.chance(Math.random, o, [...X.keep])), true, true);
         X.goal = Math.round(X.spin / TAU) * TAU + TAU; // (once round, and they face you)
         page(true);
       }, "Surprise me", "dice"), // prettier-ignore
@@ -515,7 +535,7 @@ const STUDIO = (() => {
     };
     ui.tabs.setAttribute("role", "group");
     ui.tabs.setAttribute("aria-label", "What to change");
-    for (const [k, [t, d]] of Object.entries(PAGES)) {
+    for (const [k, [t, d]] of Object.entries(X.kit.pages)) {
       const b = act("", () => {
         if (X.tab === k) return;
         X.tab = k;
@@ -547,7 +567,7 @@ const STUDIO = (() => {
     ui.root = el(
       "div",
       "studio",
-      el("div", "crown", leave, name, ui.back, ui.on, ui.dice),
+      el("div", "crown", leave, name, ui.back, ui.on, ...(X.kit.chance ? [ui.dice] : [])),
       ui.tabs,
       ui.page,
       el("div", "end", el("label", "me", ui.me, el("span", "", "Play as them")), go),
@@ -569,10 +589,22 @@ const STUDIO = (() => {
   };
 
   // ---- open(q: a character as made.js has it, with its look; was: the id of whoever they were; out: {done(q, me), left(), about(q)})
-  const open = (q, was, out) => {
+  // kit: what is made here, and with which pages. Ours are the parts of forms.js; easel.js brings another
+  const PARTED = {
+    build: q => FORMS.build(q),
+    clean: q => FORMS.clean(q),
+    measure: q => FORMS.measure(q),
+    chance: (...a) => FORMS.chance(...a),
+    look: q => q.look,
+    seal: (look, model) => ({ look, model, pal: {} }),
+    first: was => (was ? "face" : "kind"),
+    pages: PAGES,
+    page: PAGE,
+  };
+  const open = (q, was, out, kit = PARTED) => {
     if (X) shut();
     q = structuredClone(q);
-    X = { q, was, out, look: FORMS.clean(q.look), b: null, name: "", gone: [], past: [], next: [], held: null, keep: new Set(), tiles: [], seen: new Map(), tab: was ? "face" : "kind", view: "all", near: null, spin: 0, goal: undefined, tilt: 0, zoom: 1, pose: "", pop: 0, rest: 0, lent: "", asMe: false, yaw0: A.st.yaw, pitch0: A.st.pitch, zoom0: A.st.zoom, veil: 1 }; // prettier-ignore
+    X = { q, was, out, kit, due: 0, since: 0, cost: 0, look: kit.clean(kit.look(q)), b: null, name: "", gone: [], past: [], next: [], held: null, keep: new Set(), tiles: [], seen: new Map(), tab: kit.first(was), view: "all", near: null, spin: 0, goal: undefined, tilt: 0, zoom: 1, pose: "", pop: 0, rest: 0, lent: "", asMe: false, yaw0: A.st.yaw, pitch0: A.st.pitch, zoom0: A.st.zoom, veil: 1 }; // prettier-ignore
     if (!dressUp()) {
       X = null;
       return false;
@@ -595,18 +627,38 @@ const STUDIO = (() => {
   };
   const finish = keep => {
     settleSlide();
-    const { q, look, model, out } = X,
+    if (keep && !firm()) return;
+    const { q, look, model, out, kit } = X,
       me = ui.me.checked;
     shut();
-    if (keep) out.done(Object.assign(q, { look, model, pal: {} }), me);
+    if (keep) out.done(Object.assign(q, kit.seal(look, model)), me);
     else out.left();
   };
 
+  // a body that is due, for a kit that takes its time. Roughly, and no oftener than leaves the hand free; or whole
+  const making = now => {
+    const whole = now || X.due === 2;
+    if (!whole && X.since < X.cost * 1.5) return true;
+    // (while a hand is on it nothing is taken back: whether it can be made is settled when it rests)
+    if (dressUp(whole ? undefined : X.kit.rough) || !whole) return true;
+    const why = (figure.why || [""])[0];
+    // (it can't be made: as they were when it last could)
+    X.look = structuredClone(X.good);
+    if (X.past.length && same(X.past.at(-1), X.look)) X.past.pop();
+    dressUp();
+    H.toast(why, "That can't be made");
+    page(true);
+    return false;
+  };
+  // is whoever stands there made whole, so that they can be kept? If not they are now; false if that couldn't be
+  const firm = () => !(X.due || X.loose) || making(true);
   // ---- every moment
   const tick = dt => {
     T += dt;
     if (!X) return;
     X.rest -= dt;
+    X.since += dt;
+    if (X.due) making();
     // (whoever they were a moment ago is let go once nothing draws them any more)
     if (X.gone.length > 1) forget(X.gone.shift());
     const b = X.b;
@@ -664,7 +716,7 @@ const STUDIO = (() => {
     if (!X) return null;
     const dt = Math.min(0.1, Math.max(0, T - (X.et === undefined ? T : X.et))),
       [x, z] = spot(),
-      m = FORMS.measure(X.look),
+      m = X.kit.measure(X.look),
       v = X.near ? X.near.v : X.view,
       [mid, see, face] = VIEW[v](m),
       k = X.et === undefined ? 1 : 1 - Math.exp(-dt * 5.5);
@@ -745,6 +797,8 @@ const STUDIO = (() => {
     eye,
     scene,
     figure,
+    // (for a kit's own pages)
+    tools: { change, settle: settleSlide, firm: () => !X || firm(), page, pose, strip, slider, tile, act, icon, svg, walks, tallness, look: v => (X.near = v ? { v, t: 4 } : null) }, // prettier-ignore
     get on() {
       return !!X;
     },

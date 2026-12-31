@@ -197,10 +197,10 @@ const SHORES = (() => {
       y: (u, v, s, q) => {
         const r = hypot(u, v),
           mud = s > 0 ? 0.2 + 1.7 * sm(0, 9, s) + 0.7 * sm(10, 26, s) : max(-1.9, 0.22 * s),
-          // (past the last trees it is sea; and a boat finds water enough before the stage)
+          // (past the last trees it is sea, as deep as anywhere: a little less, and it stood over the sea floor as a shelf; and a boat finds water enough before the stage)
           deep = max(sm(232, 262, r + 10 * noise(u / 30, v / 30)), sm(38, 26, abs(v)) * sm(104, 122, u));
         const y = r < 100 ? q.flat + (mud - q.flat) * sm(78, 96, r) : mud;
-        return y + (min(y, -10) - y) * (s > 6 ? 0 : deep);
+        return y + (min(y, -11) - y) * (s > 6 ? 0 : deep);
       },
       berth: 70,
       ways: [],
@@ -278,14 +278,14 @@ const SHORES = (() => {
       dock: 3.53,
       place: {
         // (each on a piece of its own)
-        SHOP: [2, 152], CRAFTS: [42, 168], MILL: [-28, -172], BENCH: [26, -146], TUB: [44, -186], NUT: [-122, 128],
+        SHOP: [2, 152], CRAFTS: [42, 168], CHESS: [142, 148], TOWER: [188, 198], DECKS: [192, 134], RIVET: [48, -140], MILL: [-28, -172], BENCH: [26, -146], TUB: [44, -186], NUT: [-122, 128],
         props: [["w_telescope", -150, 152, 1, 0.4], ["w_clock", 62, -26, 0.95, 1.2], ["w_gramophone", 30, -166, 0.68, 0.9]],
-        signs: [["The workshop", 40, 128], ["The mill", 6, -124]],
-        ways: [[[84, 0], [30, 0], [22, 50]], [[30, 0], [20, -50]], [[30, 0], [-22, -6]], [[22, 104], [16, 128]], [[14, -104], [10, -140]]],
-        clear: [[2, 152, 38], [42, 168, 11], [-28, -172, 26], [26, -146, 15], [44, -186, 13], [-122, 128, 26], [30, 8, 16]],
-        folk: [[48, 26], [-2, -138], [14, 30]],
+        signs: [["The workshop", 40, 128], ["The mill", 6, -124], ["Chess", 106, 176]],
+        ways: [[[84, 0], [30, 0], [22, 50]], [[30, 0], [20, -50]], [[30, 0], [-22, -6]], [[22, 104], [16, 128]], [[14, -104], [10, -140]], [[94, 158], [112, 156]], [[12, -132], [40, -138]]],
+        clear: [[142, 148, 44], [188, 198, 27], [160, 206, 22], [192, 134, 24], [48, -140, 19], [2, 152, 38], [42, 168, 11], [-28, -172, 26], [26, -146, 15], [44, -186, 13], [-122, 128, 26], [30, 8, 16]],
+        folk: [[48, 26], [-2, -138], [14, 30], [110, 170]],
       },
-      BITS: [[30, 0, 64], [14, 160, 60], [6, -164, 66], [-128, 134, 46], [-150, -22, 74], [128, 104, 19], [-60, -92, 13], [-46, 88, 14], [122, -96, 15], [-196, 74, 12]],
+      BITS: [[30, 0, 64], [14, 160, 60], [6, -164, 66], [-128, 134, 46], [-150, -22, 74], [160, 162, 68], [-60, -92, 13], [-46, 88, 14], [122, -96, 15], [-196, 74, 12]],
       s(u, v) {
         const a = atan2(v, u);
         return round(this.BITS, u, v) + 5 * sin(a * 9 + u / 30) + rag(u, v, 0.7);
@@ -307,7 +307,7 @@ const SHORES = (() => {
         { p: [[-144, -44, 54], [-160, -52, 54]], w: 9 },
       ],
       spans: [{ from: [-150, 10, 52], to: [-148, -46, 53], w: 7.5, thick: 8, bow: 3 }],
-      planks: [[[22, 58], [22, 106], 5], [[16, -58], [12, -106], 5], [[-28, -6], [-84, -10], 5], [[-40, 150], [-88, 140], 4.5], [[-134, 92], [-146, 46], 4.5]],
+      planks: [[[66, 158], [102, 158], 5], [[22, 58], [22, 106], 5], [[16, -58], [12, -106], 5], [[-28, -6], [-84, -10], 5], [[-40, 150], [-88, 140], 4.5], [[-134, 92], [-146, 46], 4.5]],
       grass: (s, y, u, v) => sm(5, 11, s) * (hypot(u - 30, v) < 74 && u > 50 ? sm(20, 30, s) : 1),
       grow: { leafy: 34, bush: 34, tuft: 220, flower: 60 },
       nook: [-120, -34],
@@ -318,7 +318,7 @@ const SHORES = (() => {
     lantern: {
       dock: 2.6,
       place: {
-        ARCH: [-92, 0], CHESS: [-118, 108],
+        ARCH: [-92, 0], WAS: [-118, 108],
         props: [["w_lilypond", -112, -104, 1.7, 0], ["w_bench", -92, -122, 0.95, -0.6], ["w_snowglobe", -148, 40, 0.83, 0.4]],
         signs: [["The bells", -66, 40], ["The still water", -96, -80]],
         ways: [[[-46, 0], [-86, 0]], [[-60, 4], [-84, 50], [-100, 82]], [[-60, -4], [-84, -56], [-100, -84]]],
@@ -391,10 +391,10 @@ const SHORES = (() => {
     }
   };
 
-  // ---- lands that aren't the nine's: an island out of a pack names one (`lay`, made.js), and lies like that instead of in a round. Each is in the folder of whoever lives there (residents/NAME/land.js), a table like those above, and besides:
+  // ---- lands that aren't the nine's: an island out of a pack names one (`lay`, made.js), and lies like that instead of in a round. It is written there as data (`ground`), and lands.js makes a table like those above of it, and besides:
   //   r, top   how far out it reaches, and how high it is; rock, blocks, look: the colour of its rock, how many worn blocks stand against its cliffs, and {leaf, tip, dots} of what grows there
   //   level    [[u, v, how far round], ...]: what has to be level; house: [u, v], where one stands if there is one
-  //   clear    [[u, v, how far round], ...]: where nothing grows besides; built, the same: where nothing can be put down, because something stands there; streets: [[[u, v], ...], ...]: trodden ways, coloured like a path; lamps: [[u, v], ...]
+  //   clear    [[u, v, how far round], ...]: where nothing grows besides; built, the same: where nothing can be put down, because something stands there; streets: [[[u, v], ...], ...]: trodden ways, coloured like a path; climb: [[u, v], ...], if there is one: the way up to a house that stands on something, from its foot to the balcony and indoors (isles.js goes by it, and nothing is drawn); lamps: [[u, v], ...]
   //   wet      [[[u, v], ...], ...]: brooks and pools inland, along their middle: there the sea is looked for in small squares; still: 1 if no wave gets there
   //   lamp     {post, light: [colours in turn], tall}, if they aren't to look like ours
   //   dress(M, i, tools)  what is built there
@@ -435,7 +435,7 @@ const SHORES = (() => {
         block(M, x, f(x, z) - sink, z, a, b, h + sink, yaw, lean, mul(col, (0.92 + r() * 0.2) * tone), moss, r);
       };
     for (const [u, v, a, b, h, yaw, lean] of S.great || []) put(u, v, a, b, h, yaw + S.dock, lean);
-    if (S.dress) S.dress(M, i, { f, at, put, K, r, lit, beam, trunk, off });
+    if (S.dress) S.dress(M, i, { f, at, put, K, r, lit, beam, trunk, off, block, moss });
     // (the lamps along the ways of a lent one: those of ours are put up by land2.js)
     if (i.lay)
       (S.lamps || []).forEach(([u, v], k) => {

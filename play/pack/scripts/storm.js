@@ -373,7 +373,7 @@ const STORM = (() => {
     near = Math.hypot(m.x - i.x, m.z - i.z) < i.r + 240;
     if (!near) return void (show = null);
     // lightning, now and then, and never where somebody stands
-    if (bolt && (bolt.t += dt) > 0.5) bolt = null;
+    if (bolt && (bolt.t += dt) > 1.4) bolt = null;
     if (!whole() && (next -= dt) < 0) {
       next = rnd(5, 13);
       const a = rnd(0, TAU),
@@ -385,7 +385,8 @@ const STORM = (() => {
         const L = [];
         for (let k = 0; k <= 9; k++)
           L.push([x + (k === 9 ? 0 : rnd(-7, 7)), TOP - 6 + ((y0 - TOP + 6) * k) / 9, z + (k === 9 ? 0 : rnd(-7, 7))]);
-        bolt = { t: 0, L };
+        bolt = { t: 0, L, n: Math.floor(Math.random() * 90) };
+        LOOMS.flash("gold");
         setTimeout(() => near && !AWAY.on && SOUND.thump(1.4), 260);
       }
     }
@@ -502,20 +503,35 @@ const STORM = (() => {
       W = [];
     // the cloud, which goes slowly round itself, and can be seen from anywhere
     const lift = Math.sin(T * 0.2) * 2;
-    W.push({
-      m: whole() ? K.light : K.dark,
-      air: 1, // (it throws no shadow: b3dgl.js)
-      M: V.trs([i.x, TOP + lift + (whole() ? 14 : 0), i.z], T * 0.02, whole() ? [0.8, 0.6, 0.8] : [1, 1, 1]),
-    });
-    if (bolt && bolt.t < 0.34 && (bolt.t < 0.1 || bolt.t > 0.17)) {
-      for (let k = 1; k < bolt.L.length; k++) {
-        const a = bolt.L[k - 1],
-          b = bolt.L[k],
-          d = b3.sub(b, a),
-          l = Math.hypot(...d),
-          w = 1.5 - k * 0.1;
-        W.push({ m: K.zap, M: V.mm(V.trs(a, Math.atan2(d[0], d[2]), [1, 1, 1], Math.atan2(Math.hypot(d[0], d[2]), d[1])), V.trs([0, 0, 0], 0, [w, l, w])) }); // prettier-ignore
-      }
+    // (in the sky's own way, looms.js, wherever that is drawn: a tower of dirty cloud that looks like her, and goes off in violet. Once she is whole it has come open, and there is gold in it)
+    if (s.clouds) {
+      LOOMS.homes.set("gold", {
+        who: "storm",
+        x: i.x,
+        y: TOP + 6 + lift + (whole() ? 24 : 0),
+        z: i.z,
+        k: whole() ? 170 : 215,
+        c: whole() ? [1.9, 1.3, 0.45] : null,
+        open: whole() ? 1 : 0,
+        bolt: near && bolt && { a: bolt.L[0], b: bolt.L[bolt.L.length - 1], age: bolt.t, k: Math.min(1, bolt.t * 9) * Math.exp(-Math.max(0, bolt.t - 0.12) * 5), seed: bolt.n, c: [1, 0.75, 1.5], wide: 1.9 }, // prettier-ignore
+      });
+      if (!whole()) s.clouds.list.push([i.x, -2, i.z, i.r * 0.62, TOP + 22, 0, 7, 0]);
+    } else
+      W.push({
+        m: whole() ? K.light : K.dark,
+        air: 1, // (it throws no shadow: b3dgl.js)
+        M: V.trs([i.x, TOP + lift + (whole() ? 14 : 0), i.z], T * 0.02, whole() ? [0.8, 0.6, 0.8] : [1, 1, 1]),
+      });
+    if (bolt && bolt.t < 0.34) {
+      if (!s.clouds)
+        for (let k = 1; k < bolt.L.length; k++) {
+          const a = bolt.L[k - 1],
+            b = bolt.L[k],
+            d = b3.sub(b, a),
+            l = Math.hypot(...d),
+            w = 1.5 - k * 0.1;
+          W.push({ m: K.zap, M: V.mm(V.trs(a, Math.atan2(d[0], d[2]), [1, 1, 1], Math.atan2(Math.hypot(d[0], d[2]), d[1])), V.trs([0, 0, 0], 0, [w, l, w])) }); // prettier-ignore
+        }
       const e = bolt.L[bolt.L.length - 1];
       out.lamp([e[0], e[1] + 22, e[2]], 130, [1.3, 1.3, 1.9], 1.5);
       out.dot([e[0], e[1] + 1, e[2]], 9, [1, 0.97, 0.85], 0.8, { s: 0, add: 1 });

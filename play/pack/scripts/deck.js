@@ -161,7 +161,7 @@ const DECK = (() => {
       if (!P) b.spot = null;
       return false;
     }
-    if (!b.roam || b.roam.o !== o) {
+    if (!b.roam || !b.spot || b.roam.o !== o) {
       b.roam = { o, t: rnd(26, 6), to: null };
       b.spot = [seat[0], seat[1], seat[4], seat[2]];
     }
@@ -315,14 +315,15 @@ const DECK = (() => {
     const P = H.g.aboard && here();
     near = "";
     if (!P || H.g.line) return null;
-    if (!at) return [(near = mine() ? "Leave the wheel" : "Get up and about"), leave];
+    if (!at) return [(near = mine() && !HELM.b ? "Leave the wheel" : "Get up and about"), leave];
     if (at.climb) return null;
     if (at.nest) return [(near = "Climb down"), climb];
     if (at.y < HIGH - 1 && Math.hypot(at.x - P.mast[0], at.z - P.mast[1]) < 6.5) return [(near = "Climb up"), climb];
     if (at.y < HIGH - 1 && Math.hypot(at.x - P.door[0], at.z - P.door[1]) < 6)
       return [(near = "Go below"), () => CABIN.enter()];
     if (!mine()) return [(near = "Sit down again"), back];
-    if (Math.hypot(at.x - P.wheel[0], at.z - P.wheel[1]) < 7.5) return [(near = "Take the wheel"), back];
+    if (Math.hypot(at.x - P.wheel[0], at.z - P.wheel[1]) < 7.5)
+      return [(near = "Take the wheel"), () => (HELM.mine(), back())];
     return null;
   };
   const num = (v, a, b) => (typeof v === "number" && v >= a && v <= b ? v : null);

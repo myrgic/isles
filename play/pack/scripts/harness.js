@@ -15,9 +15,11 @@ const HARNESS = (() => {
     SOON = 2000,
     LATE = 120000,
     QUIET = 8000,
-    IDLE = 180000;
+    IDLE = 180000,
+    PIECE = 16000;
   const unfolded = {};
   let H = null,
+    lastMe = null,
     X = null; // the one line with a code: {id, code, ws, live, seat, t, busy}
   const up = new Map(), // the lines of links, id: {id, k, w, live, seat, t, busy, next, pause, tried}
     chance = n => [...crypto.getRandomValues(new Uint8Array(n))].map(v => LETTERS[v & 31]).join(""),
@@ -56,10 +58,20 @@ const HARNESS = (() => {
       H.toast("Your agent thinks for " + title(x.id) + " now.", title(x.id) + " is awake");
     }
     clearTimeout(x.t);
-    x.t = setTimeout(() => x.seat && x.busy === 0 && H.rest(x.id), IDLE);
+    // (whoever has set a reflex means to come back for it)
+    const idle = () => {
+      if (!x.seat || x.busy !== 0) return;
+      if (!x.seat.armed) return H.rest(x.id);
+      x.t = setTimeout(idle, IDLE);
+    };
+    x.t = setTimeout(idle, IDLE);
     return x.seat;
   };
   const answer = async (x, name, args) => {
+    // (somebody is here for whom the isles go on, whatever lies in front of them)
+    AJAR.come();
+    // A read-only listener must not wake somebody who has been allowed to rest.
+    if (name === "listen" && !x.seat) return { text: "Join before arming the directed listener.", isError: true };
     let seat;
     try {
       seat = awake(x);
@@ -69,7 +81,8 @@ const HARNESS = (() => {
     const r = await seat.call(name === "join" ? "look" : name, args);
     if (name === "join" && !r.isError)
       r.text = seat.about() + "\n\nYou may: " + seat.tools.map(t => t.name).join(", ") + ".\n\n" + r.text;
-    if (document.hidden && !BOT.seldom)
+    // A listen receipt is JSON; other observations still carry the page warning.
+    if (name !== "listen" && document.hidden && !BOT.seldom && !AJAR.going)
       r.text +=
         "\n\n(The player has something else in front of the game just now, and the isles stand still until they look again.)";
     return r;
@@ -84,6 +97,7 @@ const HARNESS = (() => {
       H.changed(x.id);
     } else if (m.t === "call" && Number.isInteger(m.n) && typeof m.name === "string") {
       let r;
+      const listeningSeat = m.name === "listen" ? x.seat : null;
       x.busy++;
       try {
         r = await answer(x, m.name, m.args);
@@ -91,7 +105,17 @@ const HARNESS = (() => {
         r = { text: "That went wrong in the game.", isError: true };
       }
       x.busy--;
-      if (w.readyState === 1) w.send(JSON.stringify({ t: "did", n: m.n, text: r.text, err: r.isError ? 1 : 0 }));
+      // No late directed receipt after the line is detached or revoked.
+      if (m.name === "listen") {
+        if ((X !== x && up.get(x.id) !== x) || (x.k && (x.w !== w || !holds(x)))) return;
+        if (listeningSeat && x.seat !== listeningSeat)
+          r = { text: "This listening scope has ended. Join and arm it again.", isError: true };
+      }
+      if (w.readyState !== 1) return;
+      // (a picture goes first, in pieces: the other end takes no long message, and an old one passes them over)
+      for (let i = 0; r.image && i < r.image.data.length; i += PIECE)
+        w.send(JSON.stringify({ t: "seen", n: m.n, data: r.image.data.slice(i, i + PIECE) }));
+      w.send(JSON.stringify({ t: "did", n: m.n, text: r.text, err: r.isError ? 1 : 0 }));
     }
   };
   // the code, once somebody waits with it at the other end; or it says why not
@@ -211,6 +235,7 @@ const HARNESS = (() => {
           try {
             keep(L);
           } catch (e) {}
+          SHARE.checkKey();
         }
       }
       hear(x, w, m);
@@ -258,6 +283,7 @@ const HARNESS = (() => {
       if (!holds(x)) hang(id);
       H.changed(id);
     }
+    SHARE.checkKey();
   };
   const link = (id, fresh) => {
     const L = kept(),
@@ -271,6 +297,7 @@ const HARNESS = (() => {
     hang(id);
     dial(id);
     LOG.write("agent", title(id) + (r && !fresh ? "'s link is on again." : " has a new link."));
+    SHARE.checkKey();
     H.changed(id);
   };
   const off = id => {
@@ -281,6 +308,9 @@ const HARNESS = (() => {
       keep(L);
       LOG.write("agent", title(id) + "'s link is off.");
     }
+    // (nobody is awaited any more)
+    if (!Object.values(L).some(r => r && r.on)) AJAR.over();
+    SHARE.checkKey();
     H.changed(id);
   };
   const slug = id =>
@@ -301,6 +331,12 @@ const HARNESS = (() => {
     H.toast(say, "Copied");
   };
   const SECRET = "Give it to your agent, and to nobody else.";
+  const shareKey = (id, back, shown = false) => {
+    const at = href(id),
+      current = () => H.mine(id) && H.me() !== id && href(id) === at;
+    if (!at || !current()) return;
+    SHARE.open({ kind: "eidolon", name: title(id), url: at, back, shown, current });
+  };
 
   // ---- its part of the page of all of them
   // how somebody's link is doing: "" without one that is on
@@ -333,7 +369,10 @@ const HARNESS = (() => {
     return [
       ...(at ? [["Copy the link", () => copy(at, SECRET), "Copy the link" + of]] : []),
       ...(at
-        ? [["Share", () => SHARE.open({ kind: "eidolon", name: title(id), url: at, back: show => show("agents") }), "Share the link" + of]] // prettier-ignore
+        ? [
+            ["Show QR", () => shareKey(id, show => show("agents"), true), "Show QR for " + title(id)],
+            ["Share", () => shareKey(id, show => show("agents")), "Share the link" + of],
+          ]
         : []),
       ["Turn it off", () => off(id), "Turn the link off" + of],
     ];
@@ -410,9 +449,8 @@ const HARNESS = (() => {
               "div",
               "row",
               button("Copy it", () => copy(at, SECRET)),
-              button("Share", () =>
-                SHARE.open({ kind: "eidolon", name: who, url: at, back: show => show("eidolon", id) }),
-              ),
+              button("Show QR", () => shareKey(id, show => show("eidolon", id), true)),
+              button("Share", () => shareKey(id, show => show("eidolon", id))),
               button("Turn it off", () => off(id)),
               button("Make a new one", () => {
                 link(id, true);
@@ -431,7 +469,7 @@ const HARNESS = (() => {
         "p",
         "",
         x && x.live.size
-          ? "Your agent can come in whenever your isles are open, with this page in front."
+          ? "Your agent can come in whenever your isles are open."
           : x && x.other && !x.w
             ? "Your isles are open in another tab, and the link leads there."
             : x && x.tried
@@ -471,13 +509,7 @@ const HARNESS = (() => {
           button("Copy it", () => copy(words, SECRET)),
           button("Shut it again", () => shut()),
         ),
-        el(
-          "p",
-          "dim",
-          "Whoever has the code can think for " +
-            title(id) +
-            " until you shut this or leave the page. Keep the game in front: behind another window the isles stand still.",
-        ),
+        el("p", "dim", "Whoever has the code can think for " + title(id) + " until you shut this or leave the page."),
       ];
     }
     const a = el("a", "", "agent.js");
@@ -534,6 +566,16 @@ const HARNESS = (() => {
     off,
     fresh: id => link(id, true),
     href,
+    on: id => !!(has(id) || {}).on,
+    // for whoever does it for the first time: where the link goes, with each kind of agent
+    first: id =>
+      folded(
+        "first",
+        "The first time",
+        ...where().slice(1),
+        H.el("p", "", "In Claude Code, once, in a terminal:"),
+        H.el("p", "words", "claude mcp add --transport http isles-" + slug(id) + " " + href(id)),
+      ),
     live: id => up.has(id) && up.get(id).live.size > 0,
     open,
     shut,
@@ -555,9 +597,16 @@ const HARNESS = (() => {
       try {
         keep(L);
       } catch (e) {}
+      SHARE.checkKey();
       if (to) setTimeout(() => dial(to));
     },
     // (whoever plays has become them)
-    tick: me => X && X.id === me && shut(),
+    tick: me => {
+      if (X && X.id === me) shut();
+      if (me !== lastMe) {
+        lastMe = me;
+        SHARE.checkKey();
+      }
+    },
   };
 })();

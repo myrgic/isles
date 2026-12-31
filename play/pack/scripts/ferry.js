@@ -5,6 +5,7 @@ const FERRY = (() => {
     DRAUGHT = 2.4,
     TAU = Math.PI * 2,
     FAST = 185,
+    SIDE = 21, // (how far from the middle of a landing stage she lies: clear of its broad end)
     // aboard, in the boat's own measure: across, along, up
     MINE = [-2.6, 2.3, 1.4],
     HIS = [1.9, 1.7, 1.6],
@@ -28,15 +29,15 @@ const FERRY = (() => {
         let u = i.quay || i.r * 0.8;
         while (
           u < i.end + 40 &&
-          H.isles.h(i.x + i.dx * u + i.dz * 15.5, i.z + i.dz * u - i.dx * 15.5) > H.isles.SEA - 3
+          H.isles.h(i.x + i.dx * u + i.dz * SIDE, i.z + i.dz * u - i.dx * SIDE) > H.isles.SEA - 3
         )
           u++;
         lies.set(key, Math.max(i.end - 20, u + 30));
       }
       const u = lies.get(key);
-      return [i.x + i.dx * u + i.dz * 15.5, i.z + i.dz * u - i.dx * 15.5, Math.atan2(i.dx, i.dz)];
+      return [i.x + i.dx * u + i.dz * SIDE, i.z + i.dz * u - i.dx * SIDE, Math.atan2(i.dx, i.dz)];
     },
-    stand = (i, back = 0, side = 2.6) => {
+    stand = (i, back = 0, side = 9) => {
       const u = i.end - 12 - back;
       return [i.x + i.dx * u + i.dz * side, i.z + i.dz * u - i.dx * side];
     };
@@ -60,11 +61,12 @@ const FERRY = (() => {
   };
   // ---- a way over open water. Where she may go is asked of the sea itself, cell by cell (deep enough, a hull's width and more from any shore, landing stage or ship that lies there); the shortest way through those cells is drawn tight, its corners are rounded, and how fast she goes at each place comes of how sharply it bends there
   const CELL = 22,
-    ROOM = 40;
-  const chart = (from, to) => {
+    ROOMS = [[40, 3], [26, 3], [15, 3], [12, 1], [7, 0.6]]; // prettier-ignore
+  // room: how much water she wants about her, deep: and below her
+  const chart = (room, deep) => {
     const seen = new Map(),
       hulls = H.hulls(),
-      stages = H.isles.L.map(i => [i.x + i.dx * i.r, i.z + i.dz * i.r, i.x + i.dx * i.end, i.z + i.dz * i.end]),
+      stages = H.isles.L.map(i => [i.x + i.dx * (i.quay || i.r * 0.84), i.z + i.dz * (i.quay || i.r * 0.84), i.x + i.dx * i.end, i.z + i.dz * i.end]), // prettier-ignore
       near = (x, z, [a, b, c, d]) => {
         const l = (c - a) ** 2 + (d - b) ** 2 || 1,
           t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / l));
@@ -74,9 +76,11 @@ const FERRY = (() => {
       const key = Math.round(x / 6) * 8192 + Math.round(z / 6);
       let v = seen.get(key);
       if (v === undefined) {
-        v = !hulls.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + 20) && !stages.some(q => near(x, z, q) < 34);
-        if (v && H.isles.L.some(i => Math.hypot(i.x - x, i.z - z) < i.r * 1.5 + ROOM))
-          for (let k = 0; k < 8 && v; k++) v = H.isles.h(x + Math.sin(k * 0.785) * ROOM, z + Math.cos(k * 0.785) * ROOM) < H.isles.SEA - 3; // prettier-ignore
+        v =
+          !hulls.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + 20) &&
+          !stages.some(q => near(x, z, q) < 24 + room / 2);
+        if (v && H.isles.L.some(i => Math.hypot(i.x - x, i.z - z) < i.r * 1.7 + room))
+          for (let k = 0; k < 8 && v; k++) v = H.isles.h(x + Math.sin(k * 0.785) * room, z + Math.cos(k * 0.785) * room) < H.isles.SEA - deep; // prettier-ignore
         seen.set(key, v);
       }
       return v;
@@ -87,7 +91,39 @@ const FERRY = (() => {
         if (!open(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n)) return false;
       return true;
     };
-    return { open, clear };
+    // a place on her way that has come too near to a landing stage or a ship that lies there (corners are cut when they are rounded): away from it, straight. least: how near she may come
+    const off = (p, least) => {
+      let [x, z] = p;
+      for (const [a, b, c, d] of stages) {
+        if (Math.abs(a - x) > 400 || Math.abs(b - z) > 400) continue;
+        const l = (c - a) ** 2 + (d - b) ** 2 || 1,
+          t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / l)),
+          u = x - a - (c - a) * t,
+          v = z - b - (d - b) * t,
+          q = Math.hypot(u, v);
+        if (q < least && q > 0.01) ((x += (u / q) * (least - q)), (z += (v / q) * (least - q)));
+      }
+      for (const [a, b, r] of hulls) {
+        const q = Math.hypot(x - a, z - b);
+        if (q < r + 12 && q > 0.01) ((x += ((x - a) / q) * (r + 12 - q)), (z += ((z - b) / q) * (r + 12 - q)));
+      }
+      // (and off the sand)
+      let u = 0,
+        v = 0;
+      for (let k = 0; k < 8; k++)
+        if (H.isles.h(x + Math.sin(k * 0.785) * 13, z + Math.cos(k * 0.785) * 13) > H.isles.SEA - deep) ((u -= Math.sin(k * 0.785)), (v -= Math.cos(k * 0.785))); // prettier-ignore
+      const l = Math.hypot(u, v);
+      return l > 0.01 ? [x + (u / l) * 4, z + (v / l) * 4] : [x, z];
+    };
+    // water all the way, straight from the one to the other
+    const wet = (a, b) => {
+      const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6);
+      for (let k = 0; k <= n; k++)
+        if (H.isles.h(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n) > H.isles.SEA - deep)
+          return false;
+      return true;
+    };
+    return { open, clear, off, wet };
   };
   const route = (a, b, { open, clear }) => {
     if (clear(a, b)) return [a, b];
@@ -157,8 +193,8 @@ const FERRY = (() => {
   // the whole of it: {P (places, STEP apart), V (how fast at each), back (from which on she goes astern)}
   const STEP = 5;
   const way = (from, to) => {
-    const S = chart(from, to),
-      [x0, z0] = berth(from),
+    let S = null;
+    const [x0, z0] = berth(from),
       [x1, z1] = berth(to),
       off = (i, x, z, u, v) => [x + i.dx * u + i.dz * v, z + i.dz * u - i.dx * v];
     // out of the one and into the other: straight off, to whichever side is open; there past her berth, and astern into it
@@ -175,17 +211,25 @@ const FERRY = (() => {
       ]) {
         // prettier-ignore
         const p = off(i, x, z, u, v);
-        if (S.open(...p)) L.push(p);
+        if (S.open(...p) && S.wet(off(i, x, z, 44, 0), p)) L.push(p);
       }
       return L.length ? L : [off(i, x, z, 110, 0)];
     };
     const reach = L => L.slice(1).reduce((n, p, k) => n + Math.hypot(p[0] - L[k][0], p[1] - L[k][1]), 0),
-      A0 = sides(from, x0, z0).sort((p, q) => Math.hypot(p[0] - x1, p[1] - z1) - Math.hypot(q[0] - x1, q[1] - z1))[0],
-      B = sides(to, x1, z1);
-    let best = null;
-    for (const b of B.sort((p, q) => Math.hypot(p[0] - x0, p[1] - z0) - Math.hypot(q[0] - x0, q[1] - z0)).slice(0, 3)) {
-      const L = route(A0, b, S);
-      if (L && (!best || reach(L) < reach(best))) best = L;
+      by = (x, z) => (p, q) => Math.hypot(p[0] - x, p[1] - z) - Math.hypot(q[0] - x, q[1] - z);
+    let best = null,
+      A0,
+      B;
+    // (with all the room she would like; in a narrow bay she makes do with less, and over a bar that closes a lagoon, as on Palm Cay, she skims)
+    for (const [room, deep] of ROOMS) {
+      S = chart(room, deep);
+      A0 = sides(from, x0, z0).sort(by(x1, z1))[0];
+      B = sides(to, x1, z1).sort(by(x0, z0));
+      for (const b of B.slice(0, 3)) {
+        const L = route(A0, b, S);
+        if (L && (!best || reach(L) < reach(best))) best = L;
+      }
+      if (best) break;
     }
     const turn = off(to, x1, z1, 46, 0),
       K = [[x0, z0], off(from, x0, z0, 44, 0), ...(best || [A0, B[0]]), turn];
@@ -218,6 +262,11 @@ const FERRY = (() => {
     // (and what is left of the corners is worn off)
     for (let n = 0; n < 6; n++)
       P = P.map((p, k) => (k < 2 || k > P.length - 3 ? p : mixp(p, mixp(P[k - 2], P[k + 2], 0.5), 0.5)));
+    // clear of every stage, her own at both ends as well: there no nearer than she lies, and further off the further she has come
+    for (let n = 0; n < 9; n++) {
+      P = P.map((p, k) => (k < 2 || k > P.length - 3 ? p : S.off(p, Math.min(34, SIDE - 0.5 + Math.max(0, Math.min(k, P.length - 1 - k) - 6) * 1.2)))); // prettier-ignore
+      P = P.map((p, k) => (k < 2 || k > P.length - 3 ? p : mixp(p, mixp(P[k - 1], P[k + 1], 0.5), 0.5)));
+    }
     const back = P.length;
     P = [...P, ...even([P[P.length - 1], [x1, z1]]).slice(1), [x1, z1]];
     const V = P.map((p, k) => {
@@ -239,6 +288,8 @@ const FERRY = (() => {
     const to = H.isles.L.find(i => i.id === id),
       m = A.st.me;
     if (!to || !at || to === at || X) return;
+    // (out of the water, over her side)
+    if (SWIM.on) SWIM.out();
     const { P, V, back } = way(at, to),
       D = [0];
     for (let i = 1; i < P.length; i++) D.push(D[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
@@ -247,7 +298,7 @@ const FERRY = (() => {
     cam = null;
     m.act = "bench";
     m.actK = 1;
-    H.S.firsts.ferry = (H.S.firsts.ferry || 0) + 1;
+    SAVE.count("ferry");
     H.log("Over to " + to.name + " with Captain Bill.");
     H.say(bill, H.fresh(["Hold on to something. Not that.", "All aboard the Briny Dash! That's you. That's all.", "She'll do forty knots. Thirty of them on purpose.", "Peep! Lines! …He's a chick, he can't do lines."])); // prettier-ignore
     SOUND.fire();
@@ -277,7 +328,7 @@ const FERRY = (() => {
   };
   const ashore = () => {
     [bill.x, bill.z] = stand(at);
-    [peep.x, peep.z] = stand(at, -7, -2.6);
+    [peep.x, peep.z] = stand(at, -5, 4);
     for (const b of [bill, peep]) {
       b.deck = null;
       b.act = "";
@@ -463,7 +514,7 @@ const FERRY = (() => {
       if (l < 38 && !bill.hi && !H.g.aboard) {
         bill.hi = 1;
         A.strike(bill, "wave");
-        H.say(bill, H.S.firsts.ferry ? H.fresh(["Where to?", "Back again! Peep, wake up.", "Lovely day for going somewhere quickly."]) : "Ahoy! Captain Bill. Any island you like, there before your hat lands. No charge, I'd only spend it on fish."); // prettier-ignore
+        H.say(bill, SAVE.had("ferry") ? H.fresh(["Where to?", "Back again! Peep, wake up.", "Lovely day for going somewhere quickly."]) : "Ahoy! Captain Bill. Any island you like, there before your hat lands. No charge, I'd only spend it on fish."); // prettier-ignore
       } else if (l > 70) bill.hi = 0;
     }
   };
@@ -506,7 +557,15 @@ const FERRY = (() => {
       s.mons.push(A.bodyOf(c));
     });
   };
+  // for whoever swims up to her: the word on the button, or nothing
+  const wet = () => {
+    if (X || !bill || !at) return null;
+    const [x, z] = berth(at),
+      m = A.st.me;
+    return Math.hypot(m.x - x, m.z - z) < 34 ? Object.assign(["Climb into the speedboat", () => H.show("ferry")], { on: bill }) : null; // prettier-ignore
+  };
   return {
+    wet,
     seen,
     theirs,
     place: () => (X ? [X.x, X.z, X.yaw, X.v].map(v => Math.round(v * 100) / 100) : 0),
@@ -523,6 +582,10 @@ const FERRY = (() => {
     page,
     go,
     way,
+    // (the boat one sits in)
+    get hull() {
+      return X;
+    },
     get on() {
       return !!X;
     },

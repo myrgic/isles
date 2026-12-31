@@ -64,7 +64,6 @@ const CARDTABLE = (() => {
       "Q♣": "stag",
       "J♠": "bobobson",
       "J♥": "raccoon",
-      "J♦": "wingnut",
       "J♣": "bear",
     },
     W = 52,

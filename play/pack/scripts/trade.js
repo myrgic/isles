@@ -581,6 +581,7 @@ const TRADE = (() => {
     },
     heard,
     ask,
+    passing,
     // somebody waits for an answer
     asked: () => (asked ? ["Swap with " + asked.name, yes] : null),
     yes,

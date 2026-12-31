@@ -107,6 +107,12 @@ const GREENHORN = (() => {
     lid = null, // the house whose roof is off, and how far
     k = 0;
   const WAY = "Take the raft to " + NAME;
+  // (what somebody learnt here, and who they are here, goes along when they get another id)
+  SAVE.part(
+    "greenhorn",
+    q => q,
+    q => q.who,
+  );
   const mine = () => H.S.greenhorn || (H.S.greenhorn = {});
 
   // ---- the picture
@@ -432,9 +438,9 @@ const GREENHORN = (() => {
       };
       let u = i.lay ? i.quay : i.r * 0.8,
         v = i.r * 1.1;
-      while (u < i.end + 30 && ![-13, 0, 13].every(a => [-8, -22].every(b => wet(i, u + a, b)))) u++;
+      while (u < i.end + 30 && ![-13, 0, 13].every(a => [-14, -28].every(b => wet(i, u + a, b)))) u++;
       while (v > 0 && !dry(v)) v--;
-      q = { key, map: i.map, i, raft: B3_ISLES.from(i, [u, -15]), at: B3_ISLES.from(i, [Math.min(u, i.end - 3), 0]), man: B3_ISLES.from(i, [v - 4, -19]), yaw: Math.atan2(i.dx, i.dz) }; // prettier-ignore
+      q = { key, map: i.map, i, raft: B3_ISLES.from(i, [u, -21]), at: B3_ISLES.from(i, [Math.min(u, i.end - 3), 0]), man: B3_ISLES.from(i, [v - 4, -19]), yaw: Math.atan2(i.dx, i.dz) }; // prettier-ignore
       berths.set(i.id, q);
       return q;
     };
@@ -473,6 +479,32 @@ const GREENHORN = (() => {
     view: [0, 0.62, 1.5],
     wide: 176,
     edge: 262,
+    style: {
+      prompt:
+        "An old island of first lessons. Everybody arrives with nothing and leaves handy. Plain homespun, a good pair of boots, everything a little too new. No magic showing yet.",
+      // (what they do is in lessons.js: luck, fit and learn)
+      values: {
+        handy: "Wood, fish and ore come more easily",
+        sturdy: "More health to lose",
+        curious: "Every lesson teaches a little more",
+      },
+      like: {
+        handy: { handy: 6, sturdy: 3, curious: 3 },
+        daring: { handy: 3, sturdy: 6, curious: 3 },
+        stormy: { handy: 2, sturdy: 6, curious: 4 },
+        dreamy: { handy: 3, sturdy: 3, curious: 6 },
+        dozy: { handy: 3, sturdy: 5, curious: 4 },
+        unbothered: { handy: 4, sturdy: 5, curious: 3 },
+        eager: { handy: 4, sturdy: 3, curious: 5 },
+        attentive: { handy: 5, sturdy: 2, curious: 5 },
+        grand: { handy: 3, sturdy: 5, curious: 4 },
+      },
+      cut: {
+        part: { top: "shirt", print: "none", pattern: "plain", jacket: "vest", legs: "trousers", shoes: "boots", hat: "straw", neck: "bandana", glasses: "none", back2: "pack", glow: "none" }, // prettier-ignore
+        colour: { top: "#f0e4c8", trim: "#c89c5c", jacket: "#7c9c4c", legs: "#7c5c3c", shoes: "#5c4028", soles: "#3c2818", hat: "#e8c870", metal: "#c89c5c" }, // prettier-ignore
+      },
+      hat: "h_straw",
+    },
     start: q => {
       H = q;
       A = q.api;

@@ -912,11 +912,11 @@ const CITY = (() => {
     }
     // and it rains
     for (let i = 0; i < 110; i++) {
-      const u = (T * 1.9 + i * 0.618) % 1,
-        a = i * 2.39996,
-        d = 6 + ((i * 53) % 62),
-        x = m.x + Math.cos(a) * d,
-        z = m.z + Math.sin(a) * d,
+      const t = T * 1.9 + i * 0.618,
+        u = t % 1,
+        n = Math.floor(t),
+        x = WEATHER.field(WEATHER.hash(i * 3.1 + n * 7.7), m.x, 50),
+        z = WEATHER.field(WEATHER.hash(i * 5.3 + n * 3.3), m.z, 50),
         y = 40 * (1 - u);
       out.line([x, y, z], [x + 0.5, y + 3.2, z], 0.07, [0.7, 0.75, 1], 0.45, 0.4);
       if (i % 3 === 0 && open(x, z))

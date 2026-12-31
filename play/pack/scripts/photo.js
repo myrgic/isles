@@ -243,7 +243,7 @@ const PHOTO = (() => {
     const L = GUIDE.judge(X.cam, A.cv.width, A.cv.height, cut(A.cv.width, A.cv.height)),
       q = L[0],
       w = q && GUIDE.what(q.id);
-    X.far = q ? q.d : 0;
+    X.far = L.sharp;
     // (nobody is told what it is before there is a picture of it)
     if (!w) return say("", null, "");
     say(GUIDE.known(q.id) ? w.name : "New " + w.kind, q.s, ""); // prettier-ignore

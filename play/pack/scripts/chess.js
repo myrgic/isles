@@ -1,4 +1,4 @@
-// The chess garden on Lantern Reef: a board in the grass, thirty-two pieces as high as one's knee, and Rook, who lives beside it and plays whoever comes. A friend who is over can take the other side, or watch. The rules and Rook's thinking are chessrules.js, the pieces tools/blender/chess.py. Everything is out there: one touches a piece and then a square.
+// The chess garden on Loose End: a board in the grass, thirty-two pieces as high as one's knee, and Rook, who lives beside it and plays whoever comes. A friend who is over can take the other side, or watch. The rules and Rook's thinking are chessrules.js, the pieces tools/blender/chess.py. Everything is out there: one touches a piece and then a square.
 // G is the game as everybody has it: {n: which game, w, b: who sits there (a number of together.js; ROOK), L: the moves so far, [from, to]}. The host's page has the say: whoever is over asks ("chess"), it looks whether that is allowed and tells everybody the whole of it. Each page plays the moves again by itself, which is what makes them move.
 // In the save: S.chess {level: how hard Rook tries (0 to 3), won, lost, drawn, kept: a game one got up from}. Author: wingnut.
 "use strict";
@@ -49,8 +49,10 @@ const CHESS = (() => {
       return q;
     },
     me = () => TOGETHER.id,
-    rook = () => LOCALS.bodies.get("rook"),
-    who = i => (i === ROOK ? "Rook" : i === me() ? "You" : TOGETHER.who(i)),
+    // (whoever plays as Rook has Wingnut across the board)
+    foe1 = () => (A.st.me.name === "rook" ? "wingnut" : "rook"),
+    rook = () => A.st.herd.find(b => b.name === foe1() && !b.guest) || A.st.herd.find(b => b.name === foe1()),
+    who = i => (i === ROOK ? H.cap(H.name(foe1())) : i === me() ? "You" : TOGETHER.who(i)),
     live = () => G && !["mate", "stale", "draw"].includes(is),
     turn = () => (P ? G[P.turn] : null),
     say = (L, k = 1) => {
@@ -66,10 +68,20 @@ const CHESS = (() => {
     square = i => place(((i & 7) - 3.5) * SQ, ((i >> 3) - 3.5) * SQ),
     spot = c => place(0, (c === "w" ? 1 : -1) * (HALF + 11));
   const find = () => {
-    const i = H.isles.L.find(q => q.id === "lantern");
+    const i = H.isles.L.find(q => q.id === "loose");
     if (!i) return null;
-    const [x, z] = B3_MORE.spotOn(i, PLAN.lantern.CHESS);
-    return { x, z, y: A.high(x, z) + 0.12, w: Math.atan2(i.x - x, i.z - z), i };
+    const [x, z] = B3_MORE.spotOn(i, PLAN.loose.CHESS);
+    // (as high as the highest of the ground under it: nothing comes up through a corner)
+    const w = Math.atan2(i.x - x, i.z - z),
+      R = HALF + 2.6;
+    let y = A.high(x, z);
+    for (let a = -1; a <= 1; a += 0.2)
+      for (let b = -1; b <= 1; b += 0.2)
+        y = Math.max(
+          y,
+          H.isles.h(x + R * (Math.cos(w) * a + Math.sin(w) * b), z + R * (Math.cos(w) * b - Math.sin(w) * a)),
+        );
+    return { x, z, y: y + 0.12, w, i };
   };
 
   // ---- the game. On the page that has the say
@@ -291,7 +303,7 @@ const CHESS = (() => {
       if (foe === ROOK) {
         H.earn(25 + 15 * S.level, A.st.me);
         if (S.level === 3) H.wish("Took the tower");
-        if (b) LOCALS.closer("rook", b, 4);
+        if (b) H.bond(A.st.me, b, 6);
       }
     } else if (lost) SOUND.sad();
     else SOUND.chimes();
@@ -555,7 +567,17 @@ const CHESS = (() => {
     }
     // who is where: Rook on the dark side, or wherever he isn't in the way
     const b = rook();
-    if (b) {
+    // (he lives here and has things to do: he is at the board while he plays, and comes over for it from wherever he was)
+    const his = G && (G.w === ROOK || G.b === ROOK);
+    if (b && his && !b.guest && !b.held) {
+      b.hold = 1;
+      b.path = b.then = null;
+      if (b.act && b.act !== "think") b.stop = true;
+      if (Math.hypot(b.x - M.x, b.z - M.z) > 90) {
+        const s = spot(G.w === ROOK ? "w" : "b");
+        Object.assign(b, { isle: M.i, x: s[0], z: s[2], inn: null });
+        A.settleIn(b);
+      }
       const s = G && G.b !== ROOK ? (G.w === ROOK ? spot("w") : place(HALF + 16, -HALF - 6)) : spot("b"),
         l = Math.hypot(s[0] - b.x, s[2] - b.z);
       if (l > 1.5) A.go(b, s[0] - b.x, s[2] - b.z, false, dt);
@@ -723,7 +745,18 @@ const CHESS = (() => {
       if (u === v) o.lamp([p[0], p[1] + 5, p[2]], 44, [1.25, 1, 0.65], 0.9);
     } // prettier-ignore
   };
+  // (no grass comes up through the squares)
+  const paved = (x, z) => {
+    if (!M) return false;
+    const u = x - M.x,
+      v = z - M.z,
+      c = Math.cos(M.w),
+      s = Math.sin(M.w);
+    return Math.max(Math.abs(c * u - s * v), Math.abs(s * u + c * v)) < HALF + 3.6;
+  };
   return {
+    paved,
+    rook,
     start: h => {
       H = h;
       A = h.api;

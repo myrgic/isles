@@ -1295,28 +1295,30 @@ const OLDLAND = (() => {
     // (and only where the hill is higher than the vault)
     const S = walk(W.p, 4).filter(q => q[4] >= W.under[0] && q[4] <= W.under[1] && read(N, N.raw, q[0], q[1]) > q[2] + W.high * 0.72), // prettier-ignore
       ACROSS = 10,
-      half = W.w + (9 * N.CELL) / 4,
-      R = S.map((q, k) => {
-        const p = S[Math.max(0, k - 1)],
-          r = S[Math.min(S.length - 1, k + 1)],
-          d = Math.hypot(r[0] - p[0], r[1] - p[1]) || 1,
-          s = [-(r[1] - p[1]) / d, (r[0] - p[0]) / d]; // (to its left)
-        return Array.from({ length: ACROSS + 1 }, (_, m) => {
-          const u = (m / ACROSS) * 2 - 1,
-            x = q[0] + s[0] * u * half,
-            z = q[1] + s[1] * u * half,
-            // (where another passage opens into this one, or a room, the higher of the two vaults: or this one's side would hang before it like a curtain)
-            up = Math.max(...N.I.ways.map(O => {
+      half = W.w + (9 * N.CELL) / 4;
+    // (a vault higher than the hill all the way: the way lies open, and there is nothing to put over it)
+    if (S.length < 2) return;
+    const R = S.map((q, k) => {
+      const p = S[Math.max(0, k - 1)],
+        r = S[Math.min(S.length - 1, k + 1)],
+        d = Math.hypot(r[0] - p[0], r[1] - p[1]) || 1,
+        s = [-(r[1] - p[1]) / d, (r[0] - p[0]) / d]; // (to its left)
+      return Array.from({ length: ACROSS + 1 }, (_, m) => {
+        const u = (m / ACROSS) * 2 - 1,
+          x = q[0] + s[0] * u * half,
+          z = q[1] + s[1] * u * half,
+          // (where another passage opens into this one, or a room, the higher of the two vaults: or this one's side would hang before it like a curtain)
+          up = Math.max(...N.I.ways.map(O => {
               if (!O.under) return -99;
               const [far, at, y] = near(x, z, O.p),
                 wall = far / (O.w + N.CELL);
               if (wall >= 1 || at < O.under[0] - 0.02 || at > O.under[1] + 0.02) return O === W ? q[2] - 2 : -99;
               return y - 2 + (O.high + 2) * Math.sqrt(1 - wall ** 3);
             })) + 1.3 * noise(x / 6, z / 6), // prettier-ignore
-            top = Math.max(read(N, N.raw, x, z), q[2] + W.high + 3.5);
-          return { x: i.x + x, z: i.z + z, up: Math.min(up, top - 3), top };
-        });
+          top = Math.max(read(N, N.raw, x, z), q[2] + W.high + 3.5);
+        return { x: i.x + x, z: i.z + z, up: Math.min(up, top - 3), top };
       });
+    });
     const face = (a, b, c, d, shade, out) => {
       const m = b3.norm(b3.cross(b3.sub(b, a), b3.sub(d, a))),
         v = [0, 1, 2].map(k => (a[k] + b[k] + c[k] + d[k]) / 4);

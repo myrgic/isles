@@ -147,8 +147,7 @@ const SURF = (() => {
     cam = null;
     SOUND.whoosh();
     document.body.classList.add("surfing");
-    if (!H.S.firsts.surf) {
-      H.S.firsts.surf = 1;
+    if (SAVE.first("surf")) {
       H.toast(
         "Down the wave is faster, up is slower. Over the top you fly: push again to spin, and let go to land.",
         "The wave",

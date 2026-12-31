@@ -206,12 +206,12 @@ const JAM = (() => {
     if (c.seat) c.seat.cut();
     c.seat = null;
   };
-  const leave = (J, id) => {
+  const leave = (J, id, body = folk(id)) => {
     const c = J.crew.get(id);
     if (!c) return;
     mute(c);
     J.crew.delete(id);
-    const b = folk(id);
+    const b = body;
     if (b) {
       if (b.act === "jam" && (id === me() || typeof id === "string")) b.stop = true;
       if (b.jamWays) ((b.ways = undefined), (b.jamWays = false));
@@ -221,6 +221,27 @@ const JAM = (() => {
       WALK.delete(id);
       if (b) TREK.forget(b);
     }
+  };
+  // A held resident's admission ends when the local page hands the lead away.
+  // Remember at most the departing crew until the new leader has confirmed a
+  // roster without them, so an old snapshot can't put an instrument back.
+  const retireSeat = (J, id, b) => {
+    if (!J.seatGone) J.seatGone = new Map();
+    J.seatGone.set(id, false);
+    leave(J, id, b);
+    if (WALK.get(id)?.seat === b) {
+      WALK.delete(id);
+      TREK.forget(b);
+    }
+  };
+  const retireSeats = J => {
+    let any = false;
+    for (const [id, w] of WALK)
+      if (w.J === J && w.seat && J.crew.has(id)) {
+        retireSeat(J, id, w.seat);
+        any = true;
+      }
+    return any;
   };
   const over = J => {
     for (const id of [...J.crew.keys()]) leave(J, id);
@@ -285,7 +306,8 @@ const JAM = (() => {
   };
   const crewIn = (J, L) => {
     if (!Array.isArray(L)) return;
-    const seen = new Set();
+    const seen = new Set(),
+      retired = J.seatGone ? new Set() : null;
     for (const q of L.slice(0, CREW)) {
       if (!Array.isArray(q)) continue;
       const id = typeof q[0] === "string" ? (known(q[0]) ? q[0] : null) : whole(q[0], 0, 64),
@@ -293,6 +315,14 @@ const JAM = (() => {
         from = num(q[3], -1e4, 1e7);
       if (id === null || part === null || !INSTR.has(q[2]) || from === null) continue;
       if (J.song && !J.song.parts[part]) continue;
+      if (retired && J.seatGone.has(id)) {
+        retired.add(id);
+        if (!J.seatGone.get(id) && !leads(J)) {
+          J.seatGone.set(id, true);
+          tell(J.by, { a: "join", id: J.id, w: id, p: -1 });
+        }
+        continue;
+      }
       seen.add(id);
       // (what I have only just chosen is on its way there: it isn't taken back by what was said before)
       const c = J.crew.get(id);
@@ -302,6 +332,10 @@ const JAM = (() => {
     }
     for (const id of [...J.crew.keys()]) if (!seen.has(id) && !(id === me() && J.crew.get(id).wish > T)) leave(J, id);
     if (J.lately > T) J.crew.delete(me());
+    if (retired) {
+      for (const id of J.seatGone.keys()) if (!retired.has(id)) J.seatGone.delete(id);
+      if (!J.seatGone.size) J.seatGone = null;
+    }
   };
   const heard = (i, m) => {
     if (!H || i === me()) return;
@@ -360,6 +394,8 @@ const JAM = (() => {
         J = { id, crew: new Map(), by: i, n: -1, h: "", w: 0, song: null, t0: 0, speed: 1, loop: true, at: [0, 0] };
         JAMS.set(id, J);
       }
+      if (leads(J)) retireSeats(J);
+      if (J.by !== i && J.seatGone) for (const id of J.seatGone.keys()) J.seatGone.set(id, false);
       J.by = i;
       J.pass = null;
       J.n = n;
@@ -421,6 +457,9 @@ const JAM = (() => {
   const lead = J => {
     if (!J.song || (!J.ready && !leads(J))) return over(J);
     J.by = me();
+    // This page now owns the roster again; its retired members have already
+    // been taken out locally. A foreign acknowledgement is no longer needed.
+    J.seatGone = null;
     J.pass = null;
     J.ready = true;
     J.n++;
@@ -540,6 +579,7 @@ const JAM = (() => {
     if (leads(J)) {
       const L = [...J.crew.keys()].filter(id => typeof id === "number").sort((a, b) => a - b);
       if (L.length) {
+        if (retireSeats(J)) J.n++;
         J.pass = L[0];
         J.crew.delete(me());
         say(J);
@@ -573,7 +613,7 @@ const JAM = (() => {
     if (p < 0) return;
     trick(J, c);
     send({ a: "flair", id: J.id, p: c.flair.from, s: c.flair.secs });
-    if (!H.S.firsts.flair) H.S.firsts.flair = 1;
+    SAVE.first("flair");
   };
   // it begins with the next beat, and takes two or three
   const trick = (J, c) => {
@@ -596,7 +636,7 @@ const JAM = (() => {
 
   // ---- those who live here: they come over and play along. Only on the page they live on
   const WALK = new Map(); // by name: {J, x, z, there, t}
-  const LIKES = { bobobson: "drums", rince: "lute", vroku: "gurdy", duke: "fiddle", wingnut: "banjo", storm: "horn", bill: "squeezebox", rook: "horn", hern: "fiddle", tico: "banjo", mort: "gurdy", sol: "whistle", pip: "chimes", tyto: "horn", bjorn: "drums", juniper: "lute", fennel: "chimes", ...RESIDENTS.each("plays") }; // prettier-ignore
+  const LIKES = { bobobson: "drums", rince: "lute", vroku: "gurdy", duke: "fiddle", storm: "horn", bill: "squeezebox", hern: "fiddle", tico: "banjo", mort: "gurdy", sol: "whistle", pip: "chimes", tyto: "horn", bjorn: "drums", juniper: "lute", fennel: "chimes", ...RESIDENTS.each("plays") }; // prettier-ignore
   const place = (J, n) => {
     // round the fire, or in a line to both sides of who began
     const m = folk([...J.crew.keys()].find(id => typeof id === "number")) || A.st.me,
@@ -643,6 +683,93 @@ const JAM = (() => {
     b.path = b.then = b.job = null;
     b.stop = true;
     WALK.set(b.name, { J, n, part: want, on: /^(bass|drums)$/.test(on) ? on : like && !/^(bass|drums)$/.test(like) ? like : on, t: 0, there: false }); // prettier-ignore
+  };
+  // A held resident may ask to join a nearby jam on the page that leads it.
+  // Use the same roster and performance as the other musicians, not just a pose.
+  // The host's player choices, body and save are not used for the resident.
+  const seatTarget = b => {
+    // A floating character who is settled in place can play too; instruments.js
+    // also supports bodies without hands. The automatic invitation's leg test
+    // is for walking over, not for a seat that is already there.
+    if (
+      !b ||
+      !b.held ||
+      b.guest ||
+      !known(b.name) ||
+      folk(b.name) !== b ||
+      !b.K.acts ||
+      b.deck ||
+      b.fly ||
+      b.up ||
+      b.air > 0.1 ||
+      b.inn ||
+      b.rider ||
+      H.indoors() ||
+      TOGETHER.visiting()
+    )
+      return null;
+    // Somebody already in another roster (including one led by a guest) cannot
+    // take a second instrument. Nor can somebody walking to a pending part.
+    if (WALK.has(b.name) || [...JAMS.values()].some(J => J.crew.has(b.name) || J.seatGone?.has(b.name))) return null;
+    let best = null,
+      d = REACH;
+    for (const J of JAMS.values()) {
+      if (!leads(J) || !J.ready || !J.song || J.soft || J.crew.has(b.name) || J.crew.size >= CREW) continue;
+      const part = free(J)[0];
+      if (part === undefined) continue;
+      for (const id of J.crew.keys()) {
+        const o = folk(id);
+        if (!o || o === b || o.deck || o.fly) continue;
+        const r = Math.hypot(o.x - b.x, o.z - b.z);
+        if (r < d) ((best = { J, part }), (d = r));
+      }
+    }
+    return best;
+  };
+  const seatPlaying = b => {
+    const w = b && WALK.get(b.name);
+    return !!(w && w.seat === b && leads(w.J) && JAMS.get(w.J.id) === w.J && w.J.crew.has(b.name));
+  };
+  // Called at every end of the seat's action, including permission revocation
+  // and body replacement. A pending automatic walk on this host is stopped too.
+  const seatLeave = b => {
+    if (!b || b.guest) return false;
+    const w = WALK.get(b.name),
+      own = folk(b.name) === b;
+    let done = false;
+    for (const J of JAMS.values()) {
+      if (!leads(J) || !(own || (w && w.J === J && w.seat === b))) continue;
+      if (J.crew.has(b.name)) {
+        leave(J, b.name, b);
+        changed(J);
+        done = true;
+      }
+    }
+    if (w && leads(w.J) && (own || w.seat === b)) {
+      WALK.delete(b.name);
+      TREK.forget(b);
+    } else if (w && w.seat === b && !leads(w.J)) {
+      // Defensive cleanup if leadership changed while this seat had a part.
+      // Remove our local copy and ask the leader to retire that one resident;
+      // never publish a foreign roster as its leader.
+      retireSeat(w.J, b.name, b);
+      w.J.seatGone.set(b.name, true);
+      tell(w.J.by, { a: "join", id: w.J.id, w: b.name, p: -1 });
+    }
+    return done;
+  };
+  const seatJoin = (b, prepare) => {
+    if (seatPlaying(b)) return true;
+    const q = seatTarget(b);
+    if (!q) return false;
+    const { J, part } = q,
+      on = J.song.parts[part].on;
+    prepare();
+    // The part is free, so takes cannot move or oust another musician.
+    takes(J, b.name, part, on);
+    WALK.set(b.name, { J, there: true, t: 0, part, on, seat: b });
+    changed(J);
+    return seatPlaying(b);
   };
   const holds = b => !b.guest && WALK.has(b.name) && folk(b.name) === b;
   const live = (b, dt) => {
@@ -1064,6 +1191,8 @@ const JAM = (() => {
     }
     for (const b of bits) {
       const k = b.t / b.l;
+      // (through one's own eyes a note right before them would be as large as a house)
+      if (VIEW.on && len(sub(b.p, VIEW.head().at)) < 10) continue;
       out.dot(b.p, b.r * (0.5 + Math.min(1, b.t * 5) * 0.7), b.c, Math.min(1, (1 - k) * 2), { s: b.star ? 2 : 11, add: b.star ? 1 : 0.15, r: b.star ? b.t * 6 : 0.22 * Math.sin(b.t * 6 + b.w) }); // prettier-ignore
     }
     // the fire takes part
@@ -1410,6 +1539,10 @@ const JAM = (() => {
     holds,
     live,
     near,
+    seatPlaying,
+    seatCanJoin: b => !!seatTarget(b),
+    seatJoin,
+    seatLeave,
     // do I play?
     get on() {
       return !!mineIn();

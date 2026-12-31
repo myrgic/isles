@@ -81,6 +81,10 @@ const FOLDS = (() => {
     }
     const calls = !$("call").hidden;
     if (calls) tile("Call the dragon", H.drawing("Call the dragon"), () => $("call").onclick(), "G", "wide");
+    if (!H.away()) {
+      if (GLASS.may) tile("Spyglass", H.drawing("Spyglass"), GLASS.open, "V", "wide");
+      tile("Change the view", H.drawing("Change the view"), VIEW.next, "Q", "wide");
+    }
     // (and out of wherever one is stuck)
     if (!H.away()) tile("Take me home", H.drawing("Take me home"), H.home, "", calls ? "wide" : "wide all");
     for (const m of document.querySelectorAll("#moods [data-mood]"))
@@ -202,7 +206,8 @@ const FOLDS = (() => {
     const seen = new Set();
     if (show)
       for (const q of L) {
-        if (!q.on || seen.has(q.on) || seen.size > 3) continue;
+        // (a bench, the fire: they can be looked at and pointed at, and have no sign over them)
+        if (!q.on || q.on.spot || seen.has(q.on) || seen.size > 3) continue;
         const p = mine(q.on);
         if (!p) continue;
         seen.add(q.on);

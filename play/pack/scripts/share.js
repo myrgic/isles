@@ -38,7 +38,7 @@ const SHARE = (() => {
     visit: {
       title: "Have friends over",
       says: "My door is open on Myrgic Isles. Come over:",
-      about: "Whoever opens it lands on your isles while your door is open. Keep this page in front.",
+      about: "Whoever opens it lands on your isles while your door is open. Leave this page open.",
       scan: "Point a phone's camera at it",
     },
     game: {
@@ -141,7 +141,11 @@ const SHARE = (() => {
     if (o.kind === "invite") return invite(p);
     const K = KINDS[o.kind],
       said = el("p", "dim", ""),
-      back = o.back ? [button("Back", () => o.back(H.show))] : [];
+      back = o.back ? [button(o.kind === "eidolon" && o.shown ? "Hide QR" : "Back", () => o.back(H.show))] : [];
+    if (o.kind === "eidolon" && o.current && !o.current()) {
+      now = null;
+      return p.append(el("p", "", "That link is no longer available."), ...back);
+    }
     said.setAttribute("role", "status");
     if (o.kind === "eidolon" && !o.shown) {
       p.append(
@@ -190,7 +194,8 @@ const SHARE = (() => {
             "p",
             "",
             o.kind === "eidolon"
-              ? o.name + "'s link, for your own agent and nobody else."
+              ? o.name +
+                  "'s link is a key. Scan it on your own phone, or copy it for your own agent. Don't post it where others read along."
               : (o.name ? o.name + ". " : "") + K.about,
           ),
           f,
@@ -278,11 +283,13 @@ const SHARE = (() => {
   const take = ({ text = "", file: body = "" }) => {
     const t = String(text).slice(0, 2e4),
       l = LOOKCODE.find(t),
-      v = /#visit=([a-z2-9]+)/.exec(t),
+      v = /([^\s<>"']*)#visit=([a-z2-9]+)/.exec(t),
       g = /GREENHORN-[\w-]+\.[a-z0-9]{4}/.exec(t);
     if (body) due = { came: true, body: String(body).slice(0, MOST + 1) };
-    else if (v) return follow("#visit=" + v[1]);
-    else if (g) due = { came: true, figure: g[0] };
+    else if (v) {
+      if (!ENVIRONMENT.visitAllowed(v[0])) return H.toast(ENVIRONMENT.mismatch, "Another build");
+      return follow("#visit=" + v[2]);
+    } else if (g) due = { came: true, figure: g[0] };
     else if (l) due = { came: true, look: l };
     else if (/isles-relay\.|#constellation=/.test(t)) due = { came: true, key: true };
     // (a character or a pack that was sent as plain words)
@@ -457,8 +464,27 @@ const SHARE = (() => {
     },
     after = f => (H.settling() ? void setTimeout(after, 1000, f) : f());
 
+  // An invitation is a bearer. A change of page, close, or revoked/rotated
+  // link discards the rendered code and the private page model.
+  const closeKey = () => {
+    if (!now || now.kind !== "eidolon") return;
+    now = null;
+    const p = $("page");
+    if (p.dataset.tab === "share") p.replaceChildren();
+  };
+  const checkKey = () => {
+    if (now && now.kind === "eidolon" && now.current && !now.current()) {
+      const back = now.back;
+      closeKey();
+      if ($("book").open && $("page").dataset.tab === "share" && back) back(H.show);
+    }
+  };
   return {
+    closeKey,
+    checkKey,
     HASH: /^#(visit=|figure=|look=|shared$|invite$|friend$)/,
+    menu,
+    copy,
     start: h => {
       H = h;
       addEventListener("hashchange", called);

@@ -73,8 +73,7 @@ const SLED = (() => {
     ready();
     SOUND.pop();
     document.body.classList.add("sledding");
-    if (!H.S.firsts.sled) {
-      H.S.firsts.sled = 1;
+    if (SAVE.first("sled")) {
       H.toast(
         "Point the sledge, push off, and lean to steer. The penguins are looking forward to it.",
         "Penguin bowling",

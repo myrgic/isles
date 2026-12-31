@@ -19,7 +19,7 @@ const B3_ISLES = (() => {
   ];
   // a place on an island, from its middle: [toward the water, across]
   const placeOn = (i, [u, v]) => [i.x + i.dx * u + i.dz * v, i.z + i.dz * u - i.dx * v];
-  // (they have been made wider twice, and lie farther apart since. How they lay before, for what somebody had put out on them: isles.js, widen. [x, z, how wide], and what stood there: [then], [now])
+  // (they have been made wider twice, and lie farther apart since. How they lay before, for what somebody had put out on them: oldsaves.js, widen. [x, z, how wide], and what stood there: [then], [now])
   const APART2 = 1.5,
     WIDE = 1.9,
     OUT = 1.35,
@@ -287,9 +287,12 @@ const B3_ISLES = (() => {
       k = 1 + 0.09 * Math.sin(a * 2 + i.p) + 0.06 * Math.sin(a * 3 + i.p * 2.3) + 0.035 * Math.sin(a * 5 + i.p * 4);
     return Math.hypot(dx, dz) / (i.r * k);
   };
+  // how wide a landing stage is, from its middle to its edge: two can pass on it, and at its end there is a broad place to stand about on. u: how far out along it
+  const HEAD = { half: 13, long: 16, stem: 7.5 },
+    dockHalf = (i, u) => (u > i.end - HEAD.long ? HEAD.half : HEAD.stem);
   // a landing stage goes out to where a boat floats, on either side of it: the shore of one island runs further out than another's (those somebody has made keep theirs: what lies around them was laid out by it)
   for (const i of L)
-    for (const v of i.old ? [] : [15.5, -15.5]) {
+    for (const v of i.old ? [] : [21, -21]) {
       let u = i.r * 0.9;
       while (u < i.r * 1.6 && out(i, i.x + i.dx * u + i.dz * v, i.z + i.dz * u - i.dx * v) < 1.13) u++;
       i.end = Math.max(i.end, u + 30);
@@ -308,11 +311,11 @@ const B3_ISLES = (() => {
     pine: (d, x, z) => 27 * sm(0.72, 0.05, d) + 1.1 * Math.sin(x * 0.09) * Math.cos(z * 0.1) * sm(0.8, 0.5, d),
     ember: d => 36 * sm(0.62, 0.17, d) - (d < 0.17 ? 6 * sm(0.17, 0.1, d) : 0),
     loose: (d, x, z) => 3.4 * sm(0.78, 0.35, d) + 0.5 * Math.sin(x * 0.12 + 1) * Math.cos(z * 0.11) * sm(0.8, 0.5, d),
-    // (level where the chess board lies)
+    // (level where the chess board lay)
     lantern: (d, x, z) => {
       const y = 4.6 * sm(0.75, 0.25, d) + 1.0 * Math.sin(x * 0.11) * Math.sin(z * 0.1) * sm(0.8, 0.5, d),
         i = L.find(q => q.id === "lantern"),
-        [u, v] = PLAN.lantern.CHESS,
+        [u, v] = PLAN.lantern.WAS,
         k = sm(52, 38, Math.hypot(x - i.dx * u - i.dz * v, z - i.dz * u + i.dx * v));
       return y + (2.2 - y) * k;
     },
@@ -503,6 +506,15 @@ const B3_ISLES = (() => {
       ];
     }
   // a crooked bridge of planks from one place to another, with a rope on either side. w: half as wide
+  // whatever is wrong with the land out of a pack, the rest of the isles is there all the same: what of it was built till then stays. (Those of ours may well say so out loud)
+  const unharmed = (i, f) => {
+    if (!i.lay || !i.lay.brought) return f();
+    try {
+      f();
+    } catch (e) {
+      console.warn("The land of " + i.name + " isn't whole: " + e);
+    }
+  };
   const boards = (M, [x0, z0], [x1, z1], { f, beam, wood, r, w = 4.7 }) => {
     // (either end goes on inland until it lies on something that doesn't rise any more)
     const far = Math.hypot(x1 - x0, z1 - z0),
@@ -650,6 +662,7 @@ const B3_ISLES = (() => {
             const w = TREE[k][1];
             if (!byHand && trees.some(t => Math.hypot(t[0] - x, t[1] - z) < (w + TREE[t[2]][1]) / 2))
               return (left = [x, z]) && false;
+            if (!byHand && !rooted(x, z, a)) return (left = [x, z]) && false;
             trees.push([x, z, k]);
             return O.K[k](M, x, z, s * TREE[k][0], ...a);
           },
@@ -665,6 +678,36 @@ const B3_ISLES = (() => {
           },
         },
       );
+  // does something stand here that nothing may grow into? w: how wide what would grow there is, 6 for a tree. A swing goes to and fro
+  const crowded = (i, x, z, w) => {
+    const P = PLAN[i.id];
+    return ((P && P.props) || []).some(([k, a, b]) => {
+      const at = P.uv ? [i.x + i.dx * a + i.dz * b, i.z + i.dz * a - i.dx * b] : [i.x + a, i.z + b];
+      return Math.hypot(x - at[0], z - at[1]) < (k === "w_swing" ? 20 : 3) + w;
+    });
+  };
+  // is there ground for a tree: dry, no edge of a cliff, no wall and no path, not in the way ashore or in a house, and as high as it is put up. (In the swamp they stand in the water on roots of their own, and are meant to)
+  const rooted = (x, z, a) => {
+    const g = h(x, z),
+      o = a.find(q => q && q.y !== undefined),
+      i = L.reduce((m, i) => (Math.hypot(i.x - x, i.z - z) < Math.hypot(m.x - x, m.z - z) ? i : m));
+    if (i.id === "marsh") return true;
+    if (g < SEA + 1.2 || (o && Math.abs(o.y - g) > 2)) return false;
+    if (i.cut && OLDLAND.trod(i.id, x - i.x, z - i.z) > 0.3) return false;
+    // (where one comes ashore the way is open, and no crown grows into a house)
+    const u = (x - i.x) * i.dx + (z - i.z) * i.dz,
+      v = Math.abs((x - i.x) * i.dz - (z - i.z) * i.dx),
+      home = PLAN[i.id] && PLAN[i.id].HOUSE;
+    if (u > (i.quay || i.r * 0.84) - 44 && v < HEAD.stem + 9) return false;
+    if (home && Math.hypot(x - i.x - home[0], z - i.z - home[1]) < 36) return false;
+    // (nor into a swing, nor right beside a bench or whatever else is put there)
+    if (crowded(i, x, z, 6)) return false;
+    for (let k = 0; k < 8; k++) {
+      const d = h(x + Math.sin(k * 0.785) * 2.4, z + Math.cos(k * 0.785) * 2.4) - g;
+      if (d < -2.4 || d > 3.6) return false;
+    }
+    return true;
+  };
   // what grows on an island that is made in the game: `grow` in it says how much of each, 1 some, 2 lots
   const grow = (M, i, { f, strew, trunk, beam, r, lit }) => {
     const G = i.made.grow,
@@ -803,6 +846,42 @@ const B3_ISLES = (() => {
       },
     });
   };
+  // is all of it wanted now, or only its shape, till the rest has been made beside the page (stream.js)?
+  const whole = i => typeof STREAM === "undefined" || STREAM.near(i);
+  // an island as one sees it from far off: how high it is, in the colours of its beach and its land, in some hundred pieces
+  const rough = (M, i, t) => {
+    const sand = mul(H(i.sand), i.id === "ember" ? 1.05 : t.stars ? 1.1 : 1.42),
+      land = i.id === "frost" ? mul(H(i.land), 1.5) : H(i.land),
+      rock = mul(
+        i.cut && OLDLAND.LAND[i.id] && OLDLAND.LAND[i.id].rock
+          ? H(OLDLAND.LAND[i.id].rock)
+          : mix(land, H(0x8a7a68), 0.6),
+        0.9,
+      ), // (its cliffs)
+      n = 40,
+      rings = 13,
+      wide = i.r * (i.arms ? 1.45 : 1.2),
+      P = [];
+    for (let j = 0; j <= rings; j++)
+      P.push(
+        Array.from({ length: n }, (_, k) => {
+          const a = (k / n) * TAU,
+            d = wide * (j / rings) ** 0.8,
+            x = i.x + Math.cos(a) * d,
+            z = i.z - Math.sin(a) * d;
+          return [x, Math.max(-6, h(x, z)), z];
+        }),
+      );
+    for (let j = 0; j < rings; j++)
+      for (let k = 0; k < n; k++) {
+        const q = [P[j][k], P[j + 1][k], P[j + 1][(k + 1) % n], P[j][(k + 1) % n]],
+          y = q.map(p => p[1]),
+          top = Math.max(...y);
+        if (top < SEA - 1) continue;
+        const steep = (top - Math.min(...y)) / (wide / rings);
+        M.quad(...q, steep > 0.9 ? rock : top < SEA + 2.6 ? sand : land, 0, 0);
+      }
+  };
   if (O)
     O.A.isles = (M, t) => {
       // (the hour is said for each picture: lamps are built lit, as what gets light when it is dark, kinds 1.5 and 1.25)
@@ -927,6 +1006,8 @@ const B3_ISLES = (() => {
           }
           quad(x, z, x + w, z + w);
         };
+      const bootTrace = globalThis.__ISLES_BOOT_TRACE__;
+      bootTrace?.begin("land.water.mesh");
       for (let x = -far; x < far; x += sq) for (let z = -far; z < far; z += sq) cut(x, z, sq);
       for (let x = -wide; x < wide; x += 256)
         for (let z = -wide; z < wide; z += 256) if (x < -far || x >= far || z < -far || z >= far) cut(x, z, 256);
@@ -941,7 +1022,15 @@ const B3_ISLES = (() => {
             ][k];
           if (j === -3) quad(...c);
         }
+      bootTrace?.end("land.water.mesh");
+      let island = 0;
+      bootTrace?.begin("land.island.meshes", 0, L.length);
       for (const i of L) {
+        if (!whole(i)) {
+          rough(M, i, t);
+          continue;
+        }
+        bootTrace?.begin("land.island.mesh", island + 1, L.length);
         const sand = mul(H(i.sand), i.id === "ember" ? 1.05 : t.stars ? 1.1 : 1.42),
           land = H(i.land),
           path = mix(sand, H(0xc9a870), 0.5),
@@ -1051,7 +1140,7 @@ const B3_ISLES = (() => {
             only: (x, z) => z > edge && i.grid.h(x, z) > -10.9,
           });
           OLDLAND.draw(M, i, { sand, paint: (x, z) => corner(x, z)[0], num: (x, z) => corner(x, z)[1] });
-        } else if (i.cut) OLDLAND.draw(M, i, { sand, paint, num });
+        } else if (i.cut) unharmed(i, () => OLDLAND.draw(M, i, { sand, paint, num }));
         else
           M.ground(0, wide, rings, sectors, f, paint, {
             num,
@@ -1069,7 +1158,7 @@ const B3_ISLES = (() => {
             i.x + i.dx * u,
             y0 - 0.6 + (Math.round((u - from) / 2.6) % 2) * 0.03,
             i.z + i.dz * u,
-            8,
+            dockHalf(i, u) * 2,
             0.6,
             2.64,
             mul(wood, 0.84 + r() * 0.26),
@@ -1077,40 +1166,46 @@ const B3_ISLES = (() => {
             0,
             yaw,
           );
-        for (let u = from + 6; u < i.end + 1; u += 9)
+        for (let u = i.end - 1; u > from + 2; u -= u > i.end - 14 ? 12.5 : 11)
           for (const q of [-1, 1]) {
-            const x = i.x + i.dx * u + i.dz * q * 4.2,
-              z = i.z + i.dz * u - i.dx * q * 4.2;
+            const w = dockHalf(i, u) + 0.2,
+              x = i.x + i.dx * u + i.dz * q * w,
+              z = i.z + i.dz * u - i.dx * q * w;
             M.lathe(
               x,
               z,
               [
-                [0.5, -9],
-                [0.5, y0 + 1.5],
-                [0.3, y0 + 1.9],
+                [0.75, -9],
+                [0.75, y0 + 2],
+                [0.45, y0 + 2.6],
               ],
               7,
               H(0x7a5638),
             );
           }
-        {
-          const x = i.x + i.dx * (i.end - 1) + i.dz * 4.2,
-            z = i.z + i.dz * (i.end - 1) - i.dx * 4.2;
+        // (a lamp on each side of its broad end, and a ladder down either side for whoever comes swimming)
+        for (const q of [-1, 1]) {
+          const x = i.x + i.dx * (i.end - 1) + i.dz * q * (HEAD.half + 0.2),
+            z = i.z + i.dz * (i.end - 1) - i.dx * q * (HEAD.half + 0.2);
           M.lathe(
             x,
             z,
             [
-              [0.4, y0],
-              [0.3, y0 + 8],
+              [0.45, y0],
+              [0.35, y0 + 9],
             ],
             6,
             H(0x4a3a34),
           );
-          M.ball(x, y0 + 8.8, z, 1, 1.2, 1, LIT ? [1.5, 1.2, 0.6] : [1.1, 1, 0.8], {
+          M.ball(x, y0 + 9.9, z, 1.1, 1.3, 1.1, LIT ? [1.5, 1.2, 0.6] : [1.1, 1, 0.8], {
             seg: 8,
             rows: 5,
             kind: 1.5,
           });
+          const at = (u, v) => [i.x + i.dx * u + i.dz * v, i.z + i.dz * u - i.dx * v],
+            v = q * (HEAD.half + 0.45);
+          for (const e of [-1.5, 1.5]) M.box(...((p => [p[0], -5, p[1]])(at(i.end - 8 + e, v))), 0.4, y0 + 7.4, 0.4, H(0x7a5638), 0, 0, yaw); // prettier-ignore
+          for (let k = 0; k < 4; k++) M.box(...((p => [p[0], -3.6 + k * 1.4, p[1]])(at(i.end - 8, v))), 0.36, 0.34, 3.2, wood, 0, 0, yaw); // prettier-ignore
         }
         // a pole, a log, a splinter: from a to b, so thick at each end
         const beam = (a, b, r0, r1, col, kind = 0, seg = 7, turn = 0) => {
@@ -2307,12 +2402,13 @@ const B3_ISLES = (() => {
         }
         M.stands.push(...big);
         if (i === L[0] && typeof LOST !== "undefined") LOST.lookouts(M);
+        if (typeof LOOSE !== "undefined") LOOSE.build(M, i, { f, lit: LIT });
         if (i.grid) hearthside(M, i, { f, beam, trunk, wood, lit: LIT, r });
         if (i === L[0] && typeof BOATS !== "undefined") BOATS.pier(M, i, { f, beam, wood, r });
         if (i.arms) {
           const N = OLDLAND.LAND[i.id].shape,
             stone = H(OLDLAND.LAND[i.id].rock);
-          SHORES.dress(M, i, { f, block: OLDLAND.block, K, r, lit: LIT, beam, trunk, rock: stone, moss: mul(H(OLDLAND.LAND[i.id].green || i.land), 0.92), off: (x, z) => OLDLAND.off(i.id, x, z) }); // prettier-ignore
+          unharmed(i, () => SHORES.dress(M, i, { f, block: OLDLAND.block, K, r, lit: LIT, beam, trunk, rock: stone, moss: mul(H(OLDLAND.LAND[i.id].green || i.land), 0.92), off: (x, z) => OLDLAND.off(i.id, x, z) })); // prettier-ignore
           for (const [a, b, w] of N.planks || []) {
             const [p, q] = [N.at(a), N.at(b)];
             boards(M, [i.x + p[0], i.z + p[1]], [i.x + q[0], i.z + q[1]], { f, beam, wood, r, w });
@@ -2325,6 +2421,7 @@ const B3_ISLES = (() => {
             clear: (x, z, w) =>
               !(typeof B3_MORE !== "undefined" && B3_MORE.taken(i, i.x + x, i.z + z, w)) &&
               !(i.lay && SHORES.held(i.lay, x, z, w)) &&
+              !crowded(i, i.x + x, i.z + z, Math.max(w, 5)) &&
               !(
                 i.grid &&
                 z > -160 &&
@@ -2335,9 +2432,13 @@ const B3_ISLES = (() => {
               (typeof LOST === "undefined" || LOST.clear(i.id, x, z, w)),
           });
         if (typeof B3_MORE !== "undefined") B3_MORE.lay(M, i, { f, beam, lit: LIT });
+        bootTrace?.end("land.island.mesh", ++island, L.length);
       }
+      bootTrace?.end("land.island.meshes", island, L.length);
+      bootTrace?.begin("land.details");
       if (typeof INDOORS !== "undefined") INDOORS.build(M, B3_ISLES);
       if (typeof WINTER !== "undefined") WINTER.build(M, B3_ISLES);
+      bootTrace?.end("land.details");
       return {
         env: Object.assign(
           K.env(t, {
@@ -2346,7 +2447,7 @@ const B3_ISLES = (() => {
             wat: t.stars ? H(0x0f3466) : t.day === 0.35 ? H(0x2a5a94) : H(0x1f7fb0),
             wat2: t.stars ? H(0x245a92) : t.day === 0.35 ? H(0x5a86b8) : H(0x4cbccc),
             // (as far as one can see: b3dgl.js draws no further than `far`)
-            fog: [420, 3300, 0.96, 0],
+            fog: [260, 2700, 0.97, 0],
             far: 3400,
           }),
         ),
@@ -2359,11 +2460,16 @@ const B3_ISLES = (() => {
         },
       };
     };
-  O.A.isles.about = 57e6; // (b3darena.js: how much room it wants, with a little over)
+  // (b3darena.js: how much room it wants, with a little over; tools/isles-land.js says when it is too little. For a part of it only what a part needs: a phone has none to spare)
+  if (O)
+    Object.defineProperty(O.A.isles, "about", {
+      get: () => (typeof STREAM !== "undefined" && STREAM.part ? 12e6 : 64e6),
+    });
   return {
     L,
     trees,
     blooms,
+    dockHalf,
     LAVA,
     h,
     at,

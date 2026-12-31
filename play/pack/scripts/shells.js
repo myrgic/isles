@@ -58,8 +58,7 @@ const SHELLS = (() => {
         GRIP.scoop([s.x, s.y + 0.4, s.z], "shell", s.k);
         earn(1, s.x, s.y + 6, s.z);
         SOUND.find(H.S.beach.got.length);
-        if (!H.S.firsts.shell) {
-          H.S.firsts.shell = 1;
+        if (SAVE.first("shell")) {
           H.toast("The Duke plays cards for them, at the round table on Hearth Isle.", "A shell");
         }
         H.keep();

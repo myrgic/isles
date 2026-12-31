@@ -20,6 +20,6 @@ const SPEED = {
     if (Number.isFinite(v)) this.own = Math.min(this.most, Math.max(this.least, v));
     return this.by;
   },
-  // whom it is for: people, those a player has made too
-  evens: b => !b.K.flies && Object.hasOwn(WORDS.names, b.name),
+  // whom it is for: people, those a player has made too, and whoever plays in the form they have in another world (engram.js)
+  evens: b => !b.K.flies && Object.hasOwn(WORDS.names, ENGRAM.real(b.name)),
 };

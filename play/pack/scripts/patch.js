@@ -168,8 +168,7 @@ const PATCH = (() => {
     if (what === "water") SOUND.plop(m.x, m.z, 1);
     if (H.visiting()) return H.ask({ do: what, l: L, k });
     run(what, L, k);
-    if (!H.S.firsts.patch) {
-      H.S.firsts.patch = 1;
+    if (SAVE.first("patch")) {
       H.log("Put something in the patch at home.");
     }
   };
@@ -260,7 +259,7 @@ const PATCH = (() => {
         id: w.id,
         name: w.name,
         n: Math.max(4, Math.min(24, Math.round((w.green || w.buy) / 9))),
-        got: () => ((H.S.have[w.id] = 1), H.toast("It's under Create, to put out where you like.", w.name)),
+        got: () => (SAVE.give(w.id), H.toast("It's under Create, to put out where you like.", w.name)),
       });
     }
     const p = Object.keys(GREEN.PIECES).filter(k => !g.own[k] && GREEN.PIECES[k][5])[1];
@@ -485,12 +484,11 @@ const PATCH = (() => {
       who.hi = 1;
       restock();
       say(
-        H.S.firsts.nettle
+        SAVE.had("nettle")
           ? "Looking for " + nm(wish()) + " today. Five jars, double shells."
           : "Nettle. I trade. You've sixty-four holes there and nothing in them, which is a crime where I'm from.",
       );
-      if (!H.S.firsts.nettle) {
-        H.S.firsts.nettle = 1;
+      if (SAVE.first("nettle")) {
         H.log("Met Nettle, who trades, by the patch.");
       }
     } else if (l > 70) who.hi = 0;

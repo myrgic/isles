@@ -311,6 +311,7 @@ const BAND = (() => {
     return m;
   };
   const play = (S, on, m, t, long, v, { slide = 0, drone = false } = {}) => {
+    if (document.hidden) return; // (the clock of the sound stands still then: ajar.js)
     if (!C || !S || S.gone) return;
     if (t < C.currentTime) t = C.currentTime + 0.002;
     if (busy > MOST && (v < 0.5 || busy > MOST * 1.5)) return;

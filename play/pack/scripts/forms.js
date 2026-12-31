@@ -2998,5 +2998,7 @@ const FORMS = (() => {
       h = TALL(n) / n;
     return [TALL(n) - 0.5 * h, 1.7 * h];
   };
-  return { add, drop, here, KINDS, become, head, measure, SIZES, PARTS, PARTED, COLOURS, WALKS, START, CAST, DRESS, SKINS, HAIRS, clean, build, chance, start, redress, tipsOf, TALL }; // prettier-ignore
+  // (the strokes of a face, for whoever draws a body of their own: easel.js)
+  const FACES = { EYES, BROWS, MOUTHS };
+  return { FACES, add, drop, here, KINDS, become, head, measure, SIZES, PARTS, PARTED, COLOURS, WALKS, START, CAST, DRESS, SKINS, HAIRS, clean, build, chance, start, redress, tipsOf, TALL }; // prettier-ignore
 })();

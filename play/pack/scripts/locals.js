@@ -225,22 +225,6 @@ const LOCALS = (() => {
           return STORM.COLD;
         },
       },
-      rook: {
-        name: "Rook",
-        isle: "lantern",
-        at: FOLK_AT.lantern[1],
-        size: 17,
-        likes: ["i_glow", "i_apple", "d_cake"],
-        do: "chess",
-        first: "Oh! Hello. I'm Rook. Yes, like the bird. Yes, like the tower. And a bit like a toaster. Do you play?",
-        says: [
-          "I polish the bishops on Tuesdays. They never say thank you. They just look at you diagonally.",
-          "The lamp on my head? It blinks when I've had an idea. It's a very quiet lamp.",
-          "Knights are easy. Two along, one across, and pretend you meant it.",
-          "Everybody wants to be the queen. I'm happy in a corner.",
-          "I keep whatever shines. It's not stealing if it's filed.",
-        ],
-      },
       wisp: {
         name: "Wisp",
         isle: "loose",
@@ -410,7 +394,7 @@ const LOCALS = (() => {
     const w = H.words.things.find(t => (t.buy || t.green) && !H.S.have[t.id]),
       who = nameOf(k);
     if (h % 2 === 0 && w) {
-      H.S.have[w.id] = 1;
+      SAVE.give(w.id);
       H.toast(w.name + ". It's under Create, to put out where you like.", who + " gave you something");
     } else {
       H.earn(20 * h, b);
@@ -464,7 +448,6 @@ const LOCALS = (() => {
     yard: { word: "Boats and paint", go: () => COUNTER.open(BOATS.shop()) },
     stones: { word: "Stack stones", go: (k, b) => (STONES.go(b), daily(k, b)) },
     arrows: { word: "Shoot some arrows", go: (k, b) => (ARCHERY.go(b), daily(k, b)) },
-    chess: { word: "Play chess", go: (k, b) => (CHESS.come(), daily(k, b)) },
     trim: {
       word: "Get your armour trimmed",
       go: (k, b) => {

@@ -46,7 +46,7 @@ const DRIFT = (() => {
         turn = r() * TAU,
         way = r();
       if (I.h(x, z) > -10.5 || I.L.some(i => Math.hypot(i.x - x, i.z - z) < i.r + 230)) continue;
-      if (list.some(q => Math.hypot(q.x - x, q.z - z) < 460)) continue;
+      if (list.some(q => Math.hypot(q.x - x, q.z - z) < 460) || MARKS.any(x, z, 60)) continue;
       const id = list.length;
       list.push({
         id,
@@ -117,8 +117,7 @@ const DRIFT = (() => {
       if (d > 260) continue;
       if (!q.seen && left(q).length) {
         q.seen = true;
-        if (!H.S.firsts.drift) {
-          H.S.firsts.drift = 1;
+        if (SAVE.first("drift")) {
           H.toast("Gulls don't go round over nothing. Come alongside and it's yours.", "Something in the water");
         }
       }
@@ -150,17 +149,17 @@ const DRIFT = (() => {
       if (d > high) continue;
       const L = left(q);
       if (L.length && !night)
-        for (let k = 0; k < (q.mast ? 5 : 3); k++) {
+        for (let k = 0; k < (q.mast ? 7 : 4); k++) {
           const w = (k % 2 ? -1 : 1) * (0.42 + k * 0.05),
             r = 20 + k * 9,
             a = T * w + k * 2.1 + q.id,
             g = H.thing(
               "dg" + q.id + "_" + k,
               "gull",
-              V.trs([q.x + Math.cos(a) * r, 34 + k * 9 + Math.sin(T * 0.5 + k) * 4, q.z + Math.sin(a) * r], Math.atan2(-Math.sin(a) * w, Math.cos(a) * w), [0.95, 0.95, 0.95], 0, -0.34 * Math.sign(w)),
+              V.trs([q.x + Math.cos(a) * r, 34 + k * 9 + Math.sin(T * 0.5 + k) * 4, q.z + Math.sin(a) * r], Math.atan2(-Math.sin(a) * w, Math.cos(a) * w), [0.26, 0.26, 0.26], 0, -0.34 * Math.sign(w)),
               null,
               {},
-              [(T * (5 + k)) % TAU, 0.35 + 0.65 * Math.max(0, Math.sin(T * 0.7 + k * 1.7))],
+              [(T * (5 + k)) % TAU, 0.06 + 0.9 * Math.max(0, Math.sin(T * 0.7 + k * 1.7)) ** 2],
             ); // prettier-ignore
           g.far = high;
           s.mons.push(g);

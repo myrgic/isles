@@ -285,7 +285,6 @@ const MMO = (() => {
       rince: "Rince",
       bobobson: "Bobobson",
       vroku: "Vroku",
-      wingnut: "Wingnut",
       ...RESIDENTS.each("city"),
       storm: "Storm",
     },

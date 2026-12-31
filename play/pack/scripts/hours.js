@@ -12,14 +12,46 @@ const HOURS = (() => {
     WEEK = ["day", "eve", "dusk", "night"],
     // what each of the four looks like. day: how much of a day it is (the shader's uDay), lit: how far lamps and windows are up
     FOUR = {
-      day: Object.assign({}, T4.day, { wat: H(0x1f7fb0), wat2: H(0x4cbccc), day: 1, lit: 0, stars: 0 }),
-      eve: Object.assign({}, T4.eve, { wat: H(0x1f6f9c), wat2: H(0x58a8b4), day: 0.85, lit: 0.3, stars: 0 }),
-      dusk: Object.assign({}, T4.dusk, { wat: H(0x2a5a94), wat2: H(0x5a86b8), day: 0.35, lit: 1, stars: 0.18 }),
-      night: Object.assign({}, T4.night, { wat: H(0x0f3466), wat2: H(0x245a92), day: 0, lit: 1, stars: 1 }),
+      day: Object.assign({}, T4.day, {
+        wat: H(0x1f7fb0),
+        wat2: H(0x4cbccc),
+        crest: [1, 1, 1],
+        day: 1,
+        lit: 0,
+        stars: 0,
+      }),
+      eve: Object.assign({}, T4.eve, {
+        wat: H(0x1c5264),
+        wat2: H(0x709080),
+        crest: [2, 0.78, 0.5],
+        day: 0.85,
+        lit: 0.3,
+        stars: 0,
+      }),
+      dusk: Object.assign({}, T4.dusk, {
+        wat: H(0x2a4a80),
+        wat2: H(0x6a78ac),
+        crest: [1.6, 0.6, 0.72],
+        day: 0.35,
+        lit: 1,
+        stars: 0.18,
+      }),
+      night: Object.assign({}, T4.night, {
+        wat: H(0x0c2e60),
+        wat2: H(0x245a92),
+        crest: [0.7, 0.8, 1.05],
+        day: 0,
+        lit: 1,
+        stars: 1,
+      }),
     },
     // the first light is colder than the last, and the morning rosier than the evening
-    FIRST = Object.assign({}, FOUR.dusk, { sunC: [0.5, 0.46, 0.6], sky: [0.38, 0.42, 0.62], top: H(0x1c2c66), mid: H(0x5a6ca8), low: H(0xe0a8a4), fogC: H(0x8890bc), cloud: H(0xd8b0c4), cloud2: H(0x5c6498), stars: 0.3 }), // prettier-ignore
-    DAWN = Object.assign({}, FOUR.eve, { sunC: [0.95, 0.68, 0.5], sky: [0.5, 0.47, 0.54], top: H(0x4470b8), mid: H(0xc8a0b4), low: H(0xffd4a4), fogC: H(0xf0c4b4), cloud: H(0xffdcc8), cloud2: H(0xc890a4), wat: H(0x2478a4), wat2: H(0x64acbc), lit: 0.25, day: 0.8 }), // prettier-ignore
+    FIRST = Object.assign({}, FOUR.dusk, { sunC: [0.5, 0.46, 0.6], sky: [0.38, 0.42, 0.62], top: H(0x1c2c66), mid: H(0x5a6ca8), low: H(0xe0a8a4), fogC: H(0x8890bc), cloud: H(0xd8b0c4), cloud2: H(0x5c6498), wat: H(0x34507c), wat2: H(0x8084ac), stars: 0.3 }), // prettier-ignore
+    DAWN = Object.assign({}, FOUR.eve, { sunC: [0.95, 0.68, 0.5], sky: [0.5, 0.47, 0.54], top: H(0x5478b8), mid: H(0xd4a2c0), low: H(0xffc8b4), fogC: H(0xf2bcc4), cloud: H(0xffdcd4), cloud2: H(0xb884a8), wat: H(0x3c6488), wat2: H(0x9c9cb8), crest: [2, 0.85, 0.9], lit: 0.25, day: 0.8 }), // prettier-ignore
+    // the golden hour: the air is full of light, and the sea is dark under it
+    GOLD = Object.assign({}, FOUR.eve, { sunC: [1.02, 0.8, 0.46], sky: [0.56, 0.52, 0.44], top: H(0x5c90ba), mid: H(0xd2cba8), low: H(0xffe6ac), fogC: H(0xf6dcaa), cloud: H(0xfff0cc), cloud2: H(0xc4a488), wat: H(0x1c5a68), wat2: H(0x7c9c80), crest: [2, 0.95, 0.6], lit: 0.1, day: 0.95 }), // prettier-ignore
+    // and the last of the sun: all red, and the sea nearly without a colour
+    RED = Object.assign({}, FOUR.eve, { sunC: [1, 0.46, 0.26], sky: [0.5, 0.36, 0.42], top: H(0x40407c), mid: H(0xc4525c), low: H(0xff7a40), fogC: H(0xe87c5c), cloud: H(0xff9470), cloud2: H(0x7c3c5c), wat: H(0x2c3a50), wat2: H(0x84606a), crest: [2.4, 0.5, 0.42], lit: 0.7, day: 0.6, stars: 0.02 }), // prettier-ignore
     // [the hour, what it looks like then, and how much of each of the four it is, for whoever keeps a table of four]
     DAY = [
       [0, FOUR.night, [0, 0, 0, 1]],
@@ -27,16 +59,18 @@ const HOURS = (() => {
       [5.8, FIRST, [0, 0, 1, 0]],
       [6.8, DAWN, [0.3, 0.7, 0, 0]],
       [8.6, FOUR.day, [1, 0, 0, 0]],
-      [16.2, FOUR.day, [1, 0, 0, 0]],
-      [18.4, FOUR.eve, [0, 1, 0, 0]],
-      [20.3, FOUR.dusk, [0, 0, 1, 0]],
+      [15.8, FOUR.day, [1, 0, 0, 0]],
+      [17.4, GOLD, [0.4, 0.6, 0, 0]],
+      [18.5, FOUR.eve, [0, 1, 0, 0]],
+      [19.6, RED, [0, 0.65, 0.35, 0]],
+      [20.5, FOUR.dusk, [0, 0, 1, 0]],
       [21.8, FOUR.night, [0, 0, 0, 1]],
       [24, FOUR.night, [0, 0, 0, 1]],
     ],
-    COLOURS = ["sunC", "sky", "gnd", "top", "mid", "low", "fogC", "cloud", "cloud2", "wat", "wat2"];
+    COLOURS = ["sunC", "sky", "gnd", "top", "mid", "low", "fogC", "cloud", "cloud2", "wat", "wat2", "crest"];
   let now = null,
     pace = 0, // how many hours go by in a second, while it catches up
-    P = null,
+    P0 = null,
     W = [1, 0, 0, 0];
   // where the sun stands, and the moon: up in the east, over the south, down in the west
   const arc = (p, high, z) => {
@@ -76,23 +110,23 @@ const HOURS = (() => {
         pace += (clamp(d * 0.6, 0.3, 3) - pace) * Math.min(1, dt * 1.6);
         now = (now + Math.min(d, dt * pace)) % 24;
       }
-      P = at(now);
-      W = P.w;
+      P0 = at(now);
+      W = P0.w;
     },
     // at once, with nobody watching
     set: h => {
       now = h;
-      P = at(now);
-      W = P.w;
+      P0 = at(now);
+      W = P0.w;
     },
     get now() {
       return now;
     },
     get lit() {
-      return P ? P.lit : 0;
+      return P0 ? P0.lit : 0;
     },
     get stars() {
-      return P ? P.stars : 0;
+      return P0 ? P0.stars : 0;
     },
     // is it on its way to another hour?
     runs: aim => now !== null && Math.abs(((aim - now + 36) % 24) - 12) > 0.3,
@@ -107,7 +141,9 @@ const HOURS = (() => {
     },
     // cloud: how far it has clouded over, wet: how wet the ground is
     env: (E, cloud = 0, wet = 0) => {
-      if (!P) return E;
+      if (!P0) return E;
+      // (and as the waters have it that one is in: waters.js)
+      const P = WATERS.dress(P0);
       const l = 0.32 + 0.68 * Math.max(P.day, 0.1),
         grey = [0.52 * l, 0.58 * l, 0.66 * l],
         k = cloud * 0.8,
@@ -118,6 +154,10 @@ const HOURS = (() => {
         sky: g(P.sky, 0.95, k * 0.5),
         gnd: P.gnd,
         fogC: g(P.fogC),
+        fog: E.fog && WATERS.haze(E.fog),
+        crest: P.crest,
+        own: [...P.own.slice(0, 3).map(v => v * (1 - 0.4 * cloud)), P.own[3]],
+        shoal: P.shoal,
         wat: g(P.wat, 0.42, k * 0.6),
         wat2: g(P.wat2, 0.8, k * 0.6),
         day: P.day,
@@ -125,11 +165,13 @@ const HOURS = (() => {
           lit: Math.max(P.lit, cloud * 0.35),
           wet,
           cloud,
-          stars: P.stars * (1 - cloud),
+          stars: P.stars * (1 - cloud) * (1 - 0.8 * WATERS.mist),
+          sky: STARS.sky,
           dome: [g(P.fogC), g(P.low), g(mix(P.low, P.mid, 0.65), 0.92), g(P.mid, 0.84), g(P.top, 0.66)].flat(),
           clouds: [g(P.cloud, 1.02, k * 0.7), g(P.cloud2, 0.62, k * 0.8)].flat(),
           // (where they are, how large, and how bright)
-          orbs: [...P.sunAt, 0.9987, ...P.moonAt, 0.9993],
+          // (low down it is larger, as it is to every eye)
+          orbs: [...P.sunAt, 0.9987 - 0.0021 * (1 - sm(0.06, 0.42, P.sunAt[1])), ...P.moonAt, 0.9993],
           shine: [1 - cloud * 0.96, clamp(P.stars * 1.6 + (1 - P.day) * 0.5) * (1 - cloud * 0.96)],
         },
       });

@@ -70,7 +70,12 @@ const KEEPERS = (() => {
           do: "catch " + n,
           say: called(w) + ", " + kind(w).t,
         })),
-      ...(atTable(b) ? rivals(who).map(f => ({ do: "play " + f, say: "at the round table" })) : []),
+      ...(atTable(b)
+        ? rivals(who).map(f => ({
+            do: "play " + f,
+            say: "practice against a copied team at the round table, not a live challenge",
+          }))
+        : []),
       ...S.team.slice(1).map(m => ({ do: "front " + m.id, say: "put " + nm(m) + " in front" })),
       ...S.box.slice(-12).map(m => ({ do: "take " + m.id, say: "take " + nm(m) + ", level " + m.lv + ", along" })),
       ...S.box.slice(-12).map(m => ({ do: "free " + m.id, say: "let " + nm(m) + ", level " + m.lv + ", go" })),
@@ -85,7 +90,11 @@ const KEEPERS = (() => {
     const rare = q ? [] : about(b).filter(q => q.w.s);
     return (
       q
-        ? [plain(q.bout.view()), ...list(can)]
+        ? [
+            ...(q.foe ? ["Practice bout against a copied team; nobody else is taking turns."] : []),
+            plain(q.bout.view()),
+            ...list(can),
+          ]
         : [
             plain("With you: " + S.team.map(m => nm(m) + ", level " + m.lv + ", " + kind(m).t).join("; ") + "."),
             S.box.length
@@ -112,10 +121,14 @@ const KEEPERS = (() => {
       LOG.write("critter", name + " caught " + called(m) + ".", { who, kind: m.k, level: m.lv });
     } else if (q.foe && (r === "won" || r === "lost")) {
       if (r === "won") S.won[q.foe] = (S.won[q.foe] || 0) + 1;
-      LOG.write("battle", name + " " + r + " against " + H.name(q.foe) + " at the round table.", {
-        who,
-        won: r === "won",
-      });
+      LOG.write(
+        "battle",
+        name + " " + r + " a practice bout against a copy of " + H.name(q.foe) + "'s team at the round table.",
+        {
+          who,
+          won: r === "won",
+        },
+      );
     }
     H.keep();
   };
@@ -144,7 +157,13 @@ const KEEPERS = (() => {
           : f.team.map(([k, lv]) => CRITTERS.make(k, lv));
       for (const m of foes) S.seen[m.k] = 1;
       begin({ team: S.team, foes, who: H.name(w) }, { foe: w });
-      out = [H.name(w) + " tips out " + nm(foes[0]) + "."];
+      out = [
+        "Practice bout against a copied team, not a live challenge. " +
+          H.name(w) +
+          "'s copy tips out " +
+          nm(foes[0]) +
+          ".",
+      ];
     } else if (a === "front") {
       S.team.unshift(
         ...S.team.splice(
@@ -182,6 +201,7 @@ const KEEPERS = (() => {
     look,
     does,
     book,
+    atTable,
     // in the middle of a battle: its body should stay where it is
     busy: who => !!now(who),
     // the record of the last battle it saw to the end (record.js), or null

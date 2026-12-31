@@ -9,7 +9,6 @@ const UI = (() => {
       rince: "#b34d17",
       bobobson: "#33333d",
       duke: "#13734c",
-      wingnut: "#8f5a0c",
       ...RESIDENTS.each("hue"),
       storm: "#c2407c",
       echo: "#2c62b0",
@@ -94,7 +93,7 @@ const UI = (() => {
       logo = $("logo");
     // (the same letters have been there while it loaded: they stay where they are)
     logo.classList.toggle("same", !!$("boot"));
-    logo.replaceChildren(...[document.querySelector("#boot .mark")].filter(Boolean).map(m => m.cloneNode(true)));
+    logo.replaceChildren(...[document.querySelector("#boot .wordmark")].filter(Boolean).map(m => m.cloneNode(true)));
     $("anykey").textContent = document.body.classList.contains("touch") ? "Touch to start" : "Press any key";
     box.hidden = false;
     document.body.classList.add("titled");
@@ -141,6 +140,10 @@ const UI = (() => {
   };
   // ---- a little drawing for a thing that can be done, found by the word for it: the first that fits
   const DRAWN = [
+      [
+        /^spyglass/i,
+        "M3 14.500l3.500-1.500 1.300 3-3.500 1.500zM6.500 13l6-2.800 1.800 4.200-6.500 1.600zM12.500 10.200l7-3.700 2.500 5.800-7.700 2.100z",
+      ],
       [/^take me home/i, "M4 11.500L12 4.500l8 7M6.500 10v9.500h11V10M10 19.500v-5h4v5"],
       [
         /music|change part|^join in: /i,

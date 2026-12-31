@@ -20,7 +20,7 @@ const WYRM = (() => {
     led = false; // (somebody else flies her: arrival.js)
   const TAU = Math.PI * 2,
     SIZE = 36,
-    tame = () => !!H.S.firsts.dragon,
+    tame = () => !!SAVE.had("dragon"),
     d2 = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
   // where she can put herself down, as near to (x, z) as may be
   // (somewhere with nothing under her wings, or else anywhere she can stand)
@@ -103,13 +103,14 @@ const WYRM = (() => {
     if (PHOTO.on) PHOTO.shut();
     A.st.zoom *= 1.9;
     A.st.vis = 0;
-    if (!H.S.firsts.flown) {
-      H.S.firsts.flown = 1;
+    if (SAVE.first("flown")) {
       H.log("Flew for the first time.");
       H.toast(
         document.body.classList.contains("touch")
           ? "Point where you want to go. The arrows climb and dive."
-          : "Point where you want to go. Space climbs, C dives, Shift hurries.",
+          : document.body.classList.contains("padded")
+            ? "Point where you want to go. " + A.padName("zr") + " climbs, " + A.padName("zl") + " dives."
+            : "Point where you want to go. Space climbs, C dives, Shift hurries.",
         "Hold on",
       );
       H.wish("The first flight");
@@ -179,8 +180,7 @@ const WYRM = (() => {
     puff = 1.15;
     rest = 2.6;
     SOUND.fire();
-    if (!H.S.firsts.fire) {
-      H.S.firsts.fire = 1;
+    if (SAVE.first("fire")) {
       H.log("Asked a dragon to breathe fire. She was delighted.");
       H.wish("Fire!");
     }
@@ -382,7 +382,7 @@ const WYRM = (() => {
   const hello = () => {
     H.met(b);
     H.say(b, "You may stay. ...Oh, get on, then.");
-    H.S.firsts.dragon = 1;
+    SAVE.first("dragon");
     H.log("Made friends with the dragon.");
     H.toast("Get on whenever you like. From now on she comes when you call her.", "A friend with wings");
     H.keep();

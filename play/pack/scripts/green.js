@@ -573,8 +573,7 @@ const GREEN = (() => {
     bits(x, ground(x, z) + 1, z, [0.45, 0.32, 0.22], 10, 0);
     SOUND.thud();
     H.keep();
-    if (!H.S.firsts.weed) {
-      H.S.firsts.weed = 1;
+    if (SAVE.first("weed")) {
       H.toast("It only grows while its earth is wet. It'll tell you when it's thirsty.", nm(G.sow) + ", planted");
       H.log("Planted something on High Tide.");
     }
@@ -645,8 +644,7 @@ const GREEN = (() => {
     cut = { i, t: 0, n: 0, hits: 0 };
     turnTo(...place(i));
     labour("sow", 9);
-    if (!H.S.firsts.snip) {
-      H.S.firsts.snip = 1;
+    if (SAVE.first("snip")) {
       H.toast("Snip as the ring closes on the stalk. Three times.");
     }
   };
@@ -705,8 +703,7 @@ const GREEN = (() => {
     }
     xp(1 + q);
     H.keep();
-    if (!H.S.firsts.reap) {
-      H.S.firsts.reap = 1;
+    if (SAVE.first("reap")) {
       H.toast("Take it to the shed and hang it up. You can carry " + ARMS + ".", nm(b.k));
     }
   };
@@ -744,8 +741,7 @@ const GREEN = (() => {
         .join(", ") + ". And some trim, for the kitchen.",
       "In the jar",
     );
-    if (!H.S.firsts.jar) {
-      H.S.firsts.jar = 1;
+    if (SAVE.first("jar")) {
       H.log("Put up the first jar of something grown by hand.");
     }
     xp(L.length);
@@ -804,7 +800,7 @@ const GREEN = (() => {
         id: w.id,
         name: w.name,
         buy: w.green,
-        got: () => ((S.have[w.id] = 1), H.toast("It's under Create, to put out where you like.", w.name)),
+        got: () => (SAVE.give(w.id), H.toast("It's under Create, to put out where you like.", w.name)),
       });
     const h = H.words.hats.find(t => t.green && !MORE.mine().hats.includes(t.id));
     if (h)
@@ -813,7 +809,7 @@ const GREEN = (() => {
         name: h.name,
         buy: h.green,
         got: () => (
-          MORE.mine().hats.push(h.id),
+          MORE.hat(h.id),
           MORE.wear(S.me, h.id),
           H.toast("On it goes. You'll find it in your bag, under Hats.", h.name)
         ),
@@ -1090,8 +1086,7 @@ const GREEN = (() => {
         : "Nobody about yet. More for you.",
       nm(k),
     );
-    if (!H.S.firsts.circle) {
-      H.S.firsts.circle = 1;
+    if (SAVE.first("circle")) {
       H.log("Sat round the fire, and passed " + nm(k) + " about.");
     }
   };

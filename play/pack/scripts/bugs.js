@@ -18,7 +18,9 @@ const BUGS = (() => {
     B = null, // what is on: {kind, me, foe, cam, giants, co, ...}
     dt = 0,
     wild = [],
-    wildT = 2;
+    wildT = 2,
+    promptSerial = 0,
+    came = ""; // how the last battle ended, for playerBot
   const rnd = (a, b) => a + Math.random() * (b - a),
     clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
     ease = t => t * t * (3 - 2 * t),
@@ -85,6 +87,8 @@ const BUGS = (() => {
     };
 
   // ---- the numbers
+  // (every one of them has an id once a save was looked through, and one whose kind isn't here is put aside and kept)
+  SAVE.part("bugs", q => q && CRITTERS.heal(q));
   const mine = () => H.S.bugs || (H.S.bugs = CRITTERS.heal()),
     // (what one of them is, and what it could have learnt by when, is critters.js; what the numbers are, duel.js)
     { next, can, make } = CRITTERS,
@@ -396,6 +400,7 @@ const BUGS = (() => {
   function* ask(q, L, back, o = {}) {
     $("bugsay").textContent = q;
     let got = null;
+    const prompt = { id: ++promptSerial, text: q, choices: [] };
     const on = o.on,
       box = $("bugask"),
       put = (o, i) => {
@@ -407,9 +412,12 @@ const BUGS = (() => {
         }
         e.disabled = !!o.off;
         e.onclick = () => {
+          if (got !== null) return;
           SOUND.pop();
           got = i;
+          if (B && B.agentPrompt === prompt) B.agentPrompt = null;
         };
+        prompt.choices.push({ name: o.t, button: e });
         if (on && i >= 0) e.onfocus = e.onpointerenter = () => on(i);
         return e;
       };
@@ -418,6 +426,7 @@ const BUGS = (() => {
     box.dataset.n = L.length;
     box.hidden = false;
     B.asking = true;
+    B.agentPrompt = prompt;
     const f = box.children[o.first || 0] || box.querySelector("button:not(:disabled)");
     if (f) f.focus({ preventScroll: true });
     while (got === null) {
@@ -429,6 +438,7 @@ const BUGS = (() => {
     }
 
     B.asking = false;
+    if (B && B.agentPrompt === prompt) B.agentPrompt = null;
     box.hidden = true;
     box.replaceChildren();
     return got;
@@ -1008,11 +1018,21 @@ const BUGS = (() => {
       hit = null;
     const box = $("bugask"),
       e = el("button", "now", el("b", "", "Now!"));
-    e.onclick = () => (hit = q);
+    const prompt = {
+      id: ++promptSerial,
+      text: "Time the jar as its ring closes.",
+      choices: [{ name: "Now!", button: e }],
+    };
+    e.onclick = () => {
+      if (hit !== null) return;
+      hit = q;
+      if (B && B.agentPrompt === prompt) B.agentPrompt = null;
+    };
     box.replaceChildren(e);
     box.dataset.n = 1;
     box.hidden = false;
     B.asking = true;
+    B.agentPrompt = prompt;
     e.focus({ preventScroll: true });
     let t = 0;
     while (hit === null && t < 9) {
@@ -1023,6 +1043,7 @@ const BUGS = (() => {
       yield;
     }
     B.asking = false;
+    if (B && B.agentPrompt === prompt) B.agentPrompt = null;
     box.hidden = true;
     box.replaceChildren();
     B.ring = null;
@@ -1239,6 +1260,13 @@ const BUGS = (() => {
     H.keep();
   };
   // ---- all of a battle. o: {wild: a bug, or foe: one of BUGDATA.table with its team, like: the island}
+  const ENDS = {
+    won: "you won.",
+    lost: "you lost.",
+    left: "it was broken off.",
+    caught: "you caught it.",
+    gone: "it got away.",
+  };
   function* fight(o) {
     if (o.wild) DEX.see(o.wild, 1);
     lately = null;
@@ -1246,6 +1274,7 @@ const BUGS = (() => {
     lately = B.tape && B.tape.close();
     B.tape = null;
     keeps(o, r);
+    if (!B.again) came = ENDS[r] ? "Your last battle: " + ENDS[r] : "";
     if (o.wild && (r === "won" || r === "gone")) DEX.note(r === "won" ? "beat" : "gone", o.wild);
     return r;
   }
@@ -1742,7 +1771,19 @@ const BUGS = (() => {
       const lv = Math.min(...[a, b].map(L => Math.max(...L.map(m => m.lv))));
       return [a, b].map(L => L.map(m => ({ ...m, lv, xp: 0 })));
     };
-  const meets = (id, team, dice, first) => {
+  // what somebody says they have chosen, as it should be, or null
+  const word = m => {
+    if (!["do", "next"].includes(m.a) || !Number.isInteger(m.n) || m.n < 0 || m.n >= 999 || !Array.isArray(m.w))
+      return null;
+    const [a, b] = m.w,
+      at = v => Number.isInteger(v) && v >= 0 && v < TEAM,
+      ok =
+        m.a === "next"
+          ? at(a)
+          : a === "go" || (a === "move" && typeof b === "string" && Object.hasOwn(MV, b)) || (a === "swap" && at(b));
+    return ok ? [a, b] : null;
+  };
+  const meets = (id, team, dice, first, early = new Map()) => {
     const [mineL, L] = level(carry(mine().team), team);
     // (what I call them, on my page only)
     mineL.forEach((m, i) => mine().team[i].name && (m.name = mine().team[i].name));
@@ -1751,7 +1792,7 @@ const BUGS = (() => {
       first,
       dice: dice || 1,
       mine: mineL,
-      box: new Map(),
+      box: early,
       here: () => H.people().some(p => p.id === id),
       tell: (a, n, w) => H.tell(id, { t: "bug", a, n, w }),
     };
@@ -1778,27 +1819,16 @@ const BUGS = (() => {
       H.toast("Their bugs against yours, at the round table.", p.name + " wants to play");
     } else if (m.a === "yes" && asking && asking.id === id) {
       const team = sound(m.team);
-      if (team && Number.isInteger(m.dice)) asking.said = { team, dice: m.dice >>> 0 };
+      if (team && Number.isInteger(m.dice)) asking.said = { team, dice: m.dice >>> 0, early: new Map() };
     } else if (m.a === "no") {
       if (asking && asking.id === id)
         asking.said = { no: m.why === "none" ? "none" : m.why === "late" ? "late" : "busy" };
       if (asked && asked.id === id) asked = null;
-    } else if (
-      (m.a === "do" || m.a === "next") &&
-      ties &&
-      ties.id === id &&
-      Number.isInteger(m.n) &&
-      m.n >= 0 &&
-      m.n < 999 &&
-      Array.isArray(m.w)
-    ) {
-      const [a, b] = m.w,
-        at = v => Number.isInteger(v) && v >= 0 && v < TEAM,
-        ok =
-          m.a === "next"
-            ? at(a)
-            : a === "go" || (a === "move" && typeof b === "string" && Object.hasOwn(MV, b)) || (a === "swap" && at(b));
-      if (ok && !ties.box.has(m.a + m.n)) ties.box.set(m.a + m.n, [a, b]);
+    } else {
+      // (whoever has said yes may have chosen before the table is laid here)
+      const w = word(m),
+        box = ties && ties.id === id ? ties.box : asking && asking.id === id && asking.said ? asking.said.early : null;
+      if (w && box && !box.has(m.a + m.n)) box.set(m.a + m.n, w);
     }
   };
   // yes, let's
@@ -1825,8 +1855,10 @@ const BUGS = (() => {
     if (asked && asked.id === p.id) return yes();
     asking = { id: p.id, said: null };
     H.tell(p.id, { t: "bug", a: "ask", team: carry(mine().team) });
+    // (whoever has an older game may not answer at all)
+    const till = T + 70;
     yield* ask("Asking " + p.name + "…", [], "Never mind", {
-      until: () => (asking.said || !H.people().some(q => q.id === p.id) ? 0 : undefined),
+      until: () => (asking.said || T > till || !H.people().some(q => q.id === p.id) ? 0 : undefined),
     });
     const r = asking.said;
     asking = null;
@@ -1844,7 +1876,7 @@ const BUGS = (() => {
       );
       return null;
     }
-    return meets(p.id, r.team, r.dice, true);
+    return meets(p.id, r.team, r.dice, true, r.early);
   }
   // who is up for it: one after another, and nobody before the one before has been beaten
   const rivals = () => {
@@ -2443,6 +2475,69 @@ const BUGS = (() => {
       .sort((a, b) => Math.hypot(a.b.x - m.x, a.b.z - m.z) - Math.hypot(b.b.x - m.x, b.b.z - m.z))[0];
   };
 
+  // A reply to exactly the currently offered player prompt. It goes through
+  // the same button handler as a human, never the resident critter simulation.
+  const playerBot = what => {
+    const prompt = B && !B.again && B.asking && B.agentPrompt,
+      no = text => ({ ok: false, text, status: "refused" });
+    if (what === "look") {
+      const own = H.S.bugs,
+        m = A.st.me,
+        w = near(),
+        lines = [
+          "Your team: " + (((own && own.team) || []).map(q => nm(q) + " lv " + q.lv).join(", ") || "none") + ".",
+          "Home: " + ((own && own.box) || []).length + " critters.",
+        ];
+      if (B) {
+        for (const [label, f] of [
+          ["Active", B.me],
+          ["Opponent", B.foe],
+        ])
+          if (f && f.mon)
+            lines.push(
+              label + ": " + nm(f.mon) + " lv " + f.mon.lv + ", " + Math.round(f.hp) + "/" + most(f.mon) + " HP.",
+            );
+        if (prompt) {
+          lines.push(prompt.text);
+          prompt.choices.forEach((c, i) => {
+            if (!c.button.disabled) lines.push("choose " + prompt.id + " " + (i + 1) + " (" + c.name + ")");
+          });
+        } else lines.push($("bugsay").textContent, "Wait for the next choice.");
+      } else {
+        if (came && !enter.busy) lines.push(came);
+        for (const q of wild.filter(q => Math.hypot(q.b.x - m.x, q.b.z - m.z) < 90))
+          lines.push(
+            "Wild, nobody's: " +
+              D[q.k].name +
+              " lv " +
+              q.lv +
+              " at " +
+              Math.round(q.b.x) +
+              "," +
+              Math.round(q.b.z) +
+              ".",
+          );
+        if (w) lines.push("catch (nearest: " + D[w.k].name + ", on foot and out of doors)");
+        if (asked) lines.push("accept (incoming challenge, on foot and out of doors)");
+        lines.push("play (at the card table on Hearth Isle: go there first)");
+      }
+      // (names come out of packs, saves and friends' pages: a line is a line, and none of them can look like something on offer)
+      return {
+        ok: true,
+        text: lines.map(t => String(t).replace(/\s+/g, " ").slice(0, 240)).join("\n"),
+        status: "observed",
+      };
+    }
+    const c = /^choose (\d+) (\d+)$/.exec(what);
+    if (!c) return no("Use look, catch, play, accept, or a numbered choice shown by look.");
+    if (!prompt || Number(c[1]) !== prompt.id) return no("That prompt is no longer current. Call critters look.");
+    const choice = prompt.choices[Number(c[2]) - 1];
+    if (!choice || choice.button.disabled || !choice.button.isConnected)
+      return no("That choice is not available. Call critters look.");
+    choice.button.click();
+    return { ok: true, text: "Choice submitted. Call critters look for its outcome.", status: "submitted" };
+  };
+
   return {
     start: h => {
       H = h;
@@ -2467,6 +2562,8 @@ const BUGS = (() => {
     get on() {
       return !!B;
     },
+    // (the middle of what they fight on, how wide that is, and which way it lies from whoever is mine: for one who stands over it, headset.js)
+    table: { at: [0, 0, 0], wide: 78, yaw: Math.atan2(THEIRS[0] - OURS[0], THEIRS[2] - OURS[2]) },
     // the picture is closing or opening: nothing else can be begun until that is over
     get busy() {
       return !!enter.busy;
@@ -2482,6 +2579,7 @@ const BUGS = (() => {
       wild = wild.filter(q => q !== w);
       caught(w);
     },
+    playerBot,
     shared,
     meet,
     against,
@@ -2596,6 +2694,15 @@ const BUGS = (() => {
       }
     },
     heard,
+    // for a battle with an agent whose page this isn't (minding.js)
+    sound,
+    word,
+    level,
+    // who it is that I play with, ask, or am asked by
+    get with() {
+      const q = ties || asking || asked;
+      return q ? q.id : null;
+    },
     // somebody waits for an answer: it goes before anything else there is to do
     asked: () => (asked ? ["Play " + asked.name, accept] : null),
     offer: () => {

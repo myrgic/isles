@@ -15,7 +15,6 @@ const REGATTA = (() => {
       vroku: [0.8, 1, 0.12],
       bobobson: [0.68, 1.07, 0],
       duke: [0.84, 0.93, 0.05],
-      wingnut: [0.86, 0.98, 0.05],
       ...RESIDENTS.each("rows"),
       storm: [0.9, 1.0, 0.2],
     };

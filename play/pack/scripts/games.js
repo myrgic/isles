@@ -11,7 +11,7 @@ const GAMES = (() => {
     ["Archery", "juniper", "pine", "Eight arrows, and the wind.", S => of(S, "archery") && of(S, "archery") + " points", () => FOLK_AT.pine[1]], // prettier-ignore
     ["Surfing", "w_surfboard", "palm", "One long wave, from the surfboard on the beach.", S => of(S, "surf") && of(S, "surf") + " points", () => board()], // prettier-ignore
     ["Stacking stones", "basalt", "ember", "As high as it will stand.", S => of(S, "stones") && many(of(S, "stones"), "stone"), () => FOLK_AT.ember[1]], // prettier-ignore
-    ["Chess", "rook", "lantern", "Against Rook, or a friend who is over.", S => (of(S, "chess", "won") ? "Won " + of(S, "chess", "won") : ""), () => FOLK_AT.lantern[1]], // prettier-ignore
+    ["Chess", "rook", "loose", "Against Rook, or a friend who is over.", S => (of(S, "chess", "won") ? "Won " + of(S, "chess", "won") : ""), () => FOLK_AT.loose[3]], // prettier-ignore
     ["Forge", "cinder", "ember", "Hit it while it's hot.", null, () => FOLK_AT.ember[0]],
     ["Three nuts", "coco", "palm", "Keep your eye on the shell.", null, () => FOLK_AT.palm[0]],
     ["A quiet game", "yuki", "frost", "Walk while she looks away.", null, () => FOLK_AT.frost[0]],

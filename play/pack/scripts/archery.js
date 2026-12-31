@@ -38,6 +38,7 @@ const ARCHERY = (() => {
     const R = range(),
       m = A.st.me;
     X = { b, x: R.x, z: R.z, left: ARROWS, score: 0, ph: "aim", a: R.a, a0: R.a, e: 0.06, p: 0, t: 0, wind: 0, L: lay(0), F: null, last: 0, y0: A.st.yaw, p0: A.st.pitch, log: [] }; // prettier-ignore
+    VIEW.face(R.a);
     stuck = [];
     m.x = R.x;
     m.z = R.z;
@@ -86,7 +87,7 @@ const ARCHERY = (() => {
   const loose = () => {
     if (!X || X.ph !== "draw" || X.p < 0.15) return;
     const v = 62 + 118 * X.p,
-      e = X.eye || eye(),
+      e = X.by ? { eye: X.by.at, to: add(X.by.at, mul(X.by.d, 30)) } : X.eye || eye(),
       // (the arrow goes to what the eye is on, but for falling and the wind: it leaves from beside the eye)
       u = norm(sub(e.to, e.eye)),
       // (as far off as what the eye is on: the target nearest to the middle of the picture, or somewhere among them)
@@ -96,7 +97,7 @@ const ARCHERY = (() => {
         return [Math.hypot(...cross(u, mul(w, 1 / l))), l];
       }).sort((a, b) => a[0] - b[0])[0],
       far = add(e.eye, mul(u, on[0] < 0.09 ? on[1] : 90)),
-      p = nock();
+      p = X.by ? X.by.at : nock();
     X.F = { p, v: mul(norm(sub(far, p)), v), t: 0, tail: [] };
     X.ph = "fly";
     X.left--;
@@ -292,7 +293,7 @@ const ARCHERY = (() => {
     for (const q of X.L) q.hit = Math.max(0, q.hit - dt * 1.6);
     if (X.ph === "draw") {
       X.held += dt;
-      X.p = Math.min(1, X.p + dt / 0.85);
+      if (!HEADSET.on) X.p = Math.min(1, X.p + dt / 0.85);
     }
     if (X.ph === "fly") {
       if (X.F.done === undefined) flies(dt);
@@ -324,11 +325,15 @@ const ARCHERY = (() => {
     const s = Math.sin(A.st.yaw),
       c = Math.cos(A.st.yaw),
       k = 0.34;
+    // (with a headset on it goes where the two hands point it, clasp.js)
+    if (HEADSET.on) return (A.go(A.st.me, 0, 0, false, dt), true);
     X.a += A.turn(A.st.yaw - X.y0) * k - (c * dx - s * dz) * dt * 0.42;
     X.e = clamp(X.e - (A.st.pitch - X.p0) * k - (s * dx + c * dz) * dt * 0.34, -0.3, 0.6);
     X.a = X.a0 + clamp(A.turn(X.a - X.a0), -0.75, 0.75);
-    A.st.yaw = X.y0;
-    A.st.pitch = X.p0;
+    if (!HEADSET.on) {
+      A.st.yaw = X.y0;
+      A.st.pitch = X.p0;
+    }
     A.go(A.st.me, 0, 0, false, dt);
     return true;
   };
@@ -444,6 +449,24 @@ const ARCHERY = (() => {
       shown = null;
     },
     go,
+    // ---- in a headset: may the string be drawn? It is; and it is let go of (too little, and nothing has happened)
+    get ready() {
+      return !!X && X.ph === "aim";
+    },
+    draws: () => draw(),
+    looses: () => {
+      if (!X || X.ph !== "draw") return;
+      if (X.p < 0.15) X.ph = "aim";
+      else loose();
+    },
+    // the hand that holds the bow, which way it points, and how far it is drawn
+    hands: (at, d, pull) => {
+      if (!X || X.ph === "fly") return;
+      X.by = { at, d };
+      X.a = Math.atan2(d[0], d[2]);
+      X.e = Math.asin(clamp(d[1], -1, 1));
+      if (pull !== null) X.p = pull;
+    },
     stop,
     tick,
     drive,

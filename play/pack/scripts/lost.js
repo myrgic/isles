@@ -541,8 +541,8 @@ const LOST = (() => {
       const first = !L.done;
       L.done = 1;
       if (first) {
-        H.S.have.x_listener = 1;
-        H.S.have.x_sing = 1;
+        SAVE.give("x_listener");
+        SAVE.give("x_sing");
         H.log("Something answered.");
         H.wish("They were listening to this");
         H.toast("Then it is quiet again. All of them still have their hands to their ears. You find you have, too.", "It answered"); // prettier-ignore

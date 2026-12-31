@@ -474,10 +474,103 @@ const DUEL = (() => {
       },
     };
   };
+  // ---- a battle between two teams that is looked at on another page: worked out here as bugs.js does it there (`bout`, with a peer), out of what both have chosen and the same dice in the same order. team: whoever's page that is; foes: the others; first: whether the dice are thrown for `team` first.
+  // {state: {team, foes, hp, fhp, me, foe}, says(mine, a, n, w): what one of them has chosen, "do" or "next", counted as there; over: "" | won | lost | left | gone | cut, for `team`}
+  const match = ({ team, foes, dice, first }) => {
+    const roll = () => {
+        dice = (Math.imul(dice ^ (dice >>> 15), 2246822519) + 1013904223) >>> 0;
+        return ((dice ^ (dice >>> 13)) >>> 0) / 4294967296;
+      },
+      land = (BUGDATA.grounds.table || {}).t || "",
+      stands = (m, h) => Object.assign(fighter(m, h), { land }),
+      run = G => {
+        for (const q of G) if (q.land) q.land();
+      },
+      box = new Map(),
+      S = {
+        team,
+        foes,
+        hp: new Map(team.map(m => [m, most(m)])),
+        fhp: new Map(foes.map(m => [m, most(m)])),
+        me: stands(team[0]),
+        foe: stands(foes[0]),
+      },
+      key = (mine, a, n) => (mine ? "me " : "foe ") + a + n,
+      // one of them goes in, and whoever was there is taken back
+      goesIn = (mine, i) => {
+        const [k, L, hp] = mine ? ["me", team, S.hp] : ["foe", foes, S.fhp],
+          m = L[i];
+        if (!m || m === S[k].mon || !(hp.get(m) > 0)) return false;
+        if (S[k].hp > 0) hp.set(S[k].mon, leaves(S[k]));
+        S[k] = stands(m, hp.get(m));
+        run(greets(S[k], S[mine ? "foe" : "me"]));
+        return true;
+      };
+    let over = "",
+      turn = 0,
+      falln = 0;
+    for (const [a, b] of first ? [[S.me, S.foe], [S.foe, S.me]] : [[S.foe, S.me], [S.me, S.foe]]) run(greets(a, b)); // prettier-ignore
+    // as far as it goes with what has been chosen
+    const goes = () => {
+      while (!over) {
+        // (whoever has fallen is followed by another first)
+        const down = S.foe.hp <= 0 ? "foe" : S.me.hp <= 0 ? "me" : "";
+        if (down) {
+          const k = key(down === "me", "next", falln);
+          if (!box.has(k)) return;
+          falln++;
+          if (!goesIn(down === "me", box.get(k)[0])) over = "cut";
+          continue;
+        }
+        const mine = box.get(key(true, "do", turn)),
+          its = box.get(key(false, "do", turn));
+        if (mine && mine[0] === "go") return void (over = "left");
+        if (!mine || !its) return;
+        if (its[0] === "go") return void (over = "won");
+        if ([[mine, S.me], [its, S.foe]].some(([w, s]) => w[0] === "move" && !s.mon.m.includes(w[1]))) return void (over = "cut"); // prettier-ignore
+        turn++;
+        S.hp.set(S.me.mon, S.me.hp);
+        S.fhp.set(S.foe.mon, S.foe.hp);
+        for (const q of first ? [true, false] : [false, true]) {
+          const w = q ? mine : its;
+          if (w[0] === "swap" && !goesIn(q, w[1])) return void (over = "cut");
+        }
+        const mv = mine[0] === "move" && mine[1],
+          fm = its[0] === "move" && its[1],
+          meFirst = first ? before(S.me, mv, S.foe, fm, roll) : !before(S.foe, fm, S.me, mv, roll),
+          order = [
+            [S.me, S.foe, mv],
+            [S.foe, S.me, fm],
+          ].filter(q => q[2]);
+        if (!meFirst) order.reverse();
+        for (const [s, o, m] of order) if (s.hp > 0 && o.hp > 0) run(strike(s, o, m, roll));
+        if (S.me.hp > 0 && S.foe.hp > 0) for (const s of first ? [S.me, S.foe] : [S.foe, S.me]) run(rounds(s));
+        S.hp.set(S.me.mon, S.me.hp);
+        S.fhp.set(S.foe.mon, S.foe.hp);
+        if (!foes.some(m => S.fhp.get(m) > 0)) over = "won";
+        else if (!team.some(m => S.hp.get(m) > 0)) over = "lost";
+      }
+    };
+    return {
+      state: S,
+      says: (mine, a, n, w) => {
+        // (whoever plays there may leave while they wait, and says so with a number they have used)
+        if (mine && w[0] === "go" && !over) over = "left";
+        const k = key(mine, a, n);
+        if (!box.has(k)) box.set(k, w);
+        goes();
+      },
+      gone: () => (over = over || "gone"),
+      get over() {
+        return over;
+      },
+    };
+  };
   return {
     TEAM,
     nm,
     a1,
+    match,
     stat,
     most,
     odds,

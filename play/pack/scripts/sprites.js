@@ -9,7 +9,8 @@ const SPRITES = (() => {
     LY = 0.62,
     LZ = 0.48,
     kept = new Map(),
-    pals = new Map();
+    pals = new Map(),
+    known = new WeakMap(); // (a model may be made anew, or be there in other colours, under the same name)
   let ready = null, // the pose's own (monPose), handed over by start
     spent = 0;
   const mix = (a, b, t) => {
@@ -17,15 +18,18 @@ const SPRITES = (() => {
     for (const s of [0, 8, 16]) v |= Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
     return v;
   };
+  let ids = 0;
+  const mark = o => (known.has(o) || known.set(o, ++ids), known.get(o));
   // the colours of a model by the number of its material: lit, middle, dark, highlight; and which of them shine
   const inks = (name, K) => {
-    let q = pals.get(name);
+    const key = name + mark(K.pal);
+    let q = pals.get(key);
     if (q) return q;
     // (area.js has them in rows already: the highlight first, then lit, middle and dark; the line round him in parts of one)
     const T = K.pal.map(r => [r[1], r[2], r[3], r[0]]),
       dark = [0, 1, 2].reduce((v, i) => v | (Math.round(K.ink[i] * 150) << (i * 8)), 0),
       glow = HD_MONS[name].glow || [];
-    pals.set(name, (q = { T, ink: dark, glow: new Set(glow) }));
+    pals.set(key, (q = { T, ink: dark, glow: new Set(glow) }));
     return q;
   };
   // one picture. R: a pose (monPose), k: how many dots to a unit of the model
@@ -187,7 +191,7 @@ const SPRITES = (() => {
     start: a => (ready = a),
     // so much time for new ones in the next picture, in milliseconds
     fresh: ms => (spent = performance.now() + ms),
-    // b: a being (area.js). o: {air: its wings are open, act: something it does, step: a number that goes on by itself}
+    // b: a being (area.js). o: {air: its wings are open, act: something it does, step: a number that goes on by itself, wait: without a picture yet there is none till there is time for one}
     of: (b, cam, o = {}) => {
       const name = b.name,
         way = mod(Math.round((b.yaw + (o.turn || 0) - cam) / (TAU / 8)), 8),
@@ -201,9 +205,17 @@ const SPRITES = (() => {
             : mod(Math.floor((o.step || 0) / 6), 2),
         run = goes && b.run > 0.5 ? 1 : 0,
         k = Math.max(2, Math.round(b.k * PER * 16)),
-        id = [name, k, way, act || (flier ? "fly" : goes ? "go" + run : "stand"), n].join();
+        id = [
+          name,
+          mark(HD_MONS[name]),
+          mark(b.K.pal),
+          k,
+          way,
+          act || (flier ? "fly" : goes ? "go" + run : "stand"),
+          n,
+        ].join();
       let q = kept.get(id);
-      if (!q && (performance.now() < spent || !b.pic)) {
+      if (!q && (performance.now() < spent || (!b.pic && !o.wait))) {
         const R = ready.monPose(name, {
           ph: goes ? (n / 6) * TAU : 0,
           amp: goes ? 1 : 0,

@@ -339,6 +339,7 @@ const MADE = (() => {
       pal: [...h.pal, ...b.pal],
       ink: b.ink.map(idx),
       glow: [...(h.glow || []), ...(b.glow || []).map(v => v + nm)],
+      lined: [...(h.lined || []), ...(b.lined || []).map(v => v + nm)],
     });
     G = {
       D,
@@ -498,7 +499,9 @@ const MADE = (() => {
     if (strange.size >= MOST.strange) return null;
     // (their model comes in a message of its own: whoever is known is never changed, so they are waited for)
     if (q.m === 1 && !q.model) return null;
-    const c = cleanFolk(q.model && ++tries > MOST.tries ? Object.assign({}, q, { model: null }) : q);
+    // (a drawn one takes longer to make than any other, so fewer of them are)
+    if (q.model) tries += q.model.drawn || typeof q.model === "string" ? 3 : 1;
+    const c = cleanFolk(q.model && tries > MOST.tries ? Object.assign({}, q, { model: null }) : q);
     if (!c) return null;
     know(c);
     strange.set(c.id, c);
@@ -520,6 +523,20 @@ const MADE = (() => {
   // somebody out of a pack that isn't to be handed on goes to friends as their stand-in
   const bare = c =>
     c && c.model && PACKS.shut(c.id) ? cleanFolk(Object.assign({}, c, { model: null, look: undefined, pal: {} })) : c;
+  // somebody as they are in another world (engram.js): known like a friend's, so that friends who are there see them so, but nobody who lives anywhere
+  let worn1 = null; // (mine, there: it stays when a friend's visit ends)
+  const wear = q => {
+      const c = cleanFolk(q);
+      if (!c || !c.model) return false;
+      know(c);
+      strange.set(c.id, c);
+      worn1 = c;
+      return true;
+    },
+    shed = id => {
+      worn1 = null;
+      return strange.delete(id);
+    };
   const who = id => folk.get(id) || strange.get(id) || null;
   // the islands there are now: ours, and these
   const raised = q => I.raise(q, LOOKS[q.look]);
@@ -596,8 +613,8 @@ const MADE = (() => {
     for (const b of [H.S.boat, ...(H.S.fleet || [])]) along(b, 0, 60);
     // (the edges of a room of one's own that is drawn on the ground there: rooms.js, which looks again when the list is another)
     if (Array.isArray(H.S.rooms) && H.S.rooms.some(t => t && (t.at || t.pts))) {
-      H.S.rooms = H.S.rooms.map(t => JSON.parse(JSON.stringify(t)));
-      for (const t of H.S.rooms) {
+      const rooms = H.S.rooms.map(t => JSON.parse(JSON.stringify(t)));
+      for (const t of rooms) {
         if (!t) continue;
         const L = Array.isArray(t.pts) ? t.pts : [t.at],
           p = Array.isArray(L[0]) && [...L[0]];
@@ -606,6 +623,7 @@ const MADE = (() => {
         along(p, 0);
         for (const q of L) if (Array.isArray(q)) (q[0] += p[0] - x), (q[1] += p[1] - z); // prettier-ignore
       }
+      H.rooms(rooms);
     }
     H.S.lay = Object.fromEntries([...L, ...still].map(({ i, x, z }) => [i.id, [x, z, i.r]]));
     // (they are laid last, and stand first: what a player raises is what comes at the end)
@@ -667,6 +685,15 @@ const MADE = (() => {
       i => !I.L.some(o => o.made === i.q && o.x === i.x && o.z === i.z && o.r === i.r),
     );
   };
+  // what the land follows from, as numbers and words, and the sea laid out by that: for a worker, which has nothing else of the game (stream.js)
+  const state = () => ({ isles: now(), ours: over ? guests : kept().ours, lands: LANDS.all(now()) }),
+    stage = (isles, q) => {
+      I = isles;
+      base = I.L.length;
+      CHANGES.lay(q.ours);
+      LANDS.take(q.lands);
+      sea(q.isles);
+    };
   // at the start: what the save has. An island that lies in the way of a new one of ours drifts to the nearest open water
   const load = h => {
     H = h;
@@ -717,6 +744,7 @@ const MADE = (() => {
     H.landAt(typeof m.home === "string" && I.L.some(i => i.made && i.id === m.home) ? m.home : "");
   };
   let over = false, // (it is a host's sea that lies here)
+    guests = {}, // (what they have changed on ours)
     rooms = {}; // (and their houses, as they have furnished them)
   // a house by its name (DECOR.key): as somebody has furnished it, or nothing. The same object as long as it is the same (indoors.js goes by that)
   const roomOf = k => {
@@ -747,6 +775,7 @@ const MADE = (() => {
     for (const i of list(m.isles, cleanIsle, MOST.isles + PACKS.MOST.islands + FLEET.MOST.laid + PACKS.MOST.theirs))
       if (I.room(i.x, i.z, i.r, [...I.L.slice(0, base), ...away.map(raised)], Infinity)) away.push(i);
     // (and how ours look where they live)
+    guests = m.ours;
     const land = CHANGES.lay(m.ours);
     const there = over;
     over = true;
@@ -759,6 +788,7 @@ const MADE = (() => {
   // here: I was at home all the time. It is my own sea that lies here, and an island a friend has brought waits for its moment (fleet.js)
   const home = here => {
     strange.clear();
+    if (worn1) strange.set(worn1.id, worn1);
     tries = 0;
     over = false;
     rooms = {};
@@ -869,7 +899,8 @@ const MADE = (() => {
       const c = cleanFolk(Object.assign({}, q, o, { id: fresh("c"), isle: q.isle }));
       return c ? { q: Object.assign({}, c, { id: q.id }) } : { problems: ["There is no character in that file."] };
     }
-    const r = SHAPES.check(all ? o.model : o);
+    // (or a body as the shape modeler's page saves it)
+    const r = SHAPES.check(all ? o.model : EASEL.from(o) || o);
     if (r.problems) return { problems: r.problems };
     const c = cleanFolk(
       Object.assign({}, q, { pal: {} }, all ? o : null, {
@@ -905,7 +936,7 @@ const MADE = (() => {
     },
     // out of the studio: with a part missing and nothing else changed, they keep the model they came with, which may have it
     worn = (q, o) =>
-      q.model && PIECES.missing(o.look).length && same(FORMS.clean(q.look), o.look)
+      o.look && q.look && q.model && PIECES.missing(o.look).length && same(FORMS.clean(q.look), o.look)
         ? { ...o, model: q.model, pal: q.pal }
         : o;
   const settle = (q, was) => {
@@ -1048,13 +1079,15 @@ const MADE = (() => {
         () => fresh1(built(FORMS.start(Object.keys(FORMS.CAST)[(Math.random() * Object.keys(FORMS.CAST).length) | 0]))),
         "go",
       ),
-      two = act("Mix two of ours", () => fresh1());
+      two = act("Mix two of ours", () => fresh1()),
+      // (a body of their own, from in front and from the side: easel.js)
+      own = act("Draw somebody", () => fresh1({ model: EASEL.start(), look: undefined, pal: {} }));
     const load = act("Load one", () => {
       at = { kind: "load", back: null };
       H.show("folk");
     });
-    go.disabled = two.disabled = load.disabled = L.length >= MOST.folk;
-    p.append(el("div", "row", go, two, load));
+    go.disabled = own.disabled = two.disabled = load.disabled = L.length >= MOST.folk;
+    p.append(el("div", "row", go, own, two, load));
     if (go.disabled) p.append(el("p", "dim", MOST.folk + " is as many as fit. Say goodbye to one to make another."));
   };
   // a character that was shared with the game (share.js): looked at first, as one from a file is. What is in the way, in words, or null
@@ -1205,23 +1238,30 @@ const MADE = (() => {
           "div",
           "row",
           act("Save as a file", () => {
+            if (!STUDIO.tools.firm()) return;
             const S1 = STUDIO.state;
-            save(S1 ? worn(q, { ...q, look: S1.look, model: S1.model, pal: {} }) : q);
+            save(S1 ? worn(q, { ...q, ...S1.kit.seal(S1.look, S1.model) }) : q);
           }),
           act("Share", () => {
+            if (!STUDIO.tools.firm()) return;
             const S1 = STUDIO.state;
-            send(S1 ? worn(q, { ...q, look: S1.look, model: S1.model, pal: {} }) : q);
+            send(S1 ? worn(q, { ...q, ...S1.kit.seal(S1.look, S1.model) }) : q);
           }),
           // (the book opens over the studio, and shuts on whoever is being made as they were)
-          act("Share as a code", () => {
-            const S1 = STUDIO.state;
-            SHARE.open({
-              kind: "character",
-              name: q.name || "Somebody",
-              url: SHARE.character(S1 ? { ...q, look: S1.look } : q),
-              back: () => document.getElementById("book").close(),
-            });
-          }),
+          // (a code has room for a choice of parts, and not for a drawing)
+          ...(q.model && q.model.drawn
+            ? []
+            : [
+                act("Share as a code", () => {
+                  const S1 = STUDIO.state;
+                  SHARE.open({
+                    kind: "character",
+                    name: q.name || "Somebody",
+                    url: SHARE.character(S1 ? { ...q, look: S1.look } : q),
+                    back: () => document.getElementById("book").close(),
+                  });
+                }),
+              ]),
           ...(was ? [gone] : []),
         ),
       ),
@@ -1241,12 +1281,13 @@ const MADE = (() => {
   const begin = () => {
     const { q, was } = at,
       came = { ...q };
-    if (!q.look) return H.show("folk");
+    const drawn = !q.look && !!(q.model && q.model.drawn);
+    if (!q.look && !drawn) return H.show("folk");
     at = null;
     H.shut();
     found();
-    found = PIECES.miss(q.look);
-    const open = STUDIO.open(q, was, {
+    found = drawn ? () => {} : PIECES.miss(q.look);
+    const out = {
       done: (o, me) => {
         found();
         const id = settle(worn(came, o), was);
@@ -1257,8 +1298,8 @@ const MADE = (() => {
         H.show("folk");
       },
       about: o => particulars(o, was),
-    });
-    if (open) return;
+    };
+    if (drawn ? EASEL.open(H, q, was, out) : STUDIO.open(q, was, out)) return;
     // (a pack's part that doesn't go with the rest of them: the plain page has them, so they can still be changed or go)
     found();
     at = { kind: "folk", q: { ...came, look: undefined }, was, look: came.look };
@@ -1985,6 +2026,8 @@ const MADE = (() => {
   };
 
   return {
+    state,
+    stage,
     load,
     visit,
     home,
@@ -2021,6 +2064,9 @@ const MADE = (() => {
     GROWS,
     MOST,
     guise,
+    wear,
+    shed,
+    modelOf: look => SHAPES.check(FORMS.build(look)).model,
     reside,
     knows: id => typeof id === "string" && (folk.has(id) || strange.has(id)),
     called: id => (who(id) || {}).name,

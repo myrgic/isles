@@ -3,7 +3,9 @@
 const EVENING = (() => {
   const $ = i => document.getElementById(i),
     KEYS = ["walk", "talk", "fish", "sail", "raise", "things", "neighbour"],
-    // what is said, by touch, with a controller, and with keys
+    PAGE =
+      "That is a page of the game with buttons, for whoever can press them in a browser: Create, Islands. Everything else can be done without it.",
+    // what is said, by touch, with a controller, and with keys; w: in words
     STEPS = {
       walk: {
         t: "Have a look round",
@@ -12,23 +14,40 @@ const EVENING = (() => {
           padded: "Walk with the left stick, and look round with the right one.",
           keys: "Walk with W A S D or the arrows. Two fingers on a trackpad, or the right mouse button held, look round.",
         },
+        w: "Go somewhere, such as the dock.",
       },
-      talk: { t: "Say hello", s: "Go up to somebody. The big button says what you can do there." },
+      talk: {
+        t: "Say hello",
+        s: "Go up to somebody. The big button says what you can do there.",
+        w: "Go to somebody by name, and do what is offered there.",
+      },
       fish: {
         t: "Catch a fish",
         s: "Stand by the water and press Fish. When something bites, press it again, and keep at it till it's in.",
+        w: "Go to the dock, do Fish, set a reflex (when it bites, pull), and wait until something is caught.",
       },
-      sail: { t: "Take the boat out", s: "It lies at the landing stage. Get in, and steer out onto open water." },
+      sail: {
+        t: "Take the boat out",
+        s: "It lies at the landing stage. Get in, and steer out onto open water.",
+        w: "Go to the boat, do what gets you in, and go to an island.",
+      },
       raise: {
         t: "Raise your own island",
         s: "There's room for one of your own. Pick a kind and a name. You can change it whenever you like.",
         go: "Raise my island",
+        w: PAGE,
       },
-      things: { t: "Make it yours", s: "Put out two things you like, wherever you like.", go: "Put things out" },
+      things: {
+        t: "Make it yours",
+        s: "Put out two things you like, wherever you like.",
+        go: "Put things out",
+        w: PAGE,
+      },
       neighbour: {
         t: "Ask somebody over to live",
         s: "Choose one of the islanders, or make somebody new.",
         go: "Choose a neighbour",
+        w: PAGE,
       },
     },
     FAR = 26, // (how far to walk)
@@ -47,6 +66,7 @@ const EVENING = (() => {
     for (const k of KEYS) if (q.did[k]) did[k] = 1;
     return { did, who: typeof q.who === "string" ? q.who.slice(0, 24) : "" };
   };
+  SAVE.part("eve", clean);
   const how = () => {
     const c = document.body.classList;
     return c.contains("padded") ? "padded" : c.contains("touch") ? "touch" : "keys";
@@ -148,6 +168,11 @@ const EVENING = (() => {
     // (out on the water, with nobody over: the one time that land may be raised from a boat)
     raising: () => !!eve() && at() === "raise",
     // the same as the button on the card, for the keys and a controller
+    // the same for whoever reads (feet.js): "" when there is nothing to do any more
+    words: () => {
+      const k = eve() && !H.visiting() ? at() : null;
+      return k ? "Your first evening, " + (KEYS.indexOf(k) + 1) + " of " + KEYS.length + ": " + STEPS[k].t + ". " + STEPS[k].w : ""; // prettier-ignore
+    },
     act: () => {
       const k = eve() && !H.visiting() ? at() : null;
       return k && STEPS[k].go ? [STEPS[k].go, () => H.open(k)] : null;

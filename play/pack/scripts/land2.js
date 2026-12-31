@@ -17,7 +17,7 @@ const PLAN = {
     LINE: [176, -84, 206, -96],
     PATCH: [-158, -36], // (eight by eight: patch.js)
     CART: [-108, -46],
-    HOME: [-92, -112],
+    HOME: [-92, -104],
     COTTAGE: [128, -124],
     VAN: [-206, 66],
     TABLE: [18, -92],
@@ -162,7 +162,7 @@ const PLAN = {
     r: 130,
     uv: 1,
     ARCH: [-12, 0],
-    CHESS: [-63, 20], // (chess.js)
+    WAS: [-63, 20], // (where the chess garden was: loose.js)
     ways: [
       [
         [14, 0],
@@ -188,7 +188,6 @@ const PLAN = {
       ["The arch", 20, 10],
       ["The bells", 14, 34],
       ["The still water", 12, -36],
-      ["Chess", -20, 26],
     ],
     props: [
       ["w_lilypond", -40, -76, 1.7, 0],
@@ -211,6 +210,10 @@ const PLAN = {
     SHOP: [-10, 52],
     CRAFTS: [22, 64],
     TUB: [26, -62],
+    CHESS: [70, 90], // (chess.js. These four are where shores.js has them)
+    TOWER: [90, 110],
+    DECKS: [80, 120],
+    RIVET: [30, -40],
     FLARES: -96,
     ways: [
       [
@@ -1382,7 +1385,7 @@ const B3_MORE = (() => {
   };
   const POSTS = []; // (where the lamps are, for a camera to keep them out of faces: moments.js)
   // Who hangs out a sign: a workshop, a game to play (a shop is seen to be one, and a board before it only hides what is out). The other names in `signs` say what is where to whoever reads this table, and are not put up: a pond that says pond looks like something left behind by its builders
-  const SHOWN = new Set(["The workshop", "Archery", "Penguin bowling"]);
+  const SHOWN = new Set(["Chess", "The workshop", "Archery", "Penguin bowling"]);
   // the letters on the signs: three dots by five, a number for each row
   const DOT = 0.36,
     LETTERS = Object.fromEntries(

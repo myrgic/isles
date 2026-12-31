@@ -10,6 +10,7 @@ const EIDOLONS = (() => {
       go: "Walk about",
       do: "Fish, play cards, catch critters, wave, sit and the like",
       say: "Speak",
+      sail: "Steer your boat with you aboard, if they may walk about as well, and take it out while it lies empty",
       land: "Change your islands: ways, plants, and the land of those you raised",
     };
   let H = null,
@@ -144,11 +145,13 @@ const EIDOLONS = (() => {
       if (!n || n.driver.link !== l) return no("This seat has been taken from you.");
       if (c.busy > 3) return no("One thing at a time.");
       c.busy++;
+      AJAR.come();
       n.seat
         .call(m.name, m.args)
         .catch(() => ({ text: "That went wrong in the game.", isError: true }))
         .then(r => {
           c.busy--;
+          if (m.name === "listen" && now.get(c.id) !== n) return;
           l.send({ t: "did", n: m.n, text: r.text, err: r.isError ? 1 : 0 });
         });
     }
@@ -173,6 +176,7 @@ const EIDOLONS = (() => {
     setTimeout(() => {
       due = false;
       H.N.redraw();
+      LETIN.changed();
       if ($("book").open && $("page").dataset.tab === "eidolon" && !$("page").contains(typing()) && !reading())
         H.show("eidolon", shown);
       else if (cards && cards.isConnected) deal();
@@ -305,8 +309,21 @@ const EIDOLONS = (() => {
         "",
         "Claude, or another agent, can think for somebody who lives here and is yours. What it may do is under More.",
       ),
+      ...(HARNESS.web && !H.N.visiting()
+        ? [
+            H.el(
+              "div",
+              "row",
+              Object.assign(
+                button("Let an agent in", () => LETIN.open()),
+                { className: "go" },
+              ),
+            ),
+          ]
+        : []),
       ...(H.N.visiting() ? [H.el("p", "dim", "You are out visiting. They are at home, and so are their links.")] : []),
       cards,
+      ...(H.N.visiting() ? [] : AJAR.part(H.el)),
       ...(H.N.visiting() ||
       AWAY.on ||
       all().length >= Object.keys(H.words.eidolons).length + MADE.MOST.folk ||
@@ -470,7 +487,7 @@ const EIDOLONS = (() => {
         el(
           "p",
           "dim",
-          "It comes in by your door, which has to be open, with this page in front. The key works like a password for " +
+          "It comes in by your door, which has to be open. The key works like a password for " +
             title(id) +
             ": give it only to your agent's own computer.",
         ),
@@ -570,6 +587,7 @@ const EIDOLONS = (() => {
       changed();
     },
     moveIn,
+    mine: () => all().filter(mine),
     // (whoever plays has become one of them: nobody else thinks for that body now)
     tick: () => {
       HARNESS.tick(H.S.me);

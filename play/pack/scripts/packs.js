@@ -92,6 +92,7 @@ const PACKS = (() => {
       },
     };
   };
+  const ELSEWHERE = /^[a-z][a-z0-9-]{1,23}:[a-z0-9][a-z0-9_-]{0,15}$/;
   const isId = v => typeof v === "string" && /^[a-z][a-z0-9-]{1,23}$/.test(v);
 
   // ---- the check
@@ -234,19 +235,36 @@ const PACKS = (() => {
     }
     pack.islands = many("islands", MOST.islands, (q, at, id) => {
       // (numbers on the chart are for the players' own: a pack says where its islands lie)
-      const c = MADE.cleanIsle(Object.assign({}, q, { id: "i_" + short(id), n: undefined }));
+      const { ground, ...rest } = q,
+        G = has(q, "ground") ? LANDS.check(ground) : null;
+      let w;
+      if (G && G.problems) {
+        // (said with its place in the ground. The island counts as one all the same, or whoever lives on it would be complained of too)
+        for (const t of G.problems)
+          no(...((w = /^([\w.[\]]+): (.*)$/s.exec(t)) ? [at + "ground." + w[1], w[2]] : [at + "ground", t]));
+        return { id };
+      }
+      // (a land of its own, written as data: lands.js. By its name only the game itself knows it)
+      if (G) rest.lay = LANDS.put(G);
+      else if (LANDS.isName(rest.lay)) delete rest.lay;
+      const c = MADE.cleanIsle(Object.assign(rest, { id: "i_" + short(id), n: undefined }));
       if (!c)
         return no(
           at.slice(0, -1),
           "wants a look (" + list(Object.keys(MADE.LOOKS)) + "), and x and z from " + -I.edge + " to " + I.edge,
         );
+      if (G) {
+        delete c.lay;
+        c.ground = G.ground;
+      }
       return Object.assign(c, { id });
     });
     const isles = pack.islands.filter(Boolean).map(i => i.id);
     pack.characters = many("characters", MOST.characters, (q, at, id) => {
       const lives = has(q, "lives") ? q.lives : "hearth";
-      if (!isles.includes(lives) && !ours.isles.includes(lives))
-        no(at + "lives", "has to be an island: " + list([...ours.isles, ...isles]));
+      // (or one of another pack, which may be there or not: "its id:the island's")
+      if (!isles.includes(lives) && !ours.isles.includes(lives) && !ELSEWHERE.test(lives))
+        no(at + "lives", "has to be an island: " + list([...ours.isles, ...isles, "another-pack:its-island"]));
       if (q.model) {
         const r = SHAPES.check(q.model);
         if (r.problems) for (const t of r.problems.slice(0, 8)) no(at + "model", t);
@@ -550,6 +568,12 @@ const PACKS = (() => {
     return Promise.race([all, new Promise(ok => setTimeout(ok, 8000))]);
   };
 
+  // who somebody out of a pack is now, if that pack is a resident's by now and it is them: before, they went by an id made from the pack's. Anybody else stays as they are
+  const known = id => {
+    const p = RESIDENTS.packs().find(p => id === "c_" + short(p.id + ":" + RESIDENTS.whose(p.id)));
+    return p ? RESIDENTS.whose(p.id) : id;
+  };
+
   // where the islands lie that come with these packs, by their ids: for a save that is put right before anything is loaded (isles.js)
   // ours: it came with the game, with a resident (one of those that is loaded as well comes out of what is loaded)
   const places = ids => {
@@ -620,15 +644,20 @@ const PACKS = (() => {
       .map(q => ({ pack: q.r.pack, ours: true }));
     const all = [...on(), ...ships],
       ownOf = p => Object.fromEntries(p.islands.map(i => [i.id, "i_" + short(p.id + ":" + i.id)])),
-      at = (own, lives) => (has(own, lives) ? own[lives] : lives);
+      // (every island there is out of a pack, by its pack's id and its own. If the one somebody lives on isn't here they are on Hearth Isle for now)
+      every = new Map(all.flatMap(({ pack: p }) => Object.entries(ownOf(p)).map(([k, id]) => [p.id + ":" + k, id]))),
+      at = (own, lives) => (has(own, lives) ? own[lives] : lives.includes(":") ? every.get(lives) || "hearth" : lives);
     // (whoever has a folder of their own comes before everybody else, for others may be made out of their looks)
     for (const { pack: p } of all)
       for (const { lives, ...c } of p.characters)
         if (c.id === RESIDENTS.whose(p.id)) MADE.reside(Object.assign({}, c, { isle: at(ownOf(p), lives) }));
+    // (and who lives on the island of another resident goes where that one lives, whichever pack it comes from)
+    for (const id of Object.keys(RESIDENTS.each("beside"))) W.homes[id] = W.homes[RESIDENTS.beside(id)];
     for (const { pack: p } of all) PIECES.put(p);
     for (const { pack: p, ours: ship } of all) {
       const own = ownOf(p);
-      for (const i of p.islands) (ship ? theirs : isles).push(Object.assign({}, i, { id: own[i.id] }));
+      for (const { ground, ...i } of p.islands)
+        (ship ? theirs : isles).push(Object.assign(i, { id: own[i.id] }, ground && { lay: LANDS.nameOf(ground) }));
       for (const { lives, ...c } of p.characters) {
         const isle = at(own, lives);
         if (c.id !== RESIDENTS.whose(p.id))
@@ -725,6 +754,10 @@ const PACKS = (() => {
     // what came with the game: to be tried, and to make one's own from. One that is tried is loaded like any other from then on, so that nothing else has to know of these
     const came = [
       { pack: EXAMPLE, about: "An example with one of everything in it, to try and to copy." },
+      {
+        pack: WHALEBONE_PACK,
+        about: "An example of an island with land and buildings of its own, and who lives there.",
+      },
       ...RESIDENTS.packs().map(q => ({
         pack: q,
         always: true,
@@ -934,10 +967,11 @@ One JSON file, UTF-8, ${MOST.bytes} letters at most. It holds data and no code. 
 Everything in a list has an "id" of its own there: keep that as well, for saves know things by it.
 Our islands: ${ours.isles.join(", ")}. Hours: ${HOURS.join(", ")}.
 
-AN ISLAND  {"id", "name", "x", "z": from ${-I.edge} to ${I.edge} (Hearth Isle is at 0, 0; one that lies in the way drifts to open water), "r": 30 to ${MADE.WIDEST}, "look": ${Object.keys(MADE.LOOKS).join(", ")}, "hill": flat, low, high, peak, "sand", "land": "#rrggbb", "grow": {${Object.keys(MADE.GROWS).join(", ")}: 1 or 2}, "raft": 1 for the raft to Greenhorn Isle at its landing stage}
+AN ISLAND  {"id", "name", "x", "z": from ${-I.edge} to ${I.edge} (Hearth Isle is at 0, 0; one that lies in the way drifts to open water), "r": 30 to ${MADE.WIDEST}, "look": ${Object.keys(MADE.LOOKS).join(", ")}, "hill": flat, low, high, peak (or "ground": a land of its own, below), "sand", "land": "#rrggbb", "grow": {${Object.keys(MADE.GROWS).join(", ")}: 1 or 2}, "raft": 1 for the raft to Greenhorn Isle at its landing stage}
   "grow" with "cabin": 1, 2 or 3 (a cabin, a cottage, a hut) puts a house on it, and "room" furnishes that: {"look": {${Object.keys(DECOR.PARTS).join(", ")}: "#rrggbb"}, "things": [[kind, x, z, size, turn, "#rrggbb", "#rrggbb"], ...]}, x and z from the middle of the room with the door at +z, turn 0, 1.5708, 3.1416 or 4.7124. The easy way: furnish a house in the game and press Copy this room. Kinds: ${Object.keys(DECOR.KINDS).join(", ")}.
+${LANDS.guide()}
 
-A CHARACTER  {"id", "name", "lives": an island of ours or of the pack, "tall": 8 to 26, "quirk": ${Object.keys(W.likes).join(", ")}, "says": up to 6 lines, and "body" and "head": ${MADE.bodies().join(", ")} (a head may be a visitor's too), "pal": {"b0": "#rrggbb"} (b: a colour of the body's, h: of the head's), or "model": a shape of its own}
+A CHARACTER  {"id", "name", "lives": an island of ours or of the pack, or "another-pack:its-island" (while that one isn't there they are on Hearth Isle), "tall": 8 to 26, "quirk": ${Object.keys(W.likes).join(", ")}, "says": up to 6 lines, and "body" and "head": ${MADE.bodies().join(", ")} (a head may be a visitor's too), "pal": {"b0": "#rrggbb"} (b: a colour of the body's, h: of the head's), or "model": a shape of its own}
 
 A FISH  {"id", "name", "at": islands or "sea" (nothing: anywhere), "on": hours (nothing: any), "w": how common, 0.5 to 30, "cm": [shortest, longest], "say": the journal's word on it, and how it looks}
 A VISITOR  {"id", "name", "at": islands, "on": hours, "need": how much has to be put out there before it comes, "tall": 3 to 40, "say": 1 to ${MOST.says} lines, and how it looks}
@@ -965,6 +999,7 @@ ${JSON.stringify(EXAMPLE)}`;
     check,
     add,
     before,
+    known,
     turn,
     remove,
     load,

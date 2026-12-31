@@ -174,15 +174,8 @@ const INDOORS = (() => {
   // with the land: the ground is cleared, and what stands in the houses is said (furnish)
   const build = (M, I) => {
     for (const h of HOUSES(I)) {
-      // whatever had grown where the house stands goes (its corners are drawn together: the pieces keep their numbers)
-      for (let k = 0; k < M.v.length; k += 33) {
-        if (M.v[k + 9] > 2.5 && M.v[k + 9] < 4.5) continue;
-        const x = (M.v[k] + M.v[k + 11] + M.v[k + 22]) / 3,
-          z = (M.v[k + 2] + M.v[k + 13] + M.v[k + 24]) / 3;
-        if (M.v[k + 9] > 5.5 && M.v[k + 9] < 6.5) continue;
-        if (within(h, x, z, 1) || parked(h, x, z, 1.4))
-          for (let j = 0; j < 3; j++) for (let a = 0; a < 3; a++) M.v[k + j * 11 + a] = a === 1 ? -40 : 0;
-      }
+      // whatever had grown where the house stands goes. (`clear` leaves the sky over it alone: that is of the same mesh, and had holes right above every house)
+      M.clear(h.cx, h.cz, h.ow + h.od + 40, (x, z) => within(h, x, z, 1) || parked(h, x, z, 1.4));
       M.stands = M.stands.filter(q => !within(h, q[0], q[1], 1) && !parked(h, q[0], q[1], 1.4));
       furnish(h);
       M.stands.push(...h.solids);
@@ -191,6 +184,12 @@ const INDOORS = (() => {
         M.stands.push([...h.at(e + 12, 2.4), 1.6]);
       }
     }
+  };
+  // what stands about, with the houses furnished as they are here: for land that was made where nobody knew how (stream.js)
+  const standing = (I, stands) => {
+    const M = { clear() {}, stands };
+    build(M, I);
+    return M.stands;
   };
   // how a house is furnished: as whoever plays has it, or the island it came with, or as it was built. null: nobody furnishes it (decor.js)
   const wanted = h => {
@@ -859,6 +858,50 @@ const INDOORS = (() => {
         stove(iw - 3.3, -1.8);
         cushion(2.4, 0.6, H(0xe8a83a));
         shelf(-iw + 1.7, -id + 9, Math.PI / 2, 6);
+        // Rook's side: drawers, every one with a label on it
+        {
+          const a0 = 16,
+            b0 = -id + 1.9;
+          box(a0, b0, 0, 11, 15, 3.4, H(0x34407c), 0, 0, 0, H(0x4a5aa4));
+          for (let k = 0; k < 20; k++) {
+            const a = a0 - 3.9 + (k % 4) * 2.6,
+              up = 0.8 + ((k / 4) | 0) * 2.8;
+            box(a, b0 + 1.75, up, 2.3, 2.4, 0.3, H(k === 13 ? 0xc8503c : 0x5a6cb4));
+            box(a, b0 + 1.95, up + 1.3, 1.5, 0.7, 0.1, H(0xf6ecd0));
+            box(a, b0 + 2, up + 0.5, 0.5, 0.35, 0.35, H(0xe8bc5c));
+          }
+          for (const a of [-3.4, 0, 3.4]) solid(a0 + a, b0, 2.2);
+          thing(a0, b0 + 4.6, 5, "Open a drawer", "look", {
+            words: [
+              "“Ten.” Ten of them. You aren't told what of.",
+              "“Lost.” It's full. All of it is Wingnut's.",
+              "“Dropped.” Things he was told no about. Every one is folded.",
+              "“Shiny.” You close it again, or you'd be here all day.",
+              "“Shiny (borrowed).” There's a list in it of who, and when he means to give it back.",
+              "“Seven.” It's empty. We don't talk about seven.",
+              "“Spare feathers, left.” The next one says “Spare feathers, also left.”",
+              "“Good days.” Slips of paper. The one on top has today on it.",
+            ],
+          });
+        }
+        // what Cog left behind when they moved out: it is still up
+        {
+          const a = -iw + 6.6,
+            b = -id + 0.5;
+          for (const [r, up, c] of [
+            [1.5, 12, 0xf4efe4],
+            [0.7, 12.8, 0xd8d0c0],
+          ])
+            box(a, b + (r < 1 ? 0.3 : 0), up, r * 2, r * 2, 0.5, H(c));
+          box(a, b + 0.7, 13.3, 0.4, 0.4, 0.2, H(0xe04838), 1);
+          box(a, b, 8.6, 2.6, 2.6, 0.12, H(0xfff0b0));
+          thing(a, b + 4.4, 4.2, "Look at the smoke alarm", "look", {
+            words: [
+              "It was Cog's. There's a note under it: “I know you took it out. I put it back.” Wingnut has never moved the note.",
+              "BEEP. It works. Wingnut presses it every morning, and would rather you didn't tell Cog.",
+            ],
+          });
+        }
         // a table to draw at, and on it something with wings that isn't finished
         {
           const q = piece(iw - 8, id - 4.4, Math.PI),
@@ -1123,8 +1166,7 @@ const INDOORS = (() => {
     A.st.indoor = (A.st.indoor || 0) + ((inside ? 1 : 0) - (A.st.indoor || 0)) * (1 - Math.exp(-dt * 4));
     for (const p of A.st.props)
       if (p.fixed && LIST.some(h => h.x === p.x && h.z === p.z)) p.open = !!at && at.x === p.x && at.z === p.z;
-    if (inside && !H.S.firsts["in_" + at.key]) {
-      H.S.firsts["in_" + at.key] = 1;
+    if (inside && SAVE.first("in_" + at.key)) {
       H.log(
         {
           home: "Went in and shut the door. It was still open.",
@@ -1261,16 +1303,14 @@ const INDOORS = (() => {
     for (const h of LIST) if (Math.hypot(h.cx - m.x, h.cz - m.z) < 260) s.world.push({ m: shown(h) });
     if (!at || k < 0.01) return;
     const h = at,
-      p = [];
+      p = out.p;
     let n = 0;
     for (let i = 0; i < out.n; i++) {
-      const q = out.p.slice(i * 16, i * 16 + 16);
-      if (within(h, q[0], q[2], 1.5) && q[1] < h.y + 40) continue;
-      p.push(...q);
+      const o = i * 16;
+      if (within(h, p[o], p[o + 2], 1.5) && p[o + 1] < h.y + 40) continue;
+      if (n < i) p.copyWithin(n * 16, o, o + 16);
       n++;
     }
-    out.p.length = 0;
-    out.p.push(...p);
     out.n = n;
     s.cut = {
       c: [h.cx, h.cz, Math.cos(h.yaw), Math.sin(h.yaw)],
@@ -1335,6 +1375,7 @@ const INDOORS = (() => {
     out,
     HOUSES,
     build,
+    about: standing,
     furnish,
     start,
     hollow,

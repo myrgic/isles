@@ -4,8 +4,8 @@
 // For a script: TOGETHER.open() (the link), .visit(link), .end(). isles.js calls start, tick, scene, said; what this needs of it comes in start. Author: Cog.
 "use strict";
 const TOGETHER = (() => {
-  const V = 15,
-    APP = "myrgic.com/isles/" + V,
+  const V = 18, // (since 18 a land out of a pack goes over for the visit: lands.js. Since 17 the host grants the seats in their boat. 16 brought somebody new, who is in the dev builds only)
+    APP = "myrgic.com/isles/" + V + ENVIRONMENT.namespace,
     HOMEPAGE = "https://myrgic.com/isles/play/",
     MOST = 3,
     PATIENCE = 45000,
@@ -15,7 +15,10 @@ const TOGETHER = (() => {
     DEAD = 9000,
     BUSY = 40000;
   // who introduces friends to each other: [] is eight of the public relays Trystero knows; the wss:// addresses of Nostr relays put here are used in their place, and nothing else has to change
-  const RELAYS = [];
+  const RELAYS = [],
+    runtimeTrace = globalThis.__ISLES_RUNTIME_TRACE__;
+  let traceReliablePending = 0,
+    traceFastPending = 0;
   let H = null,
     A = null,
     role = "",
@@ -46,15 +49,21 @@ const TOGETHER = (() => {
     going = null,
     asked = "",
     leaving = Promise.resolve(),
-    // what goes between two of them, whoever is host: "bug" a battle, "row" a race, "trade" a swap, "city" a fight side by side in Rince City, "jam" what is asked of whoever leads the music (and what they say to everybody goes round without a `to`)
+    // what goes between two of them, whoever is host: "bug" a battle, "duel" one with somebody an agent thinks for (minding.js), "row" a race, "trade" a swap, "gift" a critter given away, "city" a fight side by side in Rince City, "jam" what is asked of whoever leads the music (and what they say to everybody goes round without a `to`)
     PAIRS = {
       __proto__: null,
       bug: () => BUGS,
+      duel: () => MINDING,
       row: () => REGATTA,
       trade: () => TRADE,
+      gift: () => GIFT,
       city: () => RAID,
       jam: () => JAM,
     },
+    boardSeq = 0,
+    hostBoardEpoch = 0,
+    pendingBoard = null,
+    guestBoardToken = null,
     think = null; // (this page only thinks for somebody on their isles: {e, k, on(m), over()})
   const $ = i => document.getElementById(i),
     on = () => role !== "",
@@ -158,7 +167,8 @@ const TOGETHER = (() => {
         .slice(0, 24)
         .map(v => LETTERS[v & 31])
         .join(""),
-    words = (...a) => new TextEncoder().encode(["isles", V, ...a].join("|"));
+    words = (...a) =>
+      new TextEncoder().encode(["isles", V, ...(ENVIRONMENT.namespace ? [ENVIRONMENT.namespace] : []), ...a].join("|"));
   const linkTo = c =>
       (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : HOMEPAGE) + "#visit=" + c,
     codeIn = t => {
@@ -169,6 +179,7 @@ const TOGETHER = (() => {
             ? "That link is from before the isles were made safer. Ask your friend for their new one."
             : "That isn't a link to somebody's isles. Copy all of it.",
         );
+      if (!ENVIRONMENT.visitAllowed(t)) throw new Error(ENVIRONMENT.mismatch);
       return m[1];
     };
   // the connection to somebody and the certificates at its ends, ours and theirs. More than one at an end, and it can't be told which one holds: then none
@@ -185,6 +196,16 @@ const TOGETHER = (() => {
       ours = f(c.localDescription),
       theirs = f(c.remoteDescription);
     return ours && theirs ? { c, ours, theirs } : null;
+  };
+  // The trace wraps only app-level dispatch; no payload or peer identity goes into it.
+  const sent = runtimeTrace
+    ? (way, m, peer) => {
+        runtimeTrace.count("sent");
+        return way.send(m, { target: peer });
+      }
+    : (way, m, peer) => way.send(m, { target: peer });
+  const sendFailed = () => {
+    runtimeTrace?.count("sendFailed");
   };
   class Link {
     constructor(peer, visit, c) {
@@ -213,17 +234,32 @@ const TOGETHER = (() => {
       const r = room;
       if (fast) {
         const k = [m.t, m.i, m.a, m.to, m.from].join();
-        if (this.busy.has(k)) return;
+        if (this.busy.has(k)) {
+          runtimeTrace?.count("fastCoalesced");
+          return;
+        }
         this.busy.add(k);
-        r.way
-          .send(m, { target: this.peer })
-          .catch(() => {})
+        const traced = !!runtimeTrace?.active;
+        if (traced) runtimeTrace.gauge("fastPending", ++traceFastPending);
+        sent(r.way, m, this.peer)
+          .catch(sendFailed)
           .finally(() => {
             this.busy.delete(k);
+            if (traced) runtimeTrace.gauge("fastPending", --traceFastPending);
           });
         return;
       }
-      this.last = this.last.then(() => this.same() && r.way.send(m, { target: this.peer })).catch(() => {});
+      const traced = !!runtimeTrace?.active,
+        queuedAt = runtimeTrace?.now();
+      if (traced) runtimeTrace.gauge("reliablePending", ++traceReliablePending);
+      this.last = this.last
+        .then(() => {
+          if (!this.same()) return false;
+          runtimeTrace?.measure("reliableQueue", queuedAt);
+          return sent(r.way, m, this.peer);
+        })
+        .catch(sendFailed);
+      if (traced) this.last = this.last.finally(() => runtimeTrace.gauge("reliablePending", --traceReliablePending));
     }
     begin() {
       this.open = true;
@@ -247,6 +283,24 @@ const TOGETHER = (() => {
       closed(this, was);
     }
   }
+  // for voices (voice.js): the room, and whose each connection is. The host knows; a guest knows the host's, and is told the others by them
+  let vouched = [],
+    vouches = "";
+  const wire = () => {
+    if (!room || !links.size || role === "mind") return null;
+    const ids = new Map();
+    if (role === "host") {
+      for (const [i, l] of links) if (l.peer && !l.mind && !l.wait) ids.set(l.peer, i);
+      const L = [...ids].map(([p, i]) => [i, p]),
+        k = JSON.stringify(L);
+      if (k !== vouches) ((vouches = k), all({ t: "voices", L }));
+    } else {
+      for (const [i, p] of vouched) if (i !== myId && p !== TRYSTERO.selfId) ids.set(p, i);
+      const l = links.get(0);
+      if (l && l.peer) ids.set(l.peer, 0);
+    }
+    return { r: room.r, ids };
+  };
   const byPeer = p => [...links.values()].find(l => l.peer === p);
   const enter = (code, own) => {
     const r = TRYSTERO.joinRoom(
@@ -263,7 +317,7 @@ const TOGETHER = (() => {
       due = new Map();
     room = { r, way, code };
     const mine = () => room && room.r === r,
-      tell = (m, peer) => way.send(m, { target: peer }).catch(() => {});
+      tell = (m, peer) => sent(way, m, peer).catch(sendFailed);
     // the host: somebody knocks. A seat is kept for them for a while, until they say they are here
     const answer = async (peer, n) => {
       const e = ends(peer);
@@ -302,7 +356,7 @@ const TOGETHER = (() => {
       l.last = tell({ t: "here" }, peer);
       l.begin();
     };
-    way.onMessage((m, { peerId }) => {
+    const receive = (m, { peerId }) => {
       if (!mine() || !m || typeof m !== "object" || Array.isArray(m)) return;
       const l = byPeer(peerId);
       if (l) {
@@ -325,7 +379,20 @@ const TOGETHER = (() => {
           if (e && e.c === c) new Link(peerId, false, c).begin();
         }
       } else if (going && (m.t === "in" || m.t === "full")) check(peerId, m).catch(() => {});
-    });
+    };
+    way.onMessage(
+      runtimeTrace
+        ? (m, meta) => {
+            runtimeTrace.heard();
+            const at = runtimeTrace.now();
+            try {
+              return receive(m, meta);
+            } finally {
+              runtimeTrace.measure("receive", at);
+            }
+          }
+        : receive,
+    );
     // (a knock may come before the host can tell whose connection it is, and is then not answered: so knock again)
     const knock = peer => {
       let n = knocked.get(peer);
@@ -549,6 +616,8 @@ const TOGETHER = (() => {
       TAG.reset();
       laid = null;
       role = "";
+      pendingBoard = null;
+      guestBoardToken = null;
       for (const i of [...people.keys()]) gone(i, true);
       for (const l of [...links.values()]) l.over || (links.delete(l.id), l.close());
       links.clear();
@@ -558,6 +627,7 @@ const TOGETHER = (() => {
       made = null;
       FLEET.alone();
       LEND.over();
+      LANDS.over();
       MADE.home(!was);
       if (was) {
         H.comeHome();
@@ -623,7 +693,8 @@ const TOGETHER = (() => {
       } else if (l.wait) {
         if (m.t === "hi") l.hi = m;
         else if (m.t === "bye") l.close();
-      } else if (m.t === "hi") {
+      } else if (LANDS.asked(l, m, m.t === "land" ? MADE.ours().isles : [])) return;
+      else if (m.t === "hi") {
         const n = text(m.n, 16) || "A friend",
           is = people.has(i),
           p = person(i, n);
@@ -632,9 +703,42 @@ const TOGETHER = (() => {
         all({ t: "hi", i, n, c: p.c }, false, l);
         if (!is) H.toast("Walking up the dock now.", n + " is here");
         news();
+      } else if (m.t === "board_host" && people.has(i)) {
+        const p = people.get(i),
+          n = whole(m.n, 1, 1e9);
+        if (n !== null) {
+          const ok = grantHost(p, n);
+          l.send({ t: "board_result", n, ok: ok ? 1 : 0, vessel: ok ? p.boardVessel : null });
+        }
+      } else if (m.t === "board_cancel" && people.has(i)) {
+        const p = people.get(i);
+        if (p.on !== 0 && m.n === p.boardNonce) {
+          p.boardUntil = 0;
+          p.boardNonce = null;
+        }
       } else if (m.t === "p" && people.has(i)) {
+        const p = people.get(i),
+          wasAboard = p.on === 0;
+        // A guest cannot claim a place on the host’s boat just by saying they are aboard.
+        if (Number.isFinite(m.c) && m.c < (p.boardClock ?? -Infinity)) m.o = p.on;
+        else {
+          if (Number.isFinite(m.c)) p.boardClock = m.c;
+          if (
+            m.o === 0 &&
+            (!hostCaptains() || m.bn !== p.boardNonce || p.boardNonce == null || !(p.on === 0 || consumeHost(p, m)))
+          ) {
+            m.o = -1;
+            if (m.bn === p.boardNonce) clearBoard(p);
+            l.send({ t: "board_result", n: 0, token: m.bn, ok: 0 });
+          }
+          if (p.on === 0 && m.o !== 0) {
+            p.boardUntil = 0;
+            p.boardNonce = null;
+          }
+        }
         m.i = i;
         hears(m);
+        if (!wasAboard && p.on === 0) l.send({ t: "board_confirm", n: p.boardNonce });
         all(
           {
             t: "p",
@@ -650,6 +754,7 @@ const TOGETHER = (() => {
             a: m.a,
             g: m.g,
             r: m.r,
+            h: m.h,
             c: m.c,
             u: m.u,
           },
@@ -699,6 +804,8 @@ const TOGETHER = (() => {
         if (m.t === "wild") BUGS.shared(i, m);
         else GREEN.smoked(i, m);
         all(Object.assign({}, m, { i }), false, l);
+      } else if (m.t === "screen" && people.has(i)) {
+        if (GUESTS.may) SCREEN.heard(m, people.get(i).who);
       } else if (m.t === "hush" && people.has(i)) {
         if (LURK.heard(m)) all(m, false, l);
       } else if (COURIER.heard(m, (people.get(i) || {}).who || "A friend", l, false)) return;
@@ -706,7 +813,7 @@ const TOGETHER = (() => {
       else if (FLEET.heard(m, (people.get(i) || {}).who || "A friend", l)) return;
       else if (m.t === "bye") l.close();
     } else if (visiting()) {
-      if (LEND.heard(m, { send: q => l.send(q), home: turned })) return;
+      if (LEND.heard(m, { send: q => l.send(q), home: turned }) || LANDS.heard(m, q => l.send(q))) return;
       if (m.t === "welcome") {
         myId = whole(m.id, 1, MOST) || 1;
         const n = text(m.n, 16) || "A friend";
@@ -724,6 +831,28 @@ const TOGETHER = (() => {
         person(m.i, text(m.n, 16) || "A friend");
         MADE.meet(m.c);
         news();
+      } else if (m.t === "board_confirm") {
+        if (m.n === guestBoardToken) H.confirmGuestBoard();
+      } else if (m.t === "board_result") {
+        if (m.n === 0 && m.ok === 0 && m.token === guestBoardToken) {
+          guestBoardToken = null;
+          H.rejectGuestBoard();
+        } else if (pendingBoard && m.n === pendingBoard.n) {
+          const p = people.get(0),
+            time = pendingBoard.until;
+          pendingBoard = null;
+          if (
+            m.ok !== 1 ||
+            time < clock ||
+            !m.vessel ||
+            !Number.isFinite(m.vessel.x) ||
+            !Number.isFinite(m.vessel.z) ||
+            !H.boardGuest(p, m.vessel)
+          ) {
+            l.send({ t: "board_cancel", n: m.n });
+            H.toast("The captain has no seat for you now.", "Boat");
+          } else guestBoardToken = m.n;
+        }
       } else if (m.t === "p") hears(m);
       else if (m.t === "h") lives(m);
       else if (m.t === "who") MADE.meet(m.c);
@@ -743,12 +872,15 @@ const TOGETHER = (() => {
         settle();
       } else if (m.t === "trust" || m.t === "crop") GUESTS.told(m);
       else if (m.t === "chess") CHESS.told(m);
+      else if (m.t === "voices")
+        vouched = Array.isArray(m.L) ? m.L.filter(q => Array.isArray(q) && whole(q[0], 1, MOST) !== null && typeof q[1] === "string" && q[1].length < 80).slice(0, MOST) : []; // prettier-ignore
       else if (m.t === "tag") TAG.told(m);
       else if (m.t === "score") GAMES.told(m);
       else if (m.t === "smoke") GREEN.smoked(whole(m.i, 0, MOST) || 0, m);
       else if (m.t === "wild") BUGS.shared(whole(m.i, 0, MOST) || 0, m);
       else if (m.t === "sail") SAILRACE.heard(whole(m.i, 0, MOST) || 0, m);
       else if (m.t === "boats") TRAFFIC.heard(m);
+      else if (m.t === "screen") SCREEN.heard(m, null);
       else if (m.t === "hush") LURK.heard(m);
       else if (COURIER.heard(m, (people.get(0) || {}).who || "A friend", l, true)) return;
       else if (m.t === "home") FLEET.take(m, (people.get(0) || {}).who, l);
@@ -792,8 +924,11 @@ const TOGETHER = (() => {
     H.lay(laid);
     laid = null;
   };
-  const settle = () => {
+  const settle = (dt = 0) => {
     if (AWAY.on || !made || clock - madeT < 4) return;
+    // (a land of theirs that I haven't got comes over first)
+    const l = links.get(0);
+    if (l && !LANDS.ready(made.isles, q => l.send(q), dt)) return;
     madeT = clock;
     const m = made;
     made = null;
@@ -813,7 +948,7 @@ const TOGETHER = (() => {
     if (who && AWAY.id === "city") MMO.heard(who, x);
     hearing = true;
     try {
-      H.say(b, x, undefined, bang);
+      H.say(b, x, undefined, bang, who);
     } finally {
       hearing = false;
     }
@@ -832,10 +967,7 @@ const TOGETHER = (() => {
     if (b === A.st.me) m.i = myId;
     else if (AWAY.on) return;
     else if (visiting()) return;
-    else if (b === H.g.mate) {
-      m.i = 0;
-      m.m = 1;
-    } else m.h = b.id;
+    else m.h = b.id;
     all(m);
   };
   // the places one goes to from the isles (away.js): each of us is on the isles or in one of them, and sees those who are in the same one. "" is the isles
@@ -890,6 +1022,7 @@ const TOGETHER = (() => {
     p.swim = SWIM.seen(m.w);
     p.pet = BUGS.theirs(m.g);
     p.ferry = FERRY.seen(m.r);
+    p.vr = HEADSET.seen(m.h);
     if (Array.isArray(m.s)) {
       const s = [
         num(m.s[0], -FAR, FAR),
@@ -958,6 +1091,8 @@ const TOGETHER = (() => {
         home1().push(b);
       }
       b.q = q;
+      b.hostBerth = whole(e[6], 0, 23);
+      if (b.hostBerth === null) b.deck = null;
       noted(b, q, -1, m.c);
       b.isle = H.isles.at(q.x, q.z, 1.8) || H.isles.L[0];
       lineIn(b, e[4]);
@@ -1055,11 +1190,24 @@ const TOGETHER = (() => {
     const p = people.get(i);
     return p && p.ship.to ? p.ship : null;
   };
-  const tick = dt => {
+  const tick1 = dt => {
     clock += dt;
     if (!on() || role === "mind") return;
+    if (visiting() && pendingBoard && pendingBoard.until < clock) {
+      const n = pendingBoard.n;
+      pendingBoard = null;
+      const l = links.get(0);
+      if (l) l.send({ t: "board_cancel", n });
+      H.toast("The captain did not answer.", "Boat");
+    }
+    if (role === "host") {
+      for (const p of people.values()) {
+        if (!hostCaptains() || (p.on !== 0 && p.boardUntil > clock && !vesselStill(p))) clearBoard(p);
+      }
+      placeCrew();
+    }
     if (visiting()) {
-      settle();
+      settle(dt);
       lays();
     } else
       for (const l of [...links.values()])
@@ -1112,7 +1260,14 @@ const TOGETHER = (() => {
     if (visiting())
       for (const b of herd.values()) {
         if (b.fishing) b.fishing.t += dt;
-        follow(b, b.q, dt);
+        const ship = boat(0);
+        if (ship && b.hostBerth !== null && b.hostBerth < H.ships[ship.kind].seats.length) {
+          H.sit(b, ship, 1 + b.hostBerth, false);
+          stand(b, Object.assign({}, b.q, { w: b.yaw, u: 0 }), dt);
+        } else {
+          b.deck = null;
+          follow(b, b.q, dt);
+        }
         if (b.guest && !AWAY.on && !H.g.aboard && !SWIM.on && Math.hypot(b.x - A.st.me.x, b.z - A.st.me.z) < 40)
           H.met(b);
       }
@@ -1130,13 +1285,14 @@ const TOGETHER = (() => {
           n: m.name,
           // (in the cabin of a ship one is aboard her still: or whoever came along would be put off)
           o: g.aboard || CABIN.aboard ? (g.riding === null ? myId : g.riding) : -1,
+          bn: visiting() && g.riding === 0 ? guestBoardToken : null,
           s: [
             r2(s.x),
             r2(s.z),
             r2(s.yaw),
             r2(s.tr),
             r2(s.v),
-            g.mate ? g.mate.name : 0,
+            role !== "host" && g.mate ? g.mate.name : 0,
             s.kind,
             BOATS.code(s),
             s.fired || 0,
@@ -1151,6 +1307,8 @@ const TOGETHER = (() => {
           r: FERRY.place(),
           // (the turtle I hold on to)
           u: ABYSS.place(),
+          // (my head and my hands, with a headset on)
+          h: HEADSET.place(),
           // (when that was, by my clock)
           c: r2(clock),
         },
@@ -1164,7 +1322,7 @@ const TOGETHER = (() => {
             d: AWAY.on ? H.tod() : g.tod,
             h: HOURS.now === null ? undefined : r2(HOURS.now),
             // (while I am somewhere else they stand where they are, but for those a friend who came meanwhile walks as)
-            L: home1()
+            L: [...H.g.crew, ...home1()]
               .filter(b => !AWAY.on || b.guest || b.held || ![...people.values()].some(p => p.b && p.b.name === b.name))
               .map(b => [
                 b.id,
@@ -1173,6 +1331,7 @@ const TOGETHER = (() => {
                 placeOut(AWAY.on ? Object.assign({}, b, { amp: 0, run: 0 }) : b),
                 lineOut(b.fishing),
                 b.held ? 1 : 0,
+                H.g.crew.includes(b) ? b.berth : null,
               ]),
           },
           true,
@@ -1224,6 +1383,27 @@ const TOGETHER = (() => {
       }
     }
   };
+  const tick = runtimeTrace
+    ? dt => {
+        const at = runtimeTrace.now();
+        try {
+          return tick1(dt);
+        } finally {
+          runtimeTrace.measure("togetherTick", at);
+        }
+      }
+    : tick1;
+  if (runtimeTrace)
+    runtimeTrace.network(() => ({
+      role,
+      reliablePending: traceReliablePending,
+      fastPending: traceFastPending,
+      peers: [...links.values()].filter(l => l.open && !l.over).map(l => l.c),
+    }));
+  // whoever has a headset on: their head turns and their hands go where they are over there (before GRIP.tick, which gives them to the body)
+  const limbs = () => {
+    for (const p of people.values()) if (p.b) HEADSET.pose(p.b, here(p) ? p.vr : null);
+  };
   // what there is to draw of them: bodies, boats, and the lines they fish with
   const scene = (s, out) => {
     const m = A.st.me,
@@ -1237,7 +1417,11 @@ const TOGETHER = (() => {
         BOATS.gear(s, out, t, p.ship);
       }
       if (!p.b || !here(p) || !near(p.b.x, p.b.z)) continue;
-      if (!WYRM.theirs(s, p)) s.mons.push(A.bodyOf(p.b));
+      if (!WYRM.theirs(s, p)) {
+        const m = A.bodyOf(p.b);
+        if (p.vr) HEADSET.stand(m, p.b, p.vr);
+        s.mons.push(m);
+      }
       if (p.mate && p.ship.to) s.mons.push(A.bodyOf(p.mate));
       if (p.ferry) FERRY.theirs(s, p);
       if (p.pal && p.on < 0 && !p.ferry && !p.swim) s.mons.push(A.bodyOf(p.pal.b));
@@ -1255,6 +1439,87 @@ const TOGETHER = (() => {
     for (const t of L) if (!t.in) t.el.style.visibility = "hidden";
     return L.filter(t => t.in);
   };
+  // Only the world host admits passengers aboard their own boat. Keep pending human
+  // reservations in the same capacity budget as both occupied human and resident seats.
+  const hostCaptains = () => (H.g.aboard || CABIN.aboard) && H.g.riding === null;
+  const hostSeats = () => H.g.crew.length + [...people.values()].filter(p => p.on === 0 || p.boardUntil > clock).length;
+  // friends have the first seats (berth), and those one is kept for as well; my own company the others. Whoever sits well stays there, and the crow's nest is taken last
+  const placeCrew = () => {
+    const S = H.ships[H.boat.kind].seats,
+      high = i => S[i][4] > 40,
+      free = S.map((s, i) => i)
+        .slice(hostSeats() - H.g.crew.length)
+        .sort((a, b) => high(a) - high(b) || b - a),
+      lost = H.g.crew.filter(b => {
+        const i = free.indexOf(b.berth);
+        if (i >= 0) free.splice(i, 1);
+        return i < 0;
+      });
+    for (const b of lost) b.berth = free.length ? free.shift() : S.length - 1;
+  };
+  const clearBoard = p => {
+    p.boardUntil = 0;
+    p.boardNonce = null;
+    p.boardVessel = null;
+  };
+  const invalidateHostBoard = () => {
+    if (role !== "host") return;
+    hostBoardEpoch++;
+    for (const p of people.values()) if (p.on !== 0) clearBoard(p);
+  };
+  const vesselStill = p => {
+    const v = p.boardVessel;
+    return (
+      !!v &&
+      v.e === hostBoardEpoch &&
+      v.k === H.boat.kind &&
+      hostCaptains() &&
+      (!AWAY.on || CABIN.aboard) &&
+      Math.abs(H.boat.v) < 12 &&
+      Math.hypot(v.x - H.boat.x, v.z - H.boat.z) < 12
+    );
+  };
+  const guestNear = p =>
+    p &&
+    p.q &&
+    !p.place &&
+    !p.ferry &&
+    !p.wyrm?.q?.[8] &&
+    clock - p.at <= DOZES &&
+    Math.hypot(p.q.x - H.boat.x, p.q.z - H.boat.z) < 24 + H.ships[H.boat.kind].long;
+  const consumeHost = (p, m) => {
+    const q = placeIn(m.q);
+    return (
+      Number.isFinite(m.c) &&
+      p.boardUntil > clock &&
+      vesselStill(p) &&
+      guestNear(p) &&
+      !m.a &&
+      !m.r &&
+      !m.d?.[8] &&
+      !m.w &&
+      somebody(m.n) &&
+      !!q &&
+      Math.hypot(q.x - H.boat.x, q.z - H.boat.z) < 24 + H.ships[H.boat.kind].long
+    );
+  };
+  const grantHost = (p, n) => {
+    if (!hostCaptains() || (AWAY.on && !CABIN.aboard) || !guestNear(p) || p.on >= 0 || Math.abs(H.boat.v) >= 12)
+      return false;
+    if (p.boardUntil > clock && vesselStill(p)) return p.boardNonce === n;
+    clearBoard(p);
+    while (hostSeats() >= H.ships[H.boat.kind].seats.length) if (!H.room()) return false;
+    p.boardUntil = clock + 15;
+    p.boardNonce = n;
+    p.boardVessel = { e: hostBoardEpoch, k: H.boat.kind, x: H.boat.x, z: H.boat.z };
+    return true;
+  };
+  const askSeat = p => {
+    const l = visiting() && links.get(0);
+    if (!l || pendingBoard || p.id !== 0 || H.g.aboard) return;
+    pendingBoard = { n: ++boardSeq, until: clock + 8 };
+    l.send({ t: "board_host", n: pendingBoard.n });
+  };
   // the free seat in a friend's boat, near enough to step into
   const seat = () => {
     if (!on() || AWAY.on) return null;
@@ -1266,7 +1531,9 @@ const TOGETHER = (() => {
         p.ship.to &&
         Math.hypot(p.ship.x - m.x, p.ship.z - m.z) < 24 + H.ships[p.ship.kind].long &&
         Math.abs(p.ship.v) < 12 &&
-        [...people.values()].filter(o => o !== p && o.on === p.id).length < H.ships[p.ship.kind].seats.length
+        [...people.values()].filter(o => o !== p && o.on === p.id).length +
+          (p.id === 0 && visiting() ? [...herd.values()].filter(b => b.hostBerth !== null && b.sign).length : 0) <
+          H.ships[p.ship.kind].seats.length
       )
         return p;
     return null;
@@ -1321,6 +1588,9 @@ const TOGETHER = (() => {
     trouble = "";
     if (room) leave();
     door = o.code;
+    // (whoever hosts goes off to send the link: ajar.js)
+    AJAR.come();
+    AJAR.ready();
     redraw();
     await leaving;
     if (door === o.code && !room) enter(door, o);
@@ -1375,6 +1645,12 @@ const TOGETHER = (() => {
   };
 
   // ---- its page in the book
+  // what becomes of everybody when this page is out of sight
+  const ajar = () =>
+    AJAR.ticked()
+      ? "They go on while you're in another app, for as long as " +
+        (HANDS.phone ? "you hear the sea." : "this page stays open.")
+      : "Keep this page in front: when it's out of sight, everybody here stands still.";
   const page = p => {
     const el = H.el,
       b = (t, f, c = "") => {
@@ -1497,8 +1773,8 @@ const TOGETHER = (() => {
           visiting()
             ? "You're visiting. What you catch and who you meet goes in your own journal."
             : [...links.values()].every(l => l.mind)
-              ? "Your door is open, and an agent of yours is thinking for somebody here. Keep this page in front: when it's out of sight, everybody here stands still."
-              : "They're on your isles. Keep this page in front: when it's out of sight, everybody here stands still.",
+              ? "Your door is open, and an agent of yours is thinking for somebody here. " + ajar()
+              : "They're on your isles. " + ajar(),
         ),
         el(
           "div",
@@ -1535,6 +1811,7 @@ const TOGETHER = (() => {
         ),
         name,
         ...(!visiting() && links.size < MOST ? share() : []),
+        ...(visiting() ? [] : AJAR.part(el)),
         el("div", "row", b(visiting() ? "Go home" : "Say goodnight to everybody", end)),
         el(
           "div",
@@ -1548,8 +1825,9 @@ const TOGETHER = (() => {
     if (door) {
       p.append(
         ...err(),
-        el("p", "", "Your door is open. Send your link to up to three friends, and keep this page in front."),
+        el("p", "", "Your door is open. Send your link to up to three friends, and leave this page open."),
         ...share(),
+        ...AJAR.part(el),
         name,
         known,
       );
@@ -1587,6 +1865,7 @@ const TOGETHER = (() => {
         "div",
         "row",
         b("Have a friend over", () => open().catch(fail), "go"),
+        ...(HARNESS.web ? [b("Let an agent in", () => LETIN.open())] : []),
       ),
       cl,
       ci,
@@ -1664,6 +1943,8 @@ const TOGETHER = (() => {
     inParts,
     berth: () => berth(myId, H.g.riding),
     start,
+    limbs,
+    wire,
     tick,
     scene,
     tags,
@@ -1675,6 +1956,10 @@ const TOGETHER = (() => {
     boat,
     seat,
     aboard,
+    askSeat,
+    invalidateHostBoard,
+    hostSeats,
+    placeCrew,
     talk,
     page,
     open,

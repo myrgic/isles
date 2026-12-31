@@ -1,4 +1,4 @@
-// What the isles sound like. Every sound is worked out here as it is needed: noise through filters, and a few plucked notes. There are no recordings. Nothing sounds before the first touch or key (browsers see to that), nor while the page is out of sight. isles.js calls start, tick and the ones that name what happened. Author: wingnut.
+// What the isles sound like. Every sound is worked out here as it is needed: noise through filters, and a few plucked notes. There are no recordings. Nothing sounds before the first touch or key (browsers see to that), nor while the page is out of sight (but for the sea that keeps a phone from stopping it: ajar.js). isles.js calls start, tick and the ones that name what happened. Author: wingnut.
 "use strict";
 const SOUND = (() => {
   const TAU = Math.PI * 2,
@@ -104,12 +104,15 @@ const SOUND = (() => {
     return n;
   };
   // ---- one sound
+  // to: where it goes, or a number: the pitch it has come to by its end
   const puff = (hz, q, secs, vol, type = "bandpass", to, at = 0) => {
-    if (!C || vol < 0.002) return;
+    if (!C || document.hidden || vol < 0.002) return; // (hidden, its clock stands still, and all of it would sound at once later)
     const t = C.currentTime + at,
       s = C.createBufferSource(),
-      g = gain(C, 0, to || N[on]),
+      ends = typeof to === "number" ? to : 0,
+      g = gain(C, 0, (!ends && to) || N[on]),
       f = filter(C, type, hz, q, g);
+    if (ends) (f.frequency.setValueAtTime(hz, t), f.frequency.exponentialRampToValueAtTime(ends, t + secs));
     s.buffer = N.rough;
     s.connect(f);
     g.gain.setValueAtTime(0, t);
@@ -119,7 +122,7 @@ const SOUND = (() => {
     return f;
   };
   const note = (hz, secs, vol, { type = "sine", to, at = 0, bend = 0, soft = 0.006 } = {}) => {
-    if (!C || vol < 0.002) return;
+    if (!C || document.hidden || vol < 0.002) return;
     const t = C.currentTime + at,
       o = C.createOscillator(),
       g = gain(C, 0, to || N[on]);
@@ -268,6 +271,28 @@ const SOUND = (() => {
     for (let k = 0; k < 9; k++) puff(rnd(4200, 2200), 2, 0.035, 0.07 * v, "bandpass", null, 0.45 + rnd(1.1));
   };
   // far off a long low roll, near by a crack before it
+  // a wave against a rock: the weight of it, and then what it throws up coming down again. v: how near and how large, 0 to 1.5
+  const slap = v => {
+    puff(rnd(170, 110), 0.7, 0.9, 0.2 * v, "lowpass", 60);
+    puff(rnd(900, 600), 0.6, 0.5, 0.07 * v, "bandpass", 380, 0.03);
+    puff(rnd(3400, 2500), 0.7, 1.3, 0.035 * v, "bandpass", 1500, 0.28);
+  };
+  // a sail: full all at once (v 1), or beating about because it has no wind (less)
+  const canvas = v => {
+    puff(rnd(260, 170), 0.8, 0.22 + 0.2 * v, 0.13 * v, "lowpass", 70);
+    puff(rnd(1500, 900), 0.7, 0.09, 0.05 * v, "bandpass", 500);
+  };
+  // something of wood that runs into the rail
+  const knock = v => {
+    note(rnd(150, 110), 0.09, 0.1 * v, { type: "triangle", bend: 0.6 });
+    puff(rnd(700, 420), 1.6, 0.05, 0.09 * v, "bandpass");
+  };
+  // the timbers of a wreck, as she works in the swell: longer and lower than those of a boat that is whole
+  const groan = v => {
+    const h = rnd(92, 58);
+    note(h, 1.5, 0.075 * v, { type: "sawtooth", bend: rnd(1.5, 0.7), soft: 0.5, to: N.beam || (N.beam = filter(C, "bandpass", 420, 3, N.air)) }); // prettier-ignore
+    if (Math.random() < 0.5) puff(rnd(700, 380), 6, 0.16, 0.05 * v, "bandpass", undefined, rnd(1.2, 0.5));
+  };
   const thunder = v => {
     if (v > 0.75) puff(1900, 0.6, 0.22, 0.26 * v, "bandpass");
     for (let k = 0; k < 5; k++)
@@ -608,8 +633,10 @@ const SOUND = (() => {
     ease(N.wash.g, 0.17 * beach * (0.12 + wave(0.83, 0)) * (1 - high) * out, dt, 4);
     ease(N.wash2.g, 0.12 * beach * (0.1 + wave(0.61, 2)) * (1 - high) * out, dt, 4);
     const speed = WYRM.up ? 0.5 + 0.5 * high : o ? clamp(o.v / 60) * 0.55 : 0;
-    ease(N.wind.g, 0.015 + 0.11 * speed + 0.05 * high, dt);
-    ease(N.wind.f, 420 + 420 * speed + 90 * Math.sin(T * 0.9), dt);
+    const howl =
+      Math.max(CLOUDS.gloom, LURK.dread * 0.8) * Math.max(0.3, 0.7 + 0.3 * Math.sin(T * 0.9) + 0.2 * Math.sin(T * 2.3)); // (the storm's wind, in gusts)
+    ease(N.wind.g, 0.015 + 0.11 * speed + 0.05 * high + 0.13 * howl * out, dt);
+    ease(N.wind.f, 420 + 420 * speed + 90 * Math.sin(T * 0.9) + 420 * howl, dt);
     // the fire, and the mountain
     const f = room ? 0.5 : far(0, 0, 60) * (o ? 0 : 1);
     ease(N.fire.g, 0.13 * f, dt);
@@ -638,8 +665,11 @@ const SOUND = (() => {
         for (let k = 0; k < 3; k++) note(rnd(4300, 4100), 0.045, v, { at: k * 0.062, type: "triangle" });
       }
     } else if (WEATHER.wet < 0.3 && (gullT -= dt) < 0) {
-      gullT = rnd(24, 7);
-      const v = rnd(0.055, 0.02),
+      // (the nearer they are and the more of them, the louder and the more often)
+      let some = 0;
+      for (const b of WILD.birds()) some += Math.max(0, 1 - Math.hypot(b[0] - m.x, b[2] - m.z) / 210);
+      gullT = rnd(24, 7) / (1 + some * 0.7);
+      const v = rnd(0.055, 0.02) * Math.min(1.25, 0.2 + some * 0.4),
         h = rnd(1250, 980);
       for (let k = 0, n = 2 + ((Math.random() * 3) | 0); k < n; k++)
         note(h * (1 - k * 0.04), 0.26, v * (1 - k * 0.14), {
@@ -768,6 +798,10 @@ const SOUND = (() => {
     whistle: safe(whistle),
     chime: safe(chime),
     thud: safe(thud),
+    slap: safe(slap, "air"),
+    canvas: safe(canvas, "air"),
+    knock: safe(knock, "air"),
+    groan: safe(groan, "air"),
     card: safe(card),
     shuffle: safe(shuffle),
     tap: safe(tap),

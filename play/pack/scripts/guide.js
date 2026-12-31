@@ -103,7 +103,8 @@ const GUIDE = (() => {
   const about = eye => {
     const L = [],
       far = (x, z, d) => Math.hypot(x - eye[0], z - eye[2]) > d,
-      high = (x, z) => A.high(x, z, 400);
+      // (the ground, and not what bears: that is the top of its crown)
+      high = (x, z) => H.isles.h(x, z);
     for (const b of A.st.herd) {
       const g = b.guest && b.guest.id ? b.guest.id : guest(b.name) ? b.name : "";
       if (g && guest(g) && !far(b.x, b.z, 320))
@@ -145,6 +146,8 @@ const GUIDE = (() => {
         .map(([id, p, size]) => ({ id, p, size, d: dot(sub(p, cam.eye), f) }))
         .filter(q => q.d > 1)
         .sort((a, b) => a.d - b.d),
+      // (what the lens is sharp on: whatever is large and in the middle, whether it is new or not)
+      sharp = { w: -1e9, d: 0 },
       crowns = []; // the trees that are nearer than what is looked at just now: [x, y, half as wide, half as high]
     for (const { id, p, size, d } of L) {
       const v = sub(p, cam.eye);
@@ -156,6 +159,12 @@ const GUIDE = (() => {
         part = h / Math.min(cut[2], cut[3]),
         behind = crowns.some(c => Math.abs(x - c[0]) < c[2] && Math.abs(y - c[1]) < c[3]);
       if (size > 20 && id[0] === "p") crowns.push([x, y, h * 0.34, h * 0.5]);
+      // (by its edge and not its middle: a tree one stands before has that above the picture. The nearest of those that are in the middle)
+      const m = -Math.hypot(
+        Math.max(0, Math.abs(nx) - (h * 0.3) / (cut[2] / 2)),
+        Math.max(0, Math.abs(ny) - (h * 0.55) / (cut[3] / 2)),
+      );
+      if (part > 0.11 && m > sharp.w + 0.02) Object.assign(sharp, { w: m, d });
       if (behind) continue;
       if (Math.abs(nx) > 0.94 || Math.abs(ny) > 0.94 || part < 0.05) continue;
       // (a hill in between)
@@ -175,7 +184,10 @@ const GUIDE = (() => {
       if (!o || w > o.w)
         best.set(id, { id, s, w, d, at: [x, y], size: h, why: s === 3 ? "" : part >= 1.5 ? "Step back" : !large ? "Nearer" : "Into the middle" }); // prettier-ignore
     }
-    return [...best.values()].sort((a, b) => b.w - a.w);
+    return Object.assign(
+      [...best.values()].sort((a, b) => b.w - a.w),
+      { sharp: sharp.d },
+    );
   };
   const known = id => {
     const e = Object.hasOwn(mine(), id) ? mine()[id] : null;

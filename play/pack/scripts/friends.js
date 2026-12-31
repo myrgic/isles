@@ -37,6 +37,12 @@ const FRIENDS = (() => {
       no: BUGS.mine().team.length ? "" : "You have none yet.",
       go: () => TRADE.ask(p.id),
     }),
+    p => ({
+      t: "Give a critter",
+      sub: "One of yours, for good, if they want it. You get nothing back but thanks.",
+      no: CRITTERS.all(BUGS.mine()).length > 1 ? "" : "You need two at the least: the last one stays with you.",
+      go: () => H.show("gift", { to: p.id + "/" }),
+    }),
     () => ({ t: "Say something", sub: "Everybody who is over hears it.", go: out(H.talk) }),
     p => ({
       t: "Wave",
@@ -79,6 +85,7 @@ const FRIENDS = (() => {
           return b;
         }),
       ),
+      VOICE.menu(q),
     );
   };
   return {

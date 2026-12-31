@@ -539,7 +539,6 @@ const CARDS = (() => {
       vroku: { stop: 17, stake: [4, 10], slow: 1, double: 1 },
       bobobson: { stop: 16, stake: [10, 2], slow: 0.7 },
       duke: { stop: 17, stake: [4], slow: 1.4 },
-      wingnut: { stop: 17, stake: [2, 4], slow: 1.1, double: 1 },
       // (these rules run without the game too, in Node, where nobody lives)
       ...(typeof RESIDENTS === "undefined" ? {} : RESIDENTS.each("cards")),
       storm: { stop: 18, stake: [4, 10], slow: 0.6, double: 1 },
@@ -737,10 +736,54 @@ const CARDS = (() => {
       H.toast("It's under Create.", "Yours now: " + t.name.toLowerCase());
       H.keep();
     };
+  // The player's own chair, not an agent's resident chair. Only the public
+  // table view and the same actions the player can take are exposed.
+  const playerBot = (what, n) => {
+    const s = mine(),
+      seated = CARDTABLE.on && s && !s.gone,
+      no = text => ({ ok: false, text, status: "refused" }),
+      legal =
+        !seated || CARDTABLE.busy
+          ? []
+          : V.phase === "done" || (V.phase === "bets" && !s.bet)
+            ? STAKES.filter(k => k <= shells()).map(k => "bet " + k)
+            : V.phase === "play" && V.turn === me()
+              ? ["hit", "stand", ...["double", "split"].filter(more)]
+              : [];
+    if (what === "look") {
+      const lines = ["You have " + shells() + " shells."];
+      if (!seated) lines.push(CARDTABLE.on ? "Waiting for your chair." : "You aren't sitting at the card table.");
+      else {
+        lines.push("Table: " + V.phase + ".");
+        if (V.dealer.length) lines.push("Dealer: " + V.dealer.map(said).join(", ") + ".");
+        for (const q of V.seats)
+          lines.push(
+            (q.id === me() ? "You" : JSON.stringify(q.name)) +
+              ": " +
+              hands(q)
+                .map(h => h.bet + " staked; " + h.hand.map(said).join(", ") + (h.state ? "; " + h.state : ""))
+                .join(" / ") +
+              (V.phase === "done" ? "; net " + came(q) : ""),
+          );
+        lines.push(legal.length ? "You can: " + legal.join(", ") + "." : "No play available just now.");
+      }
+      if (CARDTABLE.on) lines.push("You can get up.");
+      return { ok: true, text: lines.join("\n"), status: "observed" };
+    }
+    if (!CARDTABLE.on) return no("Go to the card table and sit first.");
+    if (what === "up") up();
+    else {
+      if (!legal.includes(what === "bet" ? "bet " + n : what))
+        return no("That play is not available. Call cards look.");
+      act(what, n);
+    }
+    return { ok: true, text: "Card action submitted. Call cards look for its outcome.", status: "submitted" };
+  };
   return {
     // so many more in the purse
     earn: n => (S().shells = shells() + n),
     purse: shells,
+    playerBot,
     minds,
     Table,
     count,

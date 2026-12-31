@@ -43,7 +43,8 @@ const APP = (() => {
         // (from the page of one critter back to the list first, bag.js)
         if ($("page").dataset.tab !== "first" && $("book").dispatchEvent(new Event("cancel", { cancelable: true })))
           $("book").close();
-      } else if (["attable", "atfire", "shooting"].some(k => c.contains(k))) $("getup").click();
+      } else if (PANEL.on) PANEL.shut();
+      else if (["attable", "atfire", "shooting"].some(k => c.contains(k))) $("getup").click();
       else if (c.contains("arriving")) $("skip").click();
       else if (!c.contains("bugs")) {
         left = Date.now() + 2500;
@@ -201,6 +202,7 @@ const APP = (() => {
         // (shared with the app, and not taken to #shared by sw.js)
         hash = /\/shared$/.test(u.pathname) ? "#shared" : u.hash;
       if (!SHARE.HASH.test(hash)) return;
+      if (!ENVIRONMENT.launchAllowed(u)) return H.toast(ENVIRONMENT.mismatch);
       // (set by hand, for a change of location.hash would look like the back button to a phone)
       history.replaceState(history.state, "", hash);
       dispatchEvent(new HashChangeEvent("hashchange"));
@@ -242,6 +244,8 @@ const APP = (() => {
         const e = $("boot");
         if (!e) return;
         e.classList.add("gone");
+        // (what it says for agents goes with it: a browser that doesn't know :has would show it for good. Without WebGL there is no game to be in the way of)
+        if ($("ways") && $("sorry").hidden) $("ways").remove();
         setTimeout(() => e.remove(), 800);
       }, 80);
     },
@@ -250,7 +254,11 @@ const APP = (() => {
       const L = [];
       if (offer) {
         const word = el("span", "", "As an app"),
-          b = el("button", "go", "Install Myrgic Isles");
+          b = el(
+            "button",
+            "go",
+            ENVIRONMENT.here && ENVIRONMENT.here.id !== "release" ? "Install the dev build" : "Install Myrgic Isles",
+          );
         b.onclick = async () => {
           const o = offer;
           offer = null;

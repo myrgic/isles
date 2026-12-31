@@ -1,4 +1,4 @@
-// Figures: everybody who has begun the lessons on Greenhorn Isle has a small one of themselves, and it carries what they have learnt there (the profile of lessons.js). They stand on the table in the gatehouse, and on a page in the book. One can be sent along as a code, a line of letters with the profile in it: whoever is given it can stand the figure on their own table, or let a character of theirs learn what is in it. A code is data from outside and is made sound before anything is done with it (read). S.greenhorn.shelf: the figures of others, [{n: who, p: profile}]. Author: Cog.
+// Figures: whoever has been to Greenhorn Isle has a small one of themselves. It is their engram of that world, all of it: who they are there (engram.js) and what they have learnt and got there, in one profile (lessons.js). They stand on the table in the gatehouse, and on a page in the book. One can be sent along as a code, a line of letters with the profile in it: whoever is given it can stand the figure on their own table, or let a character of theirs learn what is in it. A code is data from outside and is made sound before anything is done with it (read). S.greenhorn.shelf: the figures of others, [{n: who, p: profile}]. Author: Cog.
 "use strict";
 const FIGURE = (() => {
   const MOST = 6, // of others, that are kept
@@ -8,6 +8,7 @@ const FIGURE = (() => {
   const el = (...a) => H.el(...a),
     sum = P => Object.values(P.xp).reduce((n, x) => n + LESSONS.level(x), 0),
     begun = P => P.step > 0,
+    been = P => begun(P) || !!P.self,
     done = P => (LESSONS.STEPS[P.step] ? LESSONS.STEPS[P.step].l : GREENHORN.LESSONS.length);
 
   // ---- a code: HEAD, the profile as JSON in base64 without the signs that links and chats trip over, and four letters to tell a slip by
@@ -17,7 +18,10 @@ const FIGURE = (() => {
     return n.toString(36).padStart(4, "0");
   };
   const code = q => {
-    const t = btoa(JSON.stringify([1, q.n, q.p]))
+    // (the place's own clothes needn't be told: every game has them)
+    const { self, ...p } = q.p;
+    if (self) p.self = self.by === "place" ? { ...self, ask: null } : self;
+    const t = btoa(JSON.stringify([1, q.n, p]))
       .replace(/\+/g, "-")
       .replace(/\//g, "_")
       .replace(/=+$/, "");
@@ -52,7 +56,7 @@ const FIGURE = (() => {
       return Object.keys(L)
         .filter(known)
         .map(n => ({ n, p: LESSONS.PROFILE(L[n]) }))
-        .filter(q => begun(q.p))
+        .filter(q => been(q.p))
         .sort((a, b) => sum(b.p) - sum(a.p));
     },
     shelf = () => (Array.isArray(GREENHORN.mine().shelf) ? GREENHORN.mine().shelf : []),
@@ -76,7 +80,7 @@ const FIGURE = (() => {
         .slice(0, 3)
         .map(([k, x]) => LESSONS.SKILLS[k][0] + " " + LESSONS.level(x));
     let yaw = -0.4;
-    const paint = () => (pic.src = H.portrait(q.n, 150, yaw));
+    const paint = () => (pic.src = ENGRAM.pic(q.n, GREENHORN, q.p.self, 150, yaw));
     pic.alt = "";
     turned.setAttribute("aria-label", "Turn " + name + " round");
     turned.onclick = () => ((yaw += Math.PI / 4), paint());
@@ -89,6 +93,7 @@ const FIGURE = (() => {
       el("b", "", name),
       el("span", "", "Level " + sum(q.p) + " in all"),
       pips,
+      ...(q.p.self ? [el("small", "", ENGRAM.line(q.p.self, GREENHORN))] : []),
       el("small", "", done(q.p) + " of 9 lessons" + (best.length ? ". " + best.join(", ") : "")),
     );
     const b = (t, go) => {
@@ -124,8 +129,9 @@ const FIGURE = (() => {
         }),
       ),
     );
+    if (!q.other && q.p.self && !AWAY.on) c.append(b("Change their clothes", () => ENGRAM.open(GREENHORN, null, q.n)));
     if (q.other) {
-      const me = A.st.me.name,
+      const me = ENGRAM.real(A.st.me.name),
         S = GREENHORN.mine();
       let sure = false;
       c.append(
@@ -136,7 +142,13 @@ const FIGURE = (() => {
             tip.textContent = "What " + H.cap(H.nameOf(me)) + " has learnt till now would be gone.";
             return;
           }
-          (S.who || (S.who = {}))[me] = LESSONS.PROFILE(q.p);
+          // (what is learnt goes over. Who one is there stays; only whoever is nobody there yet takes it from a figure of the same character, as on a new device)
+          const L = S.who || (S.who = {}),
+            old = L[me] && L[me].self,
+            p = LESSONS.PROFILE(q.p);
+          if (old) p.self = old;
+          else if (q.n !== me) delete p.self;
+          L[me] = p;
           LESSONS.anew();
           H.keep();
           again(H.cap(H.nameOf(me)) + " has learnt all of it.");
@@ -171,8 +183,8 @@ const FIGURE = (() => {
       go = el("button", "go", "Stand it on the table");
     word.setAttribute("role", "status");
     p.append(
-      el("p", "dim", "Whoever has begun the lessons on Greenhorn Isle has a figure, and it holds what they have learnt. Press it to turn it. Its code takes it to a friend, or to another device of yours. (Not yet for somebody you made yourself.)"), // prettier-ignore
-      L.length ? el("div", "figs", ...L.map(q => card(q, again))) : el("p", "", "Nobody of yours has begun yet. Sir Trimley's raft goes there, from the landing stage of " + GREENHORN.ports()[0].name + "."), // prettier-ignore
+      el("p", "dim", "A figure is the engram of somebody on Greenhorn Isle: who they are there, and what they have learnt. Press it to turn it. Its code takes it to a friend, or to another device of yours. (Not yet for somebody you made yourself.)"), // prettier-ignore
+      L.length ? el("div", "figs", ...L.map(q => card(q, again))) : el("p", "", "Nobody of yours has been there yet. Sir Trimley's raft goes there, from the landing stage of " + GREENHORN.ports()[0].name + "."), // prettier-ignore
     );
     if (O.length) p.append(el("h3", "", "From friends"), el("div", "figs", ...O.map(q => card(q, again))));
     t.id = "figurecode";
@@ -197,15 +209,15 @@ const FIGURE = (() => {
   const scene = (s, [x, y, z]) => {
     // (whose there are is asked now and then, and not for every picture)
     if (--next < 0) {
-      shown = [...mine(), ...others()].slice(0, 5);
+      shown = [...mine(), ...others()].slice(0, 5).map(q => ENGRAM.small(q.n, GREENHORN, q.p.self));
       next = 40;
     }
     const L = shown;
-    return L.map((q, i) => {
-      const K = A.kindOf(q.n),
+    return L.map((n, i) => {
+      const K = A.kindOf(n),
         k = 5.2 / Math.max(K.hi + K.up, (K.fr - K.bk) * 0.9, 1),
         at = [x + (i - (L.length - 1) / 2) * 3.4, y, z];
-      s.mons.push(H.thing("figure" + i, q.n, A.b3.trs([at[0], y + 0.55, z], 0, [k, k, k])));
+      s.mons.push(H.thing("figure" + i, n, A.b3.trs([at[0], y + 0.55, z], 0, [k, k, k])));
       return at;
     });
   };

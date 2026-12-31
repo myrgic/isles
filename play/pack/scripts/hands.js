@@ -14,10 +14,53 @@ const HANDS = (() => {
   if (!/^(mouse|touch)$/.test(mine)) mine = "";
   const show = v => document.body.classList.toggle("touch", v),
     go = () => show(mine ? mine === "touch" : phone);
+  // a finger just now, and the thumbs' buttons with it: then a controller's own signs go
+  let down = false,
+    owed = false,
+    lately = -1e9;
+  const hold = v => {
+    show(v);
+    if (v) document.body.classList.remove("padded");
+  };
+  // a controller is in use (area.js, at every picture). Says whether it is what one plays with now: not while a finger is on the glass, nor right after, or the buttons would jump about under it
+  const pad = () => {
+    if (down || performance.now() - lately < 1200) return false;
+    if (!mine && document.body.classList.contains("touch")) show(false);
+    return true;
+  };
   const start = () => {
     go();
     let far = 0;
-    addEventListener("pointerdown", e => !mine && e.pointerType !== "pen" && show(e.pointerType === "touch"), true);
+    addEventListener(
+      "pointerdown",
+      e => {
+        const touch = e.pointerType === "touch";
+        if (touch) ((down = true), (lately = performance.now()));
+        if (mine || e.pointerType === "pen") return;
+        // (what is pressed mustn't move away from under the finger: there the buttons come round only once it is up)
+        if (
+          touch &&
+          !document.body.classList.contains("touch") &&
+          e.target.closest &&
+          e.target.closest("button,a,label,input,select,dialog")
+        )
+          owed = true;
+        else hold(touch);
+      },
+      true,
+    );
+    for (const type of ["pointerup", "pointercancel"])
+      addEventListener(
+        type,
+        e => {
+          if (e.pointerType !== "touch") return;
+          down = false;
+          lately = performance.now();
+          if (owed) setTimeout(() => !mine && hold(true), 80);
+          owed = false;
+        },
+        true,
+      );
     addEventListener(
       "pointermove",
       e => {
@@ -39,6 +82,7 @@ const HANDS = (() => {
   return {
     phone,
     start,
+    pad,
     get mine() {
       return mine;
     },

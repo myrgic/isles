@@ -21,7 +21,9 @@ const LURK = (() => {
     X = null, // what there is of it just now: {kind, t, for, at(s): where it is s units behind its nose, …}
     parts = null,
     seen = 0,
-    last = null;
+    last = null,
+    omen = null, // {kind, t}: the sky has begun to turn, and what for
+    dread = 0; // how far it has turned, 0 to 1
   const girth = i =>
     3 + 15.5 * Math.pow(Math.sin(Math.PI * clamp((i + 2.2) / (N + 2.5)) ** 0.62), 0.8) * (1 - 0.72 * sm(9, N, i));
   // ---- what it is made of. Everything is a skin: rows of points round something, bent out of shape by a rule, with a colour for each
@@ -738,6 +740,16 @@ const LURK = (() => {
   const tick = dt => {
     T += dt;
     const m = A.st.me;
+    // the weather knows first: it turns before anything is there, and is a good while in clearing up. Nobody says why
+    const bad = AWAY.on ? 0 : omen || due || (X && X.at) ? 1 : X && X.kind === "call" ? 0.45 : 0;
+    dread += (bad - dread) * (1 - Math.exp(-dt * (bad > dread ? 0.3 : 0.05)));
+    if (dread < 0.004) dread = 0;
+    if (omen && (omen.t -= dt) <= 0) {
+      const k = omen.kind;
+      omen = null;
+      // (whoever has gone ashore or into a house meanwhile has only seen it get dark)
+      if (!X && !AWAY.on && !INDOORS.inside && !H.busy() && (k === "deep" ? SWIM.under : H.aboard()) && open(m.x, m.z) > 140 && begin(k) !== false) H.S.hush = Date.now(); // prettier-ignore
+    }
     if (X || bits.length || rings.length) water(dt);
     asked(m, dt);
     if (due && (due -= dt) <= 0) ((due = 0), come());
@@ -779,14 +791,16 @@ const LURK = (() => {
     if ((seen += dt) < 1) return;
     seen = 0;
     // once a second: could it be now?
-    if (AWAY.on || INDOORS.inside || TOUR.on || due || !H.S.firsts.sail || H.busy()) return;
+    if (AWAY.on || INDOORS.inside || TOUR.on || due || omen || !SAVE.had("sail") || H.busy()) return;
     const since = Date.now() - mine(),
       far = open(m.x, m.z),
       known = LOST.done ? 1.8 : 1,
       gloom = HOURS.stars > 0.4 || WEATHER.cloud > 0.6 ? 2 : HOURS.lit > 0.4 ? 1.4 : 0.35,
-      may = (kind, k) => Math.random() < (k * known) / ONCE[kind];
+      // (and the storm is its weather)
+      rough = 1 + 5 * CLOUDS.gloom,
+      may = (kind, k) => Math.random() < (k * known * (kind === "flash" ? 1 : rough)) / ONCE[kind];
     let kind = null;
-    if (since > 20 * HOUR) {
+    if (since > (CLOUDS.near > 0.45 ? 9 : 20) * HOUR) {
       // (made ready where it might be wanted)
       if (far > 140 && !parts) build();
       if (SWIM.under && far > 190) kind = may("deep", gloom > 1 ? 1.5 : 1) ? "deep" : null;
@@ -797,7 +811,8 @@ const LURK = (() => {
       }
     }
     if (kind) {
-      if (begin(kind) !== false) H.S.hush = Date.now();
+      if (kind !== "flash") omen = { kind, t: 13 + 7 * Math.random() };
+      else if (begin(kind) !== false) H.S.hush = Date.now();
       return;
     }
     // (it is heard more often than seen, and only that)
@@ -907,6 +922,9 @@ const LURK = (() => {
     show: begin,
     get now() {
       return X && X.kind;
+    },
+    get dread() {
+      return dread;
     },
     // (for a script)
     at: t => X && (X.t = t),

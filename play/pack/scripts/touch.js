@@ -10,6 +10,8 @@ const TOUCH = id => {
   box.className = "tags";
   box.hidden = true;
   document.body.append(box);
+  // (all there are just now and where: a hand in a headset points at them, headset.js)
+  TOUCH.live.push(() => (box.hidden ? [] : [...TAGS.values()].filter(e => e.tagName === "BUTTON" && e.p)));
   return {
     // k: a name for it; on: what a touch does (none: it only says something). o.cls, o.off, o.lit, o.quiet: no click of its own
     tag: (k, text, p, on, o = {}) => {
@@ -87,3 +89,4 @@ const TOUCH = id => {
     },
   };
 };
+TOUCH.live = [];

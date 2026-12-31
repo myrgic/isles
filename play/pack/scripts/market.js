@@ -119,11 +119,11 @@ const MARKET = (() => {
       );
     H.pay(p);
     if (q.hat) {
-      S.hats.push(q.t.id);
+      MORE.hat(q.t.id);
       MORE.wear(H.S.me, q.t.id);
       A.strike(A.st.me, "cheer");
       H.g.waved = 1.4;
-    } else H.S.have[q.t.id] = 1;
+    } else SAVE.give(q.t.id);
     S.bought = (S.bought || 0) + 1;
     SOUND.prize();
     H.log("Bought " + H.a(q.t.name) + " from Madam Tuppence.");
@@ -195,7 +195,7 @@ const MARKET = (() => {
   // ---- the kitchen
   const fishes = () => catches()[0],
     can = d => Object.entries(DISHES[d][1]).every(([k, n]) => (k === "fish" ? fishes() : mine().pantry[k] || 0) >= n),
-    byFire = () => near(0, 0, 21) || A.st.props.some(p => p.name === "w_oven" && near(p.x, p.z, 16)),
+    byFire = () => !!EIGENFORM.open(A.st.me, "dish") || A.st.props.some(p => p.name === "w_oven" && near(p.x, p.z, 16)),
     cook = d => {
       const S = mine();
       for (const [k, n] of Object.entries(DISHES[d][1])) {
@@ -544,8 +544,7 @@ const MARKET = (() => {
     if (her.act && her.actK >= 1 && Math.random() < dt * 0.7) her.stop = true;
     if (l < 26 && !her.hi) {
       her.hi = 1;
-      if (!H.S.firsts.market) {
-        H.S.firsts.market = 1;
+      if (SAVE.first("market")) {
         speak(
           "Tuppence. Madam, to you. Things to put out, things to put on, and I'll take your fish off you. Have a look round!",
         );

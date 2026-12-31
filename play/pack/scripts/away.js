@@ -1,4 +1,4 @@
-// The places that aren't on the isles (below.js, above.js): one goes there and comes back, and while one is away the isles stand still. Friends who are in the same place see each other there (together.js). What they have in common is here: how the land, the herd and what was put out are laid by and brought out again, how those who live there pass the time, the films, and what isles.js asks of whichever it is. A place is {id: also its arena and its hour, NAME, FOLK, spot, face, view, wide, edge, begin, end, tick, scene, offer, eye, dry, sub, luck, showing}. Author: wingnut.
+// The places that aren't on the isles (below.js, above.js): one goes there and comes back, and while one is away the isles stand still. Friends who are in the same place see each other there (together.js). What they have in common is here: how the land, the herd and what was put out are laid by and brought out again, how those who live there pass the time, the films, and what isles.js asks of whichever it is. A place is {id: also its arena and its hour, NAME, FOLK, spot, face, view, wide, edge, begin, end, tick, scene, offer, eye, dry, sub, luck, showing, style: what an engram for it is made after (engram.js)}. Author: wingnut.
 "use strict";
 const AWAY = (() => {
   const PLACES = [],
@@ -13,6 +13,10 @@ const AWAY = (() => {
     if (here) return;
     H.behind(() => {
       if (here) return;
+      // (whoever is out in the boat is home first: over there nobody can fetch them)
+      HELM.home("Whoever plays here has gone somewhere far away.");
+      // (from here on I am as my engram for it has me, if there is one)
+      ENGRAM.into(p);
       const st = A.st,
         m = st.me,
         S = p.mine(),
@@ -63,6 +67,7 @@ const AWAY = (() => {
   // back again, at once. why: what is said about it
   const out = why => {
     if (!here) return;
+    ENGRAM.out();
     const st = A.st,
       m = st.me,
       p = here;
@@ -174,6 +179,7 @@ const AWAY = (() => {
     start: h => {
       H = h;
       A = h.api;
+      ENGRAM.start(h);
       for (const p of PLACES) {
         for (const n in p.FOLK) if (HD_MONS[n]) HD_MONS[n].tall = p.FOLK[n].tall;
         p.start(h);
@@ -226,7 +232,10 @@ const AWAY = (() => {
       here.tick(dt, moved);
       if (here) for (const b of folk) live1(b, dt);
     },
-    scene: (s, out) => here.scene(s, out),
+    scene: (s, out) => {
+      here.scene(s, out);
+      ENGRAM.scene(s);
+    },
     eye: () => (here ? here.eye() : null),
     // names and bars over people's heads, for a place that has such
     tags: () => (here && here.tags ? here.tags() : []),

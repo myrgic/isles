@@ -15,6 +15,7 @@ const SWIM = (() => {
     A = null,
     I = null,
     T = 0,
+    shoal = -99, // (when it was last said that it is too shallow)
     on = null, // {x, y, z: the middle of the body, yaw, v, vy, lay: 0 upright to 1 flat, tip, roll, top: at the surface, fall, from: where I was last dry}
     lift = 0,
     dip = 0, // how much of the camera is the one under water
@@ -204,6 +205,47 @@ const SWIM = (() => {
       M.rock(x, z, s, s * (0.7 + r() * 0.6), mix(hx(0x8c98a0), hx(0x6c8478), r()), { y: g - 0.3 });
     });
     put(lush * 8, weed);
+    // Woods of kelp, taller than anybody, some nearly up to the light: a stalk, and leaves to both sides that shine where they are thin
+    const kelp = (x, z, g) => {
+      const top = Math.min(I.SEA - 3 - r() * 7, g + 34),
+        tall = top - g;
+      if (tall < 9 || MARKS.deep(x, z, g + 1)) return;
+      const n = Math.round(tall / 2.6),
+        c = mix(hx(0x3f6c34), hx(0xa89a3c), r() * 0.8),
+        way = r() * TAU,
+        bent = 2.5 + r() * 3,
+        s = q => 0.3 + 1.25 * q,
+        at = q => [x + Math.sin(way) * bent * q * q + Math.sin(q * 6 + way) * 0.5, g - 0.4 + q * tall, z + Math.cos(way) * bent * q * q]; // prettier-ignore
+      for (let k = 0; k < n; k++) {
+        const q = k / n,
+          u = (k + 1) / n,
+          a = at(q),
+          b = at(u),
+          e = mul(c, 0.85 + 0.75 * q);
+        M.quad([a[0] - 0.26, a[1], a[2]], [a[0] + 0.26, a[1], a[2]], [b[0] + 0.24, b[1], b[2]], [b[0] - 0.24, b[1], b[2]], mul(e, 0.7), 2, [s(q), s(q), s(u), s(u)], [0, 0.6, 0.8]); // prettier-ignore
+        if (k < 1) continue;
+        const t = way + k * 2.2 + r() * 0.6,
+          l = (5 + r() * 3.6) * (1.1 - 0.5 * q),
+          [w, v] = [Math.sin(t), Math.cos(t)],
+          m = [a[0] + w * l * 0.48, a[1] + 1.6 + l * 0.12, a[2] + v * l * 0.48],
+          h = [a[0] + w * l, a[1] + 0.4, a[2] + v * l],
+          p = 0.42 + l * 0.085,
+          tip = mix(e, hx(0xf0e478), 0.45);
+        M.tri(a, [m[0] + v * p, m[1], m[2] - w * p], [m[0] - v * p, m[1] - 0.2, m[2] + w * p], [e, tip, tip], 2, s(q), [0, 0.8, 0.6]); // prettier-ignore
+        M.tri([m[0] + v * p, m[1], m[2] - w * p], h, [m[0] - v * p, m[1] - 0.2, m[2] + w * p], [tip, mul(tip, 1.1), tip], 2, [s(q), s(q) + 0.2, s(q)], [0, 0.8, 0.6]); // prettier-ignore
+      }
+    };
+    const wood = sm(0.5, 0.72, 0.5 + 0.5 * Math.sin(x0 * 0.0137 + 1.7) * Math.cos(z0 * 0.0161 + 0.6) + 0.22 * (hash(a, b, 9) - 0.5)); // prettier-ignore
+    put(wood * (HANDS.phone ? 9 : 17), (x, z, g) => (g < -15 && g > -50 ? kelp(x, z, g) : 0));
+    // and rock that stands up out of the bottom, worn as what stands above
+    if (hash(a, b, 12) < 0.3)
+      put(1, (x, z, g) => {
+        if (g > -17 || g < -52) return;
+        const h = Math.min(I.SEA - 6 - g, 9 + r() * 24),
+          w = 3.5 + r() * 5 + h * 0.12,
+          t = r() * TAU;
+        MARKS.stone(M, [0, 0.4, 0.75, 1].map(u => [x + Math.sin(t) * u * u * h * 0.22, g - 4 + (h + 4) * u, z + Math.cos(t) * u * u * h * 0.22]), u => w * (1.25 - 0.95 * u ** 1.3), { seg: 9, rows: 11, seed: 1 + ((r() * 40) | 0), thick: 0.6 + r() * 0.4, turn: r() * 3 }); // prettier-ignore
+      });
     put((1.1 - lush) * 10 * reef, coral);
     put(6 + lush * 14, (x, z, g) =>
       M.tuft(x, z, 1.6 + r() * 2.2, 5, hx(0x3f8a5c), { y: g - 0.2, tip: hx(0xa8d88c), spread: 1.6 }),
@@ -285,7 +327,11 @@ const SWIM = (() => {
           bed(x, z) > (k < 70 ? -21 : -14) ||
           // (nor where the sea floor falls away: nobody dives that deep)
           bed(x, z) < 8 - LOWEST ||
-          sites.some(s => Math.hypot(s.x - x, s.z - z) < 40)
+          sites.some(s => Math.hypot(s.x - x, s.z - z) < 40) ||
+          // (nor at the foot of a wall: who swims over it is held up by what is on top)
+          [0, 1, 2, 3, 4, 5, 6, 7].some(
+            q => bed(x + 4 * Math.sin(q * 0.785), z + 4 * Math.cos(q * 0.785)) > bed(x, z) + 6,
+          )
         )
           continue;
         sites.push({ id: i.id, isle: i, x, z, y: bed(x, z), yaw: hash(now % 9973, n, k, 3) * TAU });
@@ -455,9 +501,10 @@ const SWIM = (() => {
     A.st.slide = [0, 1, 2].map(i => s[i] + was[i] - is[i]);
     if (Math.hypot(...A.st.slide) > 40) A.st.slide = null; // (that was a journey)
   };
-  // so deep it must be to dive: in less the camera lies between the ground and the light, and sees neither
+  // so deep it must be for the camera to go under as well: in less it lies between the ground and the light, and sees neither. And so deep to duck under at all: there he is seen from above
   const THIN = 13,
-    thin = (x, z) => I.SEA - bed(x, z) < THIN;
+    DUCK = 6.5,
+    thin = (x, z, k = THIN) => I.SEA - bed(x, z) < k;
   // fall: over the edge of something, and not walked in
   const go = (...a) => slide(() => go1(...a));
   const go1 = (x, z, y, fall, from = null) => {
@@ -486,17 +533,19 @@ const SWIM = (() => {
     m.look = undefined;
     lift = 0;
     if (!fall) splash(x, z, 0.6);
-    if (T - told > 1200 || !H.S.firsts.swum) {
+    if (T - told > 1200 || !SAVE.had("swum")) {
       told = T;
       H.toast(
-        (document.body.classList.contains("touch") ? "The arrows go down and up." : "C dives, Space comes up.") +
-          " Chests lie where gold comes up from the deep.",
+        (document.body.classList.contains("touch")
+          ? "The arrows go down and up."
+          : document.body.classList.contains("padded")
+            ? A.padName("zl") + " dives, " + A.padName("zr") + " comes up. Hold it."
+            : "C dives, Space comes up.") + " Chests lie where gold comes up from the deep.",
         null,
         "In you go",
       );
     }
-    if (!H.S.firsts.swum) {
-      H.S.firsts.swum = 1;
+    if (SAVE.first("swum")) {
       H.log("Went for a swim.");
     }
     seat(0);
@@ -527,6 +576,7 @@ const SWIM = (() => {
     m.stop = false;
     m.live = {};
     if (m.ways) delete m.ways.clock;
+    if (m.touch) m.touch.swims = false;
   };
   const ashore = (x, z) => slide(() => ashore1(x, z));
   const ashore1 = (x, z) => {
@@ -561,20 +611,73 @@ const SWIM = (() => {
     m.stop = false;
     // (the strokes keep time with how fast one goes)
     on.beat += dt * (0.55 + 0.9 * clamp(on.v / 30) + 0.4 * clamp(Math.abs(on.vy) / 14));
-    m.ways = Object.assign({}, m.ways, { clock: on.beat });
+    // (pace: how much of a swimmer he is, and not one who keeps his place; deep: under the water there is another stroke)
+    // (dive: 1 head first, and still so while it carries him down; -1 feet first)
+    (m.touch || (m.touch = {})).swims = true; // (his arms may go straight ahead of him: b3Fold, src/b3dbody.js)
+    const dive = on.fall ? (on.air && !on.head ? -1 : 1) : !on.top && on.vy < -11 ? 0.8 : 0;
+    on.dive = (on.dive || 0) + (dive - (on.dive || 0)) * ease(dt, 7);
+    m.ways = Object.assign({}, m.ways, {
+      dive: on.dive,
+      clock: on.beat,
+      pace: on.fall ? 0 : on.lay,
+      deep: on.top ? 0 : 1,
+      bare: 1,
+    });
   };
+  // how far down the middle of him hangs when he is upright: so that his mouth is out of the water, whoever has a large head as well
+  const HANG = new Map(),
+    hang = m => {
+      const k = m.name + m.size;
+      if (!HANG.has(k)) {
+        let v = m.size * 0.25;
+        if (m.K.acts) v = clamp((INSTR.who(m.name).mouth[1] - m.K.hi * 0.5) * m.k - 1.4, m.size * 0.04, m.size * 0.3);
+        HANG.set(k, v);
+      }
+      return HANG.get(k);
+    };
   // how high the middle of the body lies when it floats: flat it lies in the water, upright the head looks out
   const float = m =>
     I.SEA -
-    m.size * (0.05 + 0.2 * (1 - on.lay)) +
+    (m.size * 0.05 * on.lay + hang(m) * (1 - on.lay)) +
     Math.sin(T * 1.7) * 0.25 +
     (on.top ? SWELL.at(on.x, on.z) + RIPPLES.at(on.x, on.z) * 0.4 : 0);
   // what is in the way of somebody at that depth
   const shut = (x, z, y) => {
     if (Math.hypot(x, z) > I.edge - 10) return true;
-    if (H.hulls(x, z, y)) return true;
+    if (H.hulls(x, z, y) || MARKS.hit(x, z, 1.5) || (y < -14 && MARKS.deep(x, z, y))) return true;
     return y > I.SEA - 5 && H.stage(x, z) && !H.stage(on.x, on.z);
   };
+  // how deep somebody stands: nearly to the waist
+  const waist = b => Math.min(6, b.size * 0.38);
+  // an edge he can get his hands on, from the water: boards, a rock, a step. a: which way he looks for it. {x, z, y: where he would stand}
+  const ledge = a => {
+    const m = A.st.me;
+    for (const d of [3, 4.6, 6.4]) {
+      const x = on.x + Math.sin(a) * d,
+        z = on.z + Math.cos(a) * d,
+        y = A.top(x, z, I.SEA + 9);
+      if (y < I.SEA + 0.8 || y > I.SEA + 12) continue;
+      // (room to stand, a step further in)
+      const o = A.top(x + Math.sin(a) * 1.8, z + Math.cos(a) * 1.8, y);
+      if (Math.abs(o - y) > 3) continue;
+      return { x, z, y, a };
+    }
+    return null;
+  };
+  // up over it by his hands, as on land (grab, src/b3dmove.js)
+  const haul = q =>
+    slide(() => {
+      const m = A.st.me,
+        o = on;
+      if (!q) q = o && o.edge;
+      if (!o || !q) return;
+      out();
+      const y0 = I.SEA - m.size * 0.4;
+      Object.assign(m, { x: o.x, z: o.z, y: y0, up: 0, uv: 0, yaw: q.a, want: q.a, amp: 0 });
+      m.mv = { vx: 0, vz: 0, off: 0, want: 9, held: true, push: 0, lean: 0, past: 0, kept: 0, from: [o.x, o.z], side: 1, x: o.x, z: o.z, grab: { x0: o.x, z0: o.z, x1: q.x, z1: q.z, y0, y1: q.y, t: 0, tall: Math.min(1.5, (q.y - y0) / 9), a: q.a } }; // prettier-ignore
+      splash(o.x, o.z, 0.7);
+      H.landed(o.isle);
+    });
   const drive = (dx, dz, run, dt) => {
     const m = A.st.me,
       l = Math.min(1, Math.hypot(dx, dz)),
@@ -582,14 +685,14 @@ const SWIM = (() => {
       ux = push ? dx / Math.hypot(dx, dz) : 0,
       uz = push ? dz / Math.hypot(dx, dz) : 0;
     if (!on) {
-      if (!push || m.deck || H.busy()) return false;
+      if (!push || m.deck || H.busy() || (m.mv && m.mv.grab)) return false;
       // (off the edge of something he falls first, like anywhere: leap, below)
       if (m.up > 0.02) return false;
       // (on boards of any kind it doesn't matter how deep it is below them)
       if (H.stage(m.x, m.z) || m.y > Math.max(I.SEA - 0.5, I.h(m.x, m.z) + 1.4)) return false;
       // or on, from where one can still stand
       const h = I.h(m.x + ux * 2, m.z + uz * 2);
-      if (h > I.SEA - 1.3 || h >= I.h(m.x, m.z) || I.h(m.x, m.z) > I.SEA) return false;
+      if (h > I.SEA - waist(m) || h >= I.h(m.x, m.z) || I.h(m.x, m.z) > I.SEA) return false;
       m.yaw = Math.atan2(ux, uz);
       // (as he stood, and as fast as he walked: the water takes his weight, and then he lies down on it)
       const v = m.mv ? Math.hypot(m.mv.vx, m.mv.vz) : 8;
@@ -623,16 +726,31 @@ const SWIM = (() => {
           z = on.z + Math.cos(on.yaw + k) * 2.5,
           h = I.h(x, z);
         if (
-          h > I.SEA - 1.1 &&
+          h > I.SEA - waist(m) * 0.85 &&
           h < I.SEA + 4.5 &&
           h > I.h(on.x, on.z) - 0.2 &&
           !H.stage(x, z) &&
-          !A.blocked(Object.assign({}, m, { x: 1e6, z: 1e6, y: undefined }), x, z)
+          !A.blocked(Object.assign({}, m, { x: 1e6, z: 1e6, y: undefined, low: I.SEA - waist(m) - 0.8 }), x, z)
         ) {
           ashore(x, z);
           return true;
         }
       }
+    // out onto whatever stands in the water: he swims at it for a moment, or presses for up
+    if (on.y > I.SEA - m.size * 0.7 && !on.fall) {
+      const q = push ? ledge(on.yaw) : null;
+      on.press = q ? (on.press || 0) + dt : 0;
+      if (q && (on.press > 0.22 || (up > 0 && on.top))) {
+        haul(q);
+        return true;
+      }
+      // (and for the button: the nearest there is, whichever way he looks)
+      if ((on.look = (on.look || 0) - dt) < 0) {
+        on.look = 0.2;
+        on.edge = null;
+        for (let k = 0; k < 8 && !on.edge; k++) on.edge = ledge(on.yaw + [0, 1, -1, 2, -2, 3, -3, 4][k] * 0.7854);
+      }
+    } else on.edge = null;
     // round what is in the way, by the least turn that is free
     let moved = false;
     const deepAt = (x, z) => I.h(x, z) < I.SEA - 0.9 || I.h(x, z) < I.h(on.x, on.z);
@@ -659,7 +777,8 @@ const SWIM = (() => {
       }
     }
     // up and down
-    const g = Math.max(bed(on.x, on.z), I.SEA - LOWEST) + m.size * (0.12 + 0.3 * (1 - on.lay)),
+    // (upright at the top he draws up his legs where it isn't deep: else he would stand there like a post)
+    const g = Math.max(bed(on.x, on.z), I.SEA - LOWEST) + m.size * (0.12 + (on.top ? 0.08 : 0.3) * (1 - on.lay)),
       f = float(m);
     if (on.fall) {
       on.vy = Math.max(-88, on.vy - (on.air ? 100 : 62) * dt);
@@ -680,7 +799,11 @@ const SWIM = (() => {
         air([on.x, on.y - 3, on.z], 14, 1.4);
       }
     } else if (on.top) {
-      if (up < 0 && g < f - 1.5 && !thin(on.x, on.z)) {
+      if (up < 0 && thin(on.x, on.z, DUCK) && T - shoal > 20) {
+        shoal = T;
+        H.toast("It's too shallow to dive here. Swim a little further out.");
+      }
+      if (up < 0 && g < f - 1.5 && !thin(on.x, on.z, DUCK)) {
         on.top = false;
         on.vy = -9;
         splash(on.x, on.z, 0.8);
@@ -691,10 +814,10 @@ const SWIM = (() => {
         if (on.y < g) ((on.y = g), (on.vy = 0));
       }
     } else {
-      // (after a leap the water carries him up again, unless he would rather go on down)
-      if (up || on.y >= f - 0.4) on.bob = false;
+      // (after a leap the water carries him up again, unless he would rather go on down. On his way in he is still at the top for a moment, and that isn't being up again)
+      if (up || (on.y >= f - 0.4 && on.vy > -2)) on.bob = false;
       // (where it gets shallow it carries him up by itself)
-      const lift1 = thin(on.x, on.z);
+      const lift1 = thin(on.x, on.z, DUCK);
       on.vy += ((lift1 ? 19 : on.bob ? 13 : up * 17) - on.vy) * ease(dt, lift1 ? 6 : 3.4);
       on.y += on.vy * dt;
       if (on.y < g) {
@@ -709,7 +832,7 @@ const SWIM = (() => {
     // flat when there is somewhere to go, upright when not; down there one hangs half over
     const pace = clamp(on.v / 14),
       // (where he could stand soon he gets his feet under him)
-      stands = on.fall ? 1 : clamp((I.SEA - bed(on.x, on.z) - m.size * 0.42) / 5),
+      stands = on.fall ? 1 : clamp((I.SEA - bed(on.x, on.z) - waist(m)) / 5),
       flat = on.fall
         ? on.air && !on.head
           ? 0
@@ -761,7 +884,7 @@ const SWIM = (() => {
     }
     const deep = !!on && !on.top && !on.fall;
     // (a short ducking after a jump is seen from above: or the picture would go under and come straight up again)
-    dip = clamp(dip + (deep && on.y < I.SEA - (on.bob ? 13 : 4) ? dt : -dt) * 2.4);
+    dip = clamp(dip + (deep && on.y < I.SEA - (on.bob ? 13 : 4) && !thin(on.x, on.z) ? dt : -dt) * 2.4);
     if (!on) return;
     if ((airT -= dt) < 0) {
       airT = deep ? 1.1 + Math.random() * 1.4 : 0.6;
@@ -830,7 +953,9 @@ const SWIM = (() => {
       d = 1 - 0.3 * clamp((I.SEA - on.y) / 40),
       // (and past the shelf the green goes out of it: there is only blue, and it goes on)
       far = sm(120, 260, off(on.x, on.z)),
-      fogC = c.map((v, i) => v * d * (1 - far * [0.72, 0.52, 0.2][i]));
+      // (and it has something of the colour these waters have from above)
+      own = WATERS.now.crest.map(v => 0.55 + 0.45 * Math.min(1.25, v)),
+      fogC = c.map((v, i) => v * d * own[i] * (1 - far * [0.72, 0.52, 0.2][i]));
     s.env = Object.assign({}, E, {
       fogC,
       fog: [14, 172, 1, 0],
@@ -973,6 +1098,23 @@ const SWIM = (() => {
           l = 26 / w[1];
         o.line([x, I.SEA - 0.5, z], [x - w[0] * l, I.SEA - 26, z - w[2] * l], 2 + 3 * hash(u, v, 7), [0.5, 1, 0.94], 0.1 * lit * (0.55 + 0.45 * Math.sin(T * 0.6 + k * 2)), 1); // prettier-ignore
       }
+    // strings of bubbles, from cracks in the bottom: always in the same places, now more and now fewer
+    for (let u = -2; u <= 2; u++)
+      for (let v = -2; v <= 2; v++) {
+        const a = Math.floor(on.x / 44) + u,
+          b = Math.floor(on.z / 44) + v;
+        if (hash(a, b, 31) > 0.34) continue;
+        const x = (a + hash(a, b, 32)) * 44,
+          z = (b + hash(a, b, 33)) * 44,
+          g = bed(x, z);
+        if (g > -12 || g < -60) continue;
+        const n = 5 + Math.round(4 * Math.max(0, Math.sin(T * 0.4 + a + b * 2)));
+        for (let k = 0; k < n; k++) {
+          const f = (T * (0.13 + 0.02 * (k % 3)) + k / n) % 1,
+            y = g + 0.6 + f * (I.SEA - 1.5 - g);
+          o.dot([x + Math.sin(T * 2.4 + k * 2) * 0.5 * (0.3 + f), y, z + Math.cos(T * 2.1 + k * 3) * 0.5 * (0.3 + f)], 0.16 + 0.34 * f + 0.1 * (k % 3), [0.86, 1, 1], 0.7 * Math.min(1, (1 - f) * 8), { s: 13 }); // prettier-ignore
+        }
+      }
     for (let k = 0; k < 90; k++) {
       const w = v => (((hash(k, v) * 90 + T * (0.35 + 0.7 * hash(k, v + 7))) % 90) + 90) % 90,
         x = Math.floor((on.x - w(1)) / 90 + 1) * 90 + w(1) - 45,
@@ -1015,6 +1157,9 @@ const SWIM = (() => {
     },
     lift: v => (lift = v),
     bed,
+    waist,
+    climb: () => haul(),
+    edge: () => !!on && !!on.edge,
     // out of the water without swimming ashore: into a boat, or because the isles are others now
     out,
     // (the land has been laid out anew)
@@ -1050,6 +1195,7 @@ const SWIM = (() => {
         q = p.swim;
       if (!q) {
         p.swam = null;
+        if (b.touch) b.touch.swims = false;
         return;
       }
       const w = p.swam || (p.swam = q.slice()),
@@ -1058,10 +1204,11 @@ const SWIM = (() => {
       w[3] = Math.abs(q[3] - w[3]) > 3 ? q[3] : w[3] + (q[3] - w[3]) * k;
       b.deck = body(b, [b.x, w[0], b.z], b.yaw, w[1], w[2]);
       b.amp = b.up = 0;
+      (b.touch || (b.touch = {})).swims = true;
       b.act = "swim";
       b.actK = 1;
       b.stop = false;
-      b.ways = Object.assign({}, b.ways, { clock: w[3] });
+      b.ways = Object.assign({}, b.ways, { clock: w[3], pace: clamp((w[1] - 0.18) / 1.2), deep: w[0] < I.SEA - b.size * 0.4 ? 1 : 0, bare: 1 }); // prettier-ignore
     },
   };
 })();

@@ -156,6 +156,8 @@ const BOARD = (() => {
       m = null;
     },
     AT,
+    // (where it stands)
+    where: () => at(0, 0, 0),
     offer: () => (near() ? ["Read the board", BOARD.open] : null),
     open: () => {
       const cam = H.cam();

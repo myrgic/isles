@@ -226,6 +226,7 @@ const BAG = (() => {
   const backTo = () => {
     const b = press("back", leave, "‹ " + TABS[back ? back.tab : "team"]);
     b.id = "bagback";
+    b.dataset.back = "";
     return b;
   };
 
@@ -470,6 +471,8 @@ const BAG = (() => {
           "Leave it at home",
         ),
       );
+    if (GIFT.near("").length && CRITTERS.all(S).length > 1)
+      acts.append(press("", () => H.show("gift", { m }), "Give it away"));
     const away = CARE.away(m);
     if (away) {
       const q = CARE.trip();
@@ -736,7 +739,7 @@ const BAG = (() => {
     team: p => {
       const S = mine();
       // (one that is put by, till a swap is settled)
-      for (const t of TRADE.words()) p.append(el("p", "dim", t));
+      for (const t of [...TRADE.words(), ...GIFT.words()]) p.append(el("p", "dim", t));
       if (!S.team.length) {
         p.append(
           el(
@@ -970,6 +973,18 @@ const BAG = (() => {
           "You have ",
           el("b", "", n + (n === 1 ? " shell" : " shells")),
           ". They lie on every beach, and are played for at the card table.",
+        ),
+        el("h3", "", "In your pocket"),
+        el(
+          "div",
+          "grid",
+          press(
+            "it",
+            () => H.spy(),
+            el("span", "pic", UI.drawing("Spyglass")),
+            el("b", "", "Spyglass"),
+            el("small", "", "Look a long way off. V"),
+          ),
         ),
         el("h3", "", "To put out: " + things.length),
         el("p", "dim", no || "Pick one, carry it where you like, and put it down."),

@@ -573,6 +573,8 @@ const MAPPER = (() => {
       else if (w >= 0) {
         keys = true;
         const b = beside(spot, w);
+        // (over the edge a controller goes on to the buttons: area.js, inBook)
+        if (!(b >= 0) && document.body.classList.contains("padded")) return;
         if (b >= 0) spot = b;
         // (the picture comes along)
         if (near && large) {

@@ -68,6 +68,7 @@ const DECORATOR = (() => {
     const az = v => cv.height / 2 + v * S;
     cv.tabIndex = 0;
     cv.setAttribute("role", "application");
+    cv.dataset.first = "";
     cv.setAttribute(
       "aria-label",
       "The room from above, the door at the bottom. N goes from one thing to the next, arrow keys move it, R turns it, Delete puts it away. With nothing chosen the arrow keys move a mark, and space puts down what you picked.",
@@ -338,7 +339,25 @@ const DECORATOR = (() => {
     };
     cv.onpointerup = drop;
     cv.onpointercancel = () => ((held = null), draw());
-    cv.onfocus = cv.onblur = () => draw();
+    const padded = () => document.body.classList.contains("padded");
+    cv.onfocus = cv.onblur = () => {
+      if (padded()) keys = true;
+      tell("");
+    };
+    // nothing in hand any more, and the mark is where it stands
+    const letGo = () => {
+      const t = things()[X.at];
+      if (t) {
+        const [x0, z0, x1, z1] = rect(t);
+        X.spot = spotIn(Math.floor((x0 + x1) / 4) * T + 1, Math.floor((z0 + z1) / 4) * T + 1);
+      }
+      X.at = -1;
+      X.kind = "";
+      side();
+      tell("");
+    };
+    // (as far as the walls, for what hangs there)
+    const spotIn = (x, z) => [Math.max(-1 - R.x, Math.min(R.x + 1, x)), Math.max(-1 - R.z, Math.min(R.z + 1, z))];
     cv.onkeydown = e => {
       // (one thing after the other: it is in somebody's hand)
       if (held) return e.preventDefault();
@@ -351,21 +370,24 @@ const DECORATOR = (() => {
         keys = true;
         if (X.at >= 0) move(dx, dz);
         else {
-          X.spot = [
-            Math.max(1 - R.x, Math.min(R.x - 1, X.spot[0] + dx)),
-            Math.max(1 - R.z, Math.min(R.z - 1, X.spot[1] + dz)),
-          ];
+          const to = spotIn(X.spot[0] + dx, X.spot[1] + dz);
+          // (over the edge a controller goes on to the buttons: area.js, inBook)
+          if (padded() && same(to, X.spot)) return;
+          X.spot = to;
           const i = hit(...X.spot);
-          tell(i < 0 ? "Free" : name(things()[i]));
+          tell(i < 0 ? "Free" : name(things()[i]) + (padded() ? ": " + AREA.padName("a") + " picks it up" : ""));
         }
       } else if (e.key === " " || e.key === "Enter") {
         keys = true;
         if (X.kind) put(...X.spot);
+        else if (X.at >= 0) letGo();
         else {
-          X.at = X.at >= 0 ? -1 : hit(...X.spot);
+          X.at = hit(...X.spot);
           side();
           tell("");
         }
+      } else if (e.key === "Escape" && (X.at >= 0 || X.kind)) {
+        letGo();
       } else if (e.key.toLowerCase() === "n" && things().length) {
         keys = true;
         X.kind = "";
@@ -389,7 +411,14 @@ const DECORATOR = (() => {
       forth = act("Redo", () => step(X.undone, X.done)),
       chosen = el("div", "chosen"),
       shelf = el("div", "");
+    const pads = L => L.map(([k, w]) => AREA.padName(k) + " " + w).join(" · ");
     const tell = t => {
+      if (!t && padded() && document.activeElement === cv)
+        t = X.kind
+          ? pads([["a", "puts it down here"], ["b", "never mind"]]) // prettier-ignore
+          : X.at >= 0
+            ? name(things()[X.at]) + ": " + pads([["a", "leaves it here"], ["w", "turns it"], ["n", "puts it away"], ["r", "the next"]]) // prettier-ignore
+            : pads([["a", "picks it up"], ["r", "goes to the next thing"], ["b", "back"]]); // prettier-ignore
       back.disabled = !X.done.length;
       forth.disabled = !X.undone.length;
       say.textContent =
@@ -510,6 +539,8 @@ const DECORATOR = (() => {
             X.at = -1;
             side();
             tell("");
+            // (with a controller straight to the plan, to say where)
+            if (k && padded()) (cv.focus({ preventScroll: true }), tell(""));
           },
           GROUPS[group].name,
         ),

@@ -63,7 +63,7 @@ const LESSONS = (() => {
       return drawn.get(id);
     };
 
-  // ---- a profile: {v: 1, xp: {skill: points}, bag: [thing], chest: [thing], many: {thing: how many, of what lies in one heap}, hand, off: what he holds, way: which skill a blade teaches, step, run}. It holds nothing but itself, so it can go along with whoever it belongs to. PROFILE takes anything and gives a sound one: what it doesn't know is left out
+  // ---- a profile: {v: 1, xp: {skill: points}, bag: [thing], chest: [thing], many: {thing: how many, of what lies in one heap}, hand, off: what he holds, self: who one is here, if that has been settled at the way in (engram.js), way: which skill a blade teaches, step, run}. It holds nothing but itself, so it can go along with whoever it belongs to. PROFILE takes anything and gives a sound one: what it doesn't know is left out
   const count = (n, most) => (Number.isFinite(n) ? Math.max(0, Math.min(most, Math.floor(n))) : 0),
     WAYS = { attack: "To hit more often", strength: "To hit harder", defence: "To be hit less" };
   const PROFILE = p => {
@@ -85,6 +85,8 @@ const LESSONS = (() => {
     const out = { v: 1, xp: {}, bag: known(q.bag), chest: known(q.chest), many, hand: "", off: "", way: Object.hasOwn(WAYS, q.way) ? q.way : "attack", step: count(q.step, STEPS.length), run: q.run === true }; // prettier-ignore
     for (const k in SKILLS) out.xp[k] = count(o(q.xp)[k], need(TOP));
     for (const k of ["hand", "off"]) if (known([q[k]]).length && ITEMS[q[k]][k]) out[k] = q[k];
+    const self = ENGRAM.sound(q.self, GREENHORN);
+    if (self) out.self = self;
     return out;
   };
 
@@ -114,7 +116,7 @@ const LESSONS = (() => {
     shots = [];
   const me = () => A.st.me,
     who = () => {
-      const n = me().name;
+      const n = ENGRAM.real(me().name);
       if (n !== whose) {
         const S = GREENHORN.mine(),
           L = S.who || (S.who = {});
@@ -360,7 +362,8 @@ const LESSONS = (() => {
       panel();
       return true;
     },
-    learn = (k, n, quiet) => {
+    learn = (k, points, quiet) => {
+      const n = Math.round(points * (1 + ENGRAM.more("curious") * 0.05));
       const was = level(P.xp[k]);
       P.xp[k] = Math.min(need(TOP), P.xp[k] + n);
       if (!quiet) H.float("+" + n + " " + SKILLS[k][0], me().x, me().y + 22, me().z);
@@ -371,7 +374,7 @@ const LESSONS = (() => {
       }
       panel();
     };
-  const luck = k => 0.42 + level(P.xp[k]) * 0.01;
+  const luck = k => 0.42 + level(P.xp[k]) * 0.01 + ENGRAM.more("handy") * 0.03;
   const chop = q => {
     if (q.down > 0) return true;
     SOUND.thud(0.5);
@@ -491,7 +494,7 @@ const LESSONS = (() => {
     panel();
     return true;
   };
-  const fit = () => 9 + level(P.xp.health);
+  const fit = () => 9 + level(P.xp.health) + ENGRAM.more("sturdy");
   // a blow every third beat. What one learns depends on what one fights with, and with a blade on the way one has chosen
   const fight = q => {
     const by = spell ? "magic" : P.hand && ITEMS[P.hand].hand === "bow" ? "bow" : "blade";
@@ -721,6 +724,8 @@ const LESSONS = (() => {
         return d;
       }),
       el("p", "", "In all: " + Object.values(P.xp).reduce((a, x) => a + level(x), 0)),
+      // (who one is here, engram.js)
+      ...(ENGRAM.on ? [el("p", "own", ENGRAM.line(P.self, GREENHORN) || "")] : []),
       ...(P.step ? [line("figure", "Your figure", "Holds all of this", false, () => H.show("figures"))] : []),
     ],
     fight: () => [
